@@ -25,7 +25,7 @@ use crate::ai_tools::{AgentTool, Progress, ProgressState, ToolAnswer, ToolCx};
 pub const TOOL: &str = "investigate";
 /// Tools of a run someone watches: not for the agents asked here, nor for those outside the
 /// IDE.
-pub const WATCHED_ONLY: [&str; 2] = [TOOL, "update_tasks"];
+pub const WATCHED_ONLY: [&str; 3] = [TOOL, "update_tasks", crate::ai_questions::TOOL];
 /// The most questions at once.
 const AT_ONCE: usize = 4;
 const BUDGET: Budget = Budget {

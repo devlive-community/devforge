@@ -2564,7 +2564,7 @@
         "open": "Open",
         "done": "The agent is done",
         "failed": "The agent ended before it was done",
-        "waiting": "The agent waits for your approval"
+        "waiting": "The agent waits for you"
       },
       "sessions": {
         "title": "Sessions",
@@ -2749,6 +2749,19 @@
       },
       "emptyTitle": "No MCP servers",
       "emptyHint": "Add servers in the AI settings, or in .devforge/mcp.json of the project once you trust its AI policy."
+    },
+    "questions": {
+      "title": "Questions of the agent",
+      "several": "Choose one or more.",
+      "other": "Something else…",
+      "own": "Your answer",
+      "ownTo": "Your own answer to: {question}",
+      "answer": "Answer",
+      "skip": "Skip",
+      "skipHint": "The agent decides by itself and says what it assumed",
+      "skipped": "Skipped: the agent decides",
+      "answered": "Answered",
+      "unanswered": "Not answered"
     },
     "acp": {
       "history": {

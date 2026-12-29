@@ -10,10 +10,11 @@ import { openMenu } from "../chrome/contextMenu.tsx";
 import { showDiff } from "../diff/store.ts";
 import { openSettings, useSettings } from "../settings/store.ts";
 import type { Item, ToolContent } from "./acpModel.ts";
-import { answerAcp, cancelAcp, earlierTalks, promptAcp, resumeAcp, stopAcp, talkOf, undoAcp, useAcp, type Agent, type Permission } from "./acpStore.ts";
+import { answerAcp, cancelAcp, earlierTalks, promptAcp, replyAcp, resumeAcp, stopAcp, talkOf, undoAcp, useAcp, type Agent, type Permission } from "./acpStore.ts";
 import { Task } from "./AgentPanel.tsx";
 import { Prose } from "./ChatPanel.tsx";
 import { fileDrop } from "./files.ts";
+import { Questions } from "./Questions.tsx";
 
 const STATUS_TONES = {
   pending: "neutral",
@@ -68,6 +69,7 @@ function ToolCard({ item }: { item: Extract<Item, { kind: "tool" }> }) {
 
 function PermissionCard({ agent, permission }: { agent: string; permission: Permission }) {
   const { t } = useTranslation();
+  if (permission.questions) return <Questions questions={permission.questions} onAnswer={(answers) => void replyAcp(agent, permission.request, answers)} />;
   return (
     <div className="flex flex-col gap-2 rounded-md border border-warning bg-warning-soft px-3 py-2">
       <p className="text-xs text-fg">{t("ai.acp.asks", { title: permission.toolCall.title ?? "" })}</p>

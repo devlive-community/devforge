@@ -1184,3 +1184,57 @@ fn the_users_commands_run_along_and_their_failures_are_told() {
     fixture.agents.rollback(id, made[0].id).expect("rollback");
     assert_eq!(text(), "alpha\n");
 }
+
+#[test]
+fn questions_wait_for_the_users_answers_in_every_mode() {
+    let fixture = configured();
+    fixture
+        .agents
+        .add_tool(Arc::new(crate::ai_questions::AskUser));
+    let ask = r#"call ask_user {"questions":[{"question":"Which?","options":[{"label":"A"}]}]}"#;
+    for mode in [AgentMode::Ask, AgentMode::Edit] {
+        let started = fixture.agents.start(task(&fixture, ask, Some(mode)));
+        let id = session_of(&started.expect("start"));
+        wait(|| fixture.agents.waiting() == [id]);
+        let answers = vec![vec!["A".to_string()]];
+        fixture
+            .agents
+            .approve(id, "c1", Answer::Reply { answers }, false)
+            .expect("answer");
+        assert_eq!(finished(&fixture, id), "done");
+        let opened = fixture.agents.open(id).expect("open");
+        let said = opened["messages"][3]["content"][0]["text"].as_str();
+        let told = said.and_then(|text| text.strip_prefix("done: "));
+        assert_eq!(
+            serde_json::from_str::<Value>(told.expect("told")).expect("json"),
+            json!([{ "question": "Which?", "answers": ["A"] }])
+        );
+    }
+    // Nobody would see them in the background.
+    let started = fixture.agents.start(Task {
+        apart: true,
+        ..task(&fixture, ask, None)
+    });
+    let id = session_of(&started.expect("start"));
+    assert_eq!(finished(&fixture, id), "done");
+    let opened = fixture.agents.open(id).expect("open");
+    let said = &opened["messages"][3]["content"][0]["text"];
+    assert_eq!(said, "done: There is no tool named \"ask_user\".");
+}
+
+#[test]
+fn an_answer_does_not_approve_a_call_that_asks_nothing() {
+    let fixture = configured();
+    let started = fixture
+        .agents
+        .start(task(&fixture, "call touch b.txt", None));
+    let id = session_of(&started.expect("start"));
+    wait(|| fixture.agents.waiting() == [id]);
+    let answers = vec![vec!["yes".to_string()]];
+    fixture
+        .agents
+        .approve(id, "c1", Answer::Reply { answers }, false)
+        .expect("answer");
+    assert_eq!(finished(&fixture, id), "done");
+    assert!(fixture.touch.0.lock().expect("touched").is_empty());
+}

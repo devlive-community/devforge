@@ -32,6 +32,12 @@ lines((m) => {
   if (m.type !== "user") return;
   if (resumed) return result(said("Going on with " + process.argv.at(-1)));
   turn += 1;
+  if (m.message.content === "Ask me" || m.message.content?.[0]?.text === "Ask me") {
+    const input = { questions: [{ question: "Which color?", header: "Color", multiSelect: false, options: [{ label: "Red", description: "Warm" }, { label: "Blue", description: "Cold" }] }] };
+    waiting.set("q1", (answer) => result(said("You said " + answer.updatedInput.answers["Which color?"])));
+    turn -= 1;
+    return say({ type: "control_request", request_id: "q1", request: { subtype: "can_use_tool", tool_name: "AskUserQuestion", tool_use_id: "a1", input } });
+  }
   if (turn === 2) return said("Thinking for long");
   if (turn === 3) return result({ is_error: true, result: "Out of credits" });
   said("I will ");
@@ -121,6 +127,11 @@ test("installed agents work in the project, ask, and their changes can be taken 
     };
 
     await choose("Claude Code");
+    await send("Ask me");
+    const card = page.getByRole("group", { name: "Questions of the agent" });
+    await card.getByRole("radio", { name: "Blue" }).click();
+    await card.getByRole("button", { name: "Answer", exact: true }).click();
+    await page.getByText("You said Blue").waitFor();
     await send("Change a.txt");
     await page.getByText("I will change it.").waitFor();
     await page.getByRole("button", { name: "Always allow" }).waitFor();

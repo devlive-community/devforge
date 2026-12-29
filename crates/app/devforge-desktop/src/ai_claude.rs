@@ -5,7 +5,6 @@ use serde_json::{Value, json};
 
 use crate::ai_acp::Done;
 
-/// Questions with choices are left out: the program would have the IDE draw them.
 pub const ARGUMENTS: &[&str] = &[
     "-p",
     "--input-format",
@@ -16,8 +15,6 @@ pub const ARGUMENTS: &[&str] = &[
     "--include-partial-messages",
     "--permission-prompt-tool",
     "stdio",
-    "--disallowedTools",
-    "AskUserQuestion",
 ];
 /// Only reads and plans, where the AI policy lets no agent edit.
 pub const NO_EDITS: &[&str] = &["--permission-mode", "plan"];

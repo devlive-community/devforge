@@ -59,6 +59,11 @@ pub enum Answer {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         reason: Option<String>,
     },
+    /// What the user says to questions a call asks them, a list for each; an empty one is
+    /// skipped.
+    Reply {
+        answers: Vec<Vec<String>>,
+    },
 }
 
 /// The built-in decision of `mode` for a call of `risk`; none for `auto`, which a policy
@@ -188,6 +193,11 @@ pub trait Host {
     fn decide(&mut self, call: &Call) -> Decision;
     /// Asks the user about `call`; waits for the answer. A cancelled error stops the run.
     fn ask(&mut self, call: &Call) -> Result<Answer>;
+    /// The outcome of `call`, which asked the user, with their `answers`.
+    fn replied(&self, call: &Call, answers: &[Vec<String>]) -> Outcome {
+        let _ = (call, answers);
+        Outcome::error("This call asks nothing.")
+    }
     /// Runs `call`.
     fn run(&mut self, call: &Call) -> Outcome;
     /// Whether `call`, which only reads, may run at the same time as others of its turn.
@@ -433,6 +443,7 @@ fn handle<H: Host>(
                 });
                 match answer {
                     Answer::Approve => Handled::Outcome(host.run(&call)),
+                    Answer::Reply { answers } => Handled::Outcome(host.replied(&call, &answers)),
                     Answer::Deny { reason } => Handled::Outcome(Outcome::error(match reason {
                         Some(reason) if !reason.trim().is_empty() => {
                             format!("The user declined this call: {}", reason.trim())

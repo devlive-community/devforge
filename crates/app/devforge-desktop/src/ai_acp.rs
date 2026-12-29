@@ -40,6 +40,7 @@ use crate::ai_egress::Egress;
 use crate::ai_ide_tools::protected;
 use crate::ai_installed::{PROGRAMS, Speaks};
 use crate::ai_paths::{Place, place};
+use crate::ai_questions::{self, Question};
 use crate::sessions::{Listeners, from_value, lock, to_value};
 use crate::settings::SettingsService;
 use crate::{ai_claude, ai_codex, ai_history};
@@ -651,6 +652,50 @@ impl ExternalAgents {
         Ok(())
     }
 
+    /// Answers the questions of `request` in session `id`: a list for each, empty when skipped.
+    pub fn say(&self, id: u64, request: &str, answers: &[Vec<String>]) -> Result<()> {
+        let live = self.session(id)?;
+        let Some(asked) = lock(&live.asking).remove(request) else {
+            return Ok(());
+        };
+        if live.speaks == Speaks::Codex {
+            let given = ai_questions::to_codex(&asked.input, answers);
+            live.peer.respond(asked.request, Ok(given));
+        } else if answers.iter().all(Vec::is_empty) {
+            Self::control(
+                &live,
+                &asked.request,
+                &json!({
+                    "behavior": "deny",
+                    "message": "The user skipped the questions: decide yourself, and say what you assumed.",
+                }),
+            );
+        } else {
+            let input = ai_questions::to_claude(&asked.input, answers);
+            let given = json!({ "behavior": "allow", "updatedInput": input });
+            Self::control(&live, &asked.request, &given);
+        }
+        Ok(())
+    }
+
+    /// Answers a control request of Claude Code.
+    fn control(live: &Live, request: &Value, response: &Value) {
+        let _ = live.peer.write(&json!({
+            "type": "control_response",
+            "response": { "subtype": "success", "request_id": request, "response": response },
+        }));
+    }
+
+    /// Puts `questions` to the user.
+    fn question(&self, session: u64, live: &Live, asked: Asked, questions: &[Question]) {
+        let key = format!("p{}", live.next_ask.fetch_add(1, Ordering::Relaxed));
+        lock(&live.asking).insert(key.clone(), asked);
+        self.listeners.notify(
+            "aiAcp/permission",
+            json!({ "session": session, "request": key, "toolCall": {}, "options": [], "questions": questions }),
+        );
+    }
+
     /// Answers what was asked with `option`, or that nothing was chosen.
     fn reply(live: &Live, asked: Asked, option: Option<&str>) {
         let result = match live.speaks {
@@ -766,6 +811,16 @@ impl ExternalAgents {
                         "error": "not offered"
                     },
                 }));
+                return;
+            }
+            if request["tool_name"] == ai_questions::CLAUDE {
+                let questions = ai_questions::of_claude(&request["input"]);
+                let asked = Asked {
+                    request: message["request_id"].clone(),
+                    input: request["input"].clone(),
+                    rules: Value::Null,
+                };
+                self.question(id, live, asked, &questions);
                 return;
             }
             let title = ai_claude::title(
@@ -892,6 +947,15 @@ impl ExternalAgents {
                         rules: Value::Null,
                     };
                     self.ask(id, &live, &params["itemId"], &title, asked);
+                }
+                "item/tool/requestUserInput" if live.speaks == Speaks::Codex => {
+                    let questions = ai_questions::of_codex(&params);
+                    let asked = Asked {
+                        request,
+                        input: params,
+                        rules: Value::Null,
+                    };
+                    self.question(id, &live, asked, &questions);
                 }
                 "session/request_permission" => {
                     let asked = Asked {
@@ -1029,6 +1093,9 @@ struct AnswerParams {
     request: String,
     #[serde(default)]
     option: Option<String>,
+    /// To questions, instead.
+    #[serde(default)]
+    answers: Option<Vec<Vec<String>>>,
 }
 
 /// The `aiAcp/*` routes.
@@ -1062,7 +1129,10 @@ pub fn serve(agents: &Arc<ExternalAgents>, router: &mut Router) -> Result<()> {
     let this = Arc::clone(agents);
     router.request("aiAcp/answer", move |params, _context| {
         let params: AnswerParams = from_value(params)?;
-        this.answer(params.session, &params.request, params.option.as_deref())?;
+        match &params.answers {
+            Some(answers) => this.say(params.session, &params.request, answers)?,
+            None => this.answer(params.session, &params.request, params.option.as_deref())?,
+        }
         Ok(Value::Null)
     })?;
     let this = Arc::clone(agents);

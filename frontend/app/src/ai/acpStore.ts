@@ -8,6 +8,8 @@ import { create } from "zustand";
 import { core } from "../dfp.ts";
 import { errorText } from "../errors.ts";
 import { applyUpdate, settle, type Item, type Update } from "./acpModel.ts";
+import { tell } from "./notice.ts";
+import type { Question } from "./questions.ts";
 import { call, workspace } from "./store.ts";
 
 export interface PermissionOption {
@@ -21,6 +23,8 @@ export interface Permission {
   request: string;
   toolCall: { toolCallId?: string; title?: string | null };
   options: PermissionOption[];
+  /** What the agent asks, when it is no call to allow. */
+  questions?: Question[];
 }
 
 export interface Agent {
@@ -76,6 +80,12 @@ async function attempt<T>(method: string, params: unknown = null): Promise<T | u
   }
 }
 
+/** The name of the agent `session` is with. */
+function nameOf(session: number): string | undefined {
+  const { agents, talks } = useAcp.getState();
+  return agents.find(({ id }) => talks[id]?.session === session)?.name;
+}
+
 let subscribed = false;
 
 /** Loads the agents set up and follows sessions; the agents are read again on each call. */
@@ -90,7 +100,7 @@ export async function loadAcp(): Promise<void> {
     });
     client.subscribe("aiAcp/permission", (params) => {
       const { session, ...permission } = params as { session: number } & Permission;
-      hear(session, (talk) => ({ permissions: [...talk.permissions, permission] }));
+      if (hear(session, (talk) => ({ permissions: [...talk.permissions, permission] }))) void tell("waiting", nameOf(session));
     });
     client.subscribe("aiAcp/changed", (params) => {
       const { session, path, kept } = params as { session: number; path: string; kept: boolean };
@@ -174,6 +184,14 @@ export async function answerAcp(agent: string, request: string, option: string |
   if (session === null) return;
   change(agent, (talk) => ({ permissions: talk.permissions.filter((p) => p.request !== request) }));
   await attempt("aiAcp/answer", { session, request, option });
+}
+
+/** Answers the questions of `request`: a list for each, empty when skipped. */
+export async function replyAcp(agent: string, request: string, answers: string[][]): Promise<void> {
+  const { session } = talkOf(useAcp.getState(), agent);
+  if (session === null) return;
+  change(agent, (talk) => ({ permissions: talk.permissions.filter((p) => p.request !== request) }));
+  await attempt("aiAcp/answer", { session, request, answers });
 }
 
 /** Takes back every change of the session that can be. */

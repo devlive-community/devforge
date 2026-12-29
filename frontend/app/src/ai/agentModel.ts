@@ -19,7 +19,7 @@ export interface Outcome {
   pictures?: { mediaType: string; data: string }[];
 }
 
-export type Answer = { answer: "approve" } | { answer: "deny"; reason?: string };
+export type Answer = { answer: "approve" } | { answer: "deny"; reason?: string } | { answer: "reply"; answers: string[][] };
 
 /** One of the agents a call has at work, and the tool it used last. */
 export interface Sub {

@@ -32,6 +32,7 @@ mod ai_paths;
 mod ai_personal;
 mod ai_plugin_tools;
 mod ai_providers;
+mod ai_questions;
 mod ai_rules;
 mod ai_sandbox;
 mod ai_seen;

@@ -1030,3 +1030,55 @@ test("a task shows how long it runs, how full the context is and its trace", asy
     server.close();
   }
 });
+
+test("the agent asks the user, who chooses, writes or skips", async () => {
+  const ask = {
+    questions: [
+      { question: "Which color?", options: [{ label: "Red", description: "Warm" }, { label: "Blue" }] },
+      { question: "Which files?", multiple: true, options: [{ label: "note.txt" }, { label: "other.txt" }] },
+      { question: "Anything else?", options: [] },
+    ],
+  };
+  let told = "";
+  const { server, url } = await model(({ messages }) => {
+    const answer = messages.find((message) => message.role === "tool");
+    if (answer) {
+      told = String(answer.content);
+      return { delta: { role: "assistant", content: "Thank you." }, finish: "stop" };
+    }
+    return {
+      delta: { role: "assistant", tool_calls: [{ index: 0, id: "call_1", type: "function", function: { name: "ask_user", arguments: JSON.stringify(ask) } }] },
+      finish: "tool_calls",
+    };
+  });
+  const app = await open({ "note.txt": "hello\n" }, { settings: settings(url) });
+  const { page } = app;
+  try {
+    await page.getByRole("button", { name: "AI Agent", exact: true }).click();
+    const window = page.getByRole("region", { name: "AI Agent", exact: true });
+    await window.getByRole("textbox", { name: "Task" }).fill("Paint it");
+    await window.getByRole("button", { name: "Start", exact: true }).click();
+    const card = window.getByRole("group", { name: "Questions of the agent" });
+    const send = card.getByRole("button", { name: "Answer", exact: true });
+    await send.waitFor({ timeout: 30_000 });
+    assert.equal(await send.isDisabled(), true);
+    // Words of one's own take the place of the one choice.
+    await card.getByRole("radio", { name: "Red" }).click();
+    await card.getByRole("textbox", { name: "Your own answer to: Which color?" }).fill("Green");
+    assert.equal(await card.getByRole("radio", { name: "Red" }).getAttribute("aria-checked"), "false");
+    await card.getByRole("checkbox", { name: "note.txt" }).click();
+    await card.getByRole("checkbox", { name: "other.txt" }).click();
+    await send.click();
+    await window.getByText("Thank you.").waitFor({ timeout: 30_000 });
+    assert.deepEqual(JSON.parse(told), [
+      { question: "Which color?", answers: ["Green"] },
+      { question: "Which files?", answers: ["note.txt", "other.txt"] },
+      { question: "Anything else?", skipped: true },
+    ]);
+    await window.getByText("note.txt, other.txt").waitFor();
+    await window.getByText("Skipped: the agent decides").waitFor();
+  } finally {
+    await app.close();
+    server.close();
+  }
+});

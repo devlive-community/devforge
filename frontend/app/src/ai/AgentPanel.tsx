@@ -102,6 +102,8 @@ import {
 } from "./agentStore.ts";
 import { Prose } from "./ChatPanel.tsx";
 import { draftBlocks } from "./model.ts";
+import { answersOf, asksUser, questionsOf } from "./questions.ts";
+import { Questions } from "./Questions.tsx";
 import { workspace } from "./store.ts";
 
 const RISK_ICONS: Record<Risk, ReactNode> = {
@@ -111,8 +113,34 @@ const RISK_ICONS: Record<Risk, ReactNode> = {
   network: <Globe size={12} />,
 };
 
+/** What the agent asks the user: to answer, or as it was answered. */
+function AskCard({ state, onAnswer }: { state: CallState; onAnswer?: boolean }) {
+  const { t } = useTranslation();
+  const { call, decision, answer: given, outcome } = state;
+  if (decision === "ask" && !given && !outcome && onAnswer) {
+    return <Questions questions={questionsOf(call)} onAnswer={(answers) => void answer(call.id, { answer: "reply", answers })} />;
+  }
+  const answers = answersOf(outcome);
+  return (
+    <dl className="flex flex-col gap-1.5 rounded-md border border-border bg-bg px-2.5 py-2 text-xs">
+      {(answers ?? questionsOf(call).map(({ question }) => ({ question, answers: null }))).map((one, i) => (
+        <div key={i} className="flex flex-col gap-0.5">
+          <dt className="break-words whitespace-pre-wrap text-fg-muted">{one.question}</dt>
+          <dd className={cn("break-words whitespace-pre-wrap", one.answers?.length ? "text-fg" : "text-fg-subtle")}>
+            {one.answers === null ? t(given ? "ai.questions.answered" : "ai.questions.unanswered") : one.answers.length ? one.answers.join(", ") : t("ai.questions.skipped")}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function CallCard(props: { state: CallState; onAnswer?: boolean }) {
+  return asksUser(props.state.call.name) ? <AskCard {...props} /> : <ToolCall {...props} />;
+}
+
 /** A call: what it acts on, its state, and its result or the user's answer to give. */
-function CallCard({ state, onAnswer }: { state: CallState; onAnswer?: boolean }) {
+function ToolCall({ state, onAnswer }: { state: CallState; onAnswer?: boolean }) {
   const { t } = useTranslation();
   const [reason, setReason] = useState("");
   const [denying, setDenying] = useState(false);
