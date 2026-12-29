@@ -18,7 +18,9 @@ use devforge_core::{
 use devforge_ext::{MessageBus, Scope};
 use devforge_protocol::{Endpoint, Router};
 use devforge_text::{TextBuffer, TextEdit, TextRange, TextSize};
-use devforge_vfs::{Scheme, TextFormat, Vfs, VfsChangeSet, VfsPath, decode_text, told_by_bytes};
+use devforge_vfs::{
+    Scheme, TextFormat, Vfs, VfsChangeSet, VfsPath, decode_text, encode_text, told_by_bytes,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -590,6 +592,21 @@ impl Documents {
         let path = VfsPath::from_local(path).ok()?;
         let bytes = self.vfs().read(&path).ok()?;
         Some(decode_text(&bytes, FALLBACK_ENCODING).text)
+    }
+
+    /// The bytes that give the file at `path` the text `text` as it is stored now: its encoding,
+    /// byte order mark and line ends. `document.not-text` when some of its bytes cannot be
+    /// decoded, which would be lost.
+    pub fn stored_bytes(&self, path: &Path, text: &str) -> Result<Vec<u8>> {
+        let known = VfsPath::from_local(path)?;
+        let Ok(bytes) = self.vfs().read(&known) else {
+            return Ok(text.as_bytes().to_vec());
+        };
+        let now = decode_text(&bytes, FALLBACK_ENCODING);
+        if now.lossy {
+            return Err(Error::new("document.not-text").with("path", path.display().to_string()));
+        }
+        encode_text(text, &now.format)
     }
 
     /// The text of the open document of the file at `path`, if it is open.

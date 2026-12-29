@@ -49,7 +49,8 @@ impl Files for EditorFiles<'_> {
             std::fs::create_dir_all(folder)
                 .map_err(|e| io_error("refactor.write-failed", path, &e))?;
         }
-        std::fs::write(path, text).map_err(|e| io_error("refactor.write-failed", path, &e))
+        let bytes = self.0.stored_bytes(path, text)?;
+        std::fs::write(path, bytes).map_err(|e| io_error("refactor.write-failed", path, &e))
     }
 
     fn rename(&mut self, from: &Path, to: &Path) -> Result<()> {

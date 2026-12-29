@@ -30,6 +30,27 @@ fn fixture() -> Fixture {
     }
 }
 
+#[test]
+fn closed_files_keep_how_they_are_stored() {
+    let f = fixture();
+    let edit = |name: &str, old: &str, text: &str| {
+        let set = change_set(
+            json!({ "changes": [{ "path": f.root.join(name), "kind": "edit",
+            "edits": [{ "start": 0, "end": old.len(), "old": old, "text": text }] }] }),
+        );
+        f.refactorings.apply(&f.documents, set, &BTreeSet::new())
+    };
+    let windows = b"\xEF\xBB\xBFone\r\ntwo\r\n";
+    fs::write(f.root.join("win.txt"), windows).expect("write");
+    edit("win.txt", "one\n", "1\n\u{4e00}\n").expect("apply");
+    assert_eq!(
+        fs::read(f.root.join("win.txt")).expect("read"),
+        "\u{feff}1\r\n\u{4e00}\r\ntwo\r\n".as_bytes()
+    );
+    f.refactorings.undo(&f.documents).expect("undo");
+    assert_eq!(fs::read(f.root.join("win.txt")).expect("read"), windows);
+}
+
 /// Renames Foo to Bar in both files and moves Foo.java to Bar.java.
 fn rename(root: &Path) -> ChangeSet {
     change_set(json!({ "title": "refactor.rename", "changes": [
