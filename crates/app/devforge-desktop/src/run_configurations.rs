@@ -53,6 +53,9 @@
 //! configuration, and its name. A type that runs tests adds `location` to a place, the same
 //! value its runner reports for the test there, so that the editor can show how it last ended.
 //!
+//! A language that needs no code of its own to know its tests and programs says how to find and
+//! run them with `rules` instead of `impl`, see [`crate::run_rules`].
+//!
 //! A type that runs in a way of its own what another type runs too names that type
 //! (`insteadOf = ["com.example.app/plain"]`): where both have a place on a line only its own is
 //! told, and it is asked `produce` before it.
@@ -98,7 +101,7 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::RwLock;
+use std::sync::{Arc, RwLock};
 
 use devforge_base::{Error, PluginId, Result};
 use devforge_plugin_manifest::Manifest;
@@ -108,6 +111,7 @@ use serde_json::{Value, json};
 use crate::coverage::Measurer;
 use crate::execution_targets::TargetType;
 use crate::i18n::PLATFORM;
+use crate::run_rules::Rules;
 
 /// The platform's extension point for run configuration types.
 pub const RUN_CONFIGURATION_TYPE_POINT: &str = "org.devlive.devforge.platform.runConfigurationType";
@@ -154,6 +158,8 @@ pub enum Starter {
     Group,
     /// The plugin's code is asked [`LAUNCH`].
     Code { implementation: String },
+    /// Rules of the manifest say what it would be asked (see [`crate::run_rules`]).
+    Rules(Arc<Rules>),
 }
 
 /// A run configuration type.
@@ -193,7 +199,10 @@ pub struct TypeDef {
 
 impl TypeDef {
     fn info(&self) -> Value {
+        // The form of a type of rules has texts of the platform.
+        let ruled = matches!(self.starter, Starter::Rules(_));
         json!({
+            "schemaPlugin": if ruled { PLATFORM } else { self.plugin.as_str() },
             "id": self.id,
             "plugin": self.plugin,
             "title": self.title,
@@ -217,9 +226,12 @@ struct TypePayload {
     description: Option<String>,
     #[serde(default)]
     icon: Option<String>,
-    schema: Value,
-    #[serde(rename = "impl")]
+    #[serde(default)]
+    schema: Option<Value>,
+    #[serde(rename = "impl", default)]
     implementation: String,
+    #[serde(default)]
+    rules: Option<Value>,
     #[serde(default)]
     debugger: Option<String>,
     #[serde(default)]
@@ -308,17 +320,42 @@ fn invalid(plugin: &PluginId, reason: impl Into<String>) -> Error {
 /// A run configuration type extension of `manifest`'s plugin.
 pub fn type_def(manifest: &Manifest, payload: &Value) -> Result<TypeDef> {
     let plugin = manifest.id();
-    let parsed: TypePayload =
+    let mut parsed: TypePayload =
         serde_json::from_value(payload.clone()).map_err(|e| invalid(plugin, e.to_string()))?;
+    let rules = match &parsed.rules {
+        Some(rules) => {
+            let needs_code = !parsed.implementation.is_empty()
+                || parsed.schema.is_some()
+                || parsed.debugger.is_some()
+                || parsed.sdk.is_some()
+                || parsed.builds
+                || parsed.threads;
+            if needs_code {
+                return Err(invalid(
+                    plugin,
+                    "a type with rules has no impl, schema, debugger, sdk, builds or threads",
+                ));
+            }
+            if parsed.places.is_empty() {
+                return Err(invalid(plugin, "rules needs places"));
+            }
+            let rules = Rules::read(rules, parsed.tests, parsed.folders);
+            let rules = rules.map_err(|reason| invalid(plugin, reason))?;
+            parsed.produces = true;
+            parsed.schema = Some(rules.schema());
+            Some(Arc::new(rules))
+        }
+        None => None,
+    };
     if parsed.id.is_empty() || parsed.id.contains('/') {
         return Err(invalid(plugin, "id must be a plain name"));
     }
-    if parsed.implementation.is_empty() {
+    if parsed.implementation.is_empty() && rules.is_none() {
         return Err(invalid(plugin, "impl must not be empty"));
     }
-    if parsed.schema.get("type") != Some(&json!("object")) {
+    let Some(schema) = parsed.schema.filter(|s| s["type"] == "object") else {
         return Err(invalid(plugin, "schema must be an object schema"));
-    }
+    };
     if !parsed.places.is_empty() && !parsed.produces {
         return Err(invalid(plugin, "places needs produces"));
     }
@@ -337,9 +374,12 @@ pub fn type_def(manifest: &Manifest, payload: &Value) -> Result<TypeDef> {
         title: parsed.title,
         description: parsed.description,
         icon: parsed.icon,
-        schema: parsed.schema,
-        starter: Starter::Code {
-            implementation: parsed.implementation,
+        schema,
+        starter: match rules {
+            Some(rules) => Starter::Rules(rules),
+            None => Starter::Code {
+                implementation: parsed.implementation,
+            },
         },
         debugger: parsed.debugger.filter(|d| !d.trim().is_empty()),
         tests: parsed.tests,

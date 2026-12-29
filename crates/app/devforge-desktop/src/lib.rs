@@ -131,6 +131,7 @@ mod run_configurations;
 mod run_history;
 mod run_items;
 mod run_order;
+mod run_rules;
 mod scratches;
 mod search;
 mod sessions;

@@ -6,6 +6,8 @@
   "run.oneArgumentPerLine": "One argument per line",
   "run.environment": "Environment variables",
   "run.environmentHint": "One NAME=value per line",
+  "run.bats.title": "Bats tests",
+  "run.bats.description": "Runs tests of shell scripts written for Bats",
   "run.script.title": "Shell script",
   "run.script.description": "Runs a script with the shell its first line names",
   "run.script.file": "Script",

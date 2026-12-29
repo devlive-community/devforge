@@ -123,13 +123,17 @@ pub fn start_core(
         own: config.as_ref().map(|dir| dir.join("agent")),
         home: folders.home.clone(),
     });
-    // The user's plugins first: their copy of a plugin wins over the shipped one.
+    // The newest copy of a plugin is used. Of equal ones it is the user's, but while DevForge
+    // itself is developed the one just built.
     let mut roots = Vec::new();
     if let Some(data) = &folders.data {
         roots.push((PluginDirs::under(data), Origin::User));
     }
     if let Some(resources) = &folders.resources {
         roots.push((PluginDirs::new(resources.join("plugins")), Origin::Bundled));
+    }
+    if cfg!(debug_assertions) {
+        roots.reverse();
     }
     let disabled = match roots.iter().find(|(_, origin)| *origin == Origin::User) {
         Some((dirs, _)) => DisabledList::load(dirs.disabled_list()).unwrap_or_else(|error| {

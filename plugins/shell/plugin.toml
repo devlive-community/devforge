@@ -16,7 +16,7 @@ platform = ">=0.2.0, <2.0.0"
 # How scripts and `.env` files write comments and strings, for the id index.
 [[extensions."org.devlive.devforge.platform.language"]]
 id = "shell"
-extensions = [".sh", ".bash", ".zsh", ".ksh"]
+extensions = [".sh", ".bash", ".zsh", ".ksh", ".bats"]
 filenames = [".bashrc", ".bash_profile", ".bash_aliases", ".bash_logout", ".profile", ".zshrc", ".zprofile", ".zshenv", ".envrc"]
 lineComments = ["#"]
 strings = ['"', "'"]
@@ -32,7 +32,7 @@ strings = ['"', "'"]
 [[extensions."org.devlive.devforge.platform.languageStructure"]]
 id = "shell"
 impl = "shell"
-extensions = [".sh", ".bash", ".zsh", ".ksh"]
+extensions = [".sh", ".bash", ".zsh", ".ksh", ".bats"]
 filenames = [".bashrc", ".bash_profile", ".bash_aliases", ".bash_logout", ".profile", ".zshrc", ".zprofile", ".zshenv", ".envrc"]
 
 [[extensions."org.devlive.devforge.platform.languageStructure"]]
@@ -46,7 +46,7 @@ extensions = [".env"]
 id = "shell"
 language = "shell"
 impl = "shell"
-extensions = [".sh", ".bash", ".zsh", ".ksh"]
+extensions = [".sh", ".bash", ".zsh", ".ksh", ".bats"]
 filenames = [".bashrc", ".bash_profile", ".bash_aliases", ".bash_logout", ".profile", ".zshrc", ".zprofile", ".zshenv", ".envrc"]
 capabilities = ["completion", "definition", "references", "hover"]
 triggers = ["$", "{"]
@@ -64,7 +64,7 @@ triggers = ["$", "{"]
 [[extensions."org.devlive.devforge.platform.fileChecker"]]
 id = "shellcheck"
 impl = "shellcheck"
-extensions = [".sh", ".bash", ".zsh", ".ksh"]
+extensions = [".sh", ".bash", ".zsh", ".ksh", ".bats"]
 filenames = [".bashrc", ".bash_profile", ".bash_aliases", ".bash_logout", ".profile", ".zshrc", ".zprofile", ".zshenv", ".envrc"]
 
 # A script, run with the program its first line names.
@@ -88,6 +88,26 @@ arguments = { type = "array", items = { type = "string" }, default = [], title =
 shell = { type = "string", default = "", title = "run.script.shell", description = "run.script.shellHint", "x-order" = 3 }
 workingDirectory = { type = "string", default = "", "x-choices" = "directory", title = "run.script.workingDirectory", description = "run.script.workingDirectoryHint", "x-order" = 4 }
 environment = { type = "array", items = { type = "string" }, default = [], title = "run.environment", description = "run.environmentHint", "x-order" = 5 }
+
+# Tests written for Bats, which reports in TAP where no terminal is.
+[[extensions."org.devlive.devforge.platform.runConfigurationType"]]
+id = "bats"
+title = "run.bats.title"
+description = "run.bats.description"
+icon = "test"
+places = [".bats"]
+tests = true
+folders = true
+
+[extensions."org.devlive.devforge.platform.runConfigurationType".rules]
+file = ["bats", "--tap", "{path}"]
+folder = ["bats", "--tap", "--recursive", "{path}"]
+lines = [{ pattern = '^\s*@test\s+(?:"(?<double>[^"]+)"|\x27(?<single>[^\x27]+)\x27)', name = "{double}{single}", command = ["bats", "--tap", "--filter", "^{name:regex}$", "{path}"] }]
+results = [
+    { pattern = '^ok \d+ (?<name>.+?) # skip(?: \(?(?<message>.*?)\)?)?$', status = "skipped" },
+    { pattern = '^ok \d+ (?<name>.+?)(?: in \d+ms)?$', status = "passed" },
+    { pattern = '^not ok \d+ (?<name>.+?)(?: in \d+ms)?$', status = "failed" },
+]
 
 # What New in the project view makes.
 [[extensions."org.devlive.devforge.platform.fileTemplate"]]

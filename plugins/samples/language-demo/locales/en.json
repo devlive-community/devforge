@@ -1,0 +1,6 @@
+{
+  "plugin.name": "Toy language",
+  "run.program": "Toy program",
+  "run.test": "Toy tests",
+  "template.file": "Toy File"
+}

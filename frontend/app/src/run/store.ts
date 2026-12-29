@@ -30,6 +30,8 @@ export interface RunType {
   description: string | null;
   icon: string | null;
   schema: Record<string, unknown>;
+  /** Whose texts the schema names. */
+  schemaPlugin: string;
   /** The debugger type that debugs it, if any. */
   debugger?: string | null;
   /** Whether an installed debugger debugs it. */

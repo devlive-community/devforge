@@ -42,3 +42,9 @@ fn zsh_gets_no_problems() {
     assert!(!analyze(text, false).diagnostics.is_empty());
     assert!(analyze(text, true).diagnostics.is_empty());
 }
+
+#[test]
+fn tests_of_bats_are_no_problems() {
+    let text = "setup() {\n  x=1\n}\n\n@test \"adds {two}\" {\n  run echo 2\n  [ \"$output\" = 2 ]\n}\n\n@test 'other' {\n  true\n}\n";
+    assert!(analyze(text, false).diagnostics.is_empty());
+}

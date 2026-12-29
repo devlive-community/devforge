@@ -51,6 +51,8 @@ interface Options {
   git?: boolean;
   /** Plugins to leave out, by the last part of their ids. */
   without?: string[];
+  /** Plugins the user has besides, by id: their files. */
+  own?: Record<string, Record<string, string>>;
   /** The user's settings besides the language. */
   settings?: Record<string, unknown>;
   /** A folder whose programs are found before all others. */
@@ -83,7 +85,7 @@ async function removed(folder: string) {
 }
 
 /** Opens a project of `files` (path to text). */
-export async function open(files: Record<string, string>, { git = false, without = [], settings = {}, programs, remote = false, market, welcome = false, project: existing, before }: Options = {}): Promise<App> {
+export async function open(files: Record<string, string>, { git = false, without = [], own = {}, settings = {}, programs, remote = false, market, welcome = false, project: existing, before }: Options = {}): Promise<App> {
   for (const [what, how] of [
     [HOST, "cargo build -p devforge-desktop --features headless --example page_host"],
     [join(PAGE, "index.html"), "pnpm --filter @devforge/app build"],
@@ -116,6 +118,13 @@ export async function open(files: Record<string, string>, { git = false, without
       }
     }
     plugins = [some];
+  }
+  for (const [id, files] of Object.entries(own)) {
+    for (const [path, text] of Object.entries(files)) {
+      const file = join(folder, "home/plugins", id, path);
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, text);
+    }
   }
   if (RESOURCES) cpSync(RESOURCES, join(folder, "home/resources"), { recursive: true, mode: constants.COPYFILE_FICLONE });
   if (remote) {

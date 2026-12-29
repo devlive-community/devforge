@@ -586,6 +586,7 @@ impl Plugins {
     /// could not be loaded; nothing here stops the others.
     pub fn load(&self, roots: &[(PluginDirs, Origin)], disabled: &DisabledList) -> Vec<Error> {
         let mut problems = Vec::new();
+        let mut found: Vec<(devforge_plugin_manager::InstalledPlugin, Origin)> = Vec::new();
         for (dirs, origin) in roots {
             if *origin == Origin::User {
                 let _ = self.user.set(dirs.clone());
@@ -599,20 +600,29 @@ impl Plugins {
             };
             problems.extend(installed.problems);
             for plugin in installed.plugins {
-                if self.registry.get(plugin.manifest.id()).is_some() {
-                    continue;
+                // The newest copy; of equal ones that of the first folder.
+                let id = plugin.manifest.id();
+                match found.iter_mut().find(|(p, _)| p.manifest.id() == id) {
+                    None => found.push((plugin, *origin)),
+                    Some(kept) => {
+                        if plugin.manifest.plugin.version > kept.0.manifest.plugin.version {
+                            *kept = (plugin, *origin);
+                        }
+                    }
                 }
-                let id = plugin.manifest.id().clone();
-                let off = disabled.is_disabled(&id) || disabled.is_quarantined(&id);
-                if let Err(error) = self.registry.register(
-                    plugin.manifest,
-                    plugin.location,
-                    *origin,
-                    BTreeSet::from([InstallReason::Explicit]),
-                    off,
-                ) {
-                    problems.push(error);
-                }
+            }
+        }
+        for (plugin, origin) in found {
+            let id = plugin.manifest.id().clone();
+            let off = disabled.is_disabled(&id) || disabled.is_quarantined(&id);
+            if let Err(error) = self.registry.register(
+                plugin.manifest,
+                plugin.location,
+                origin,
+                BTreeSet::from([InstallReason::Explicit]),
+                off,
+            ) {
+                problems.push(error);
             }
         }
         let manager = Arc::new(

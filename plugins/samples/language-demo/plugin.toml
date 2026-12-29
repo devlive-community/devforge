@@ -1,0 +1,58 @@
+schema = 1
+
+# A language made with a manifest alone: how its files are written, the tests in them and how to
+# run them. "Toy" stands for your language, `toy` for the program that runs it.
+[plugin]
+id = "org.devlive.devforge.sample.language-demo"
+name = "plugin.name"
+version = "0.1.0"
+license = "Apache-2.0"
+
+[compatibility]
+platform = ">=0.3.0, <2.0.0"
+
+[[extensions."org.devlive.devforge.platform.language"]]
+id = "toy"
+extensions = [".toy"]
+lineComments = ["#"]
+strings = ['"']
+
+# A program: the whole file.
+[[extensions."org.devlive.devforge.platform.runConfigurationType"]]
+id = "program"
+title = "run.program"
+icon = "play"
+places = [".toy"]
+
+[extensions."org.devlive.devforge.platform.runConfigurationType".rules]
+root = ["toy.json"]
+file = ["toy", "run", "{path}"]
+lines = [{ pattern = '^main\b', name = "main" }]
+
+# Its tests: one, those of a file, those of a folder.
+[[extensions."org.devlive.devforge.platform.runConfigurationType"]]
+id = "test"
+title = "run.test"
+icon = "test"
+places = [".toy"]
+tests = true
+folders = true
+
+[extensions."org.devlive.devforge.platform.runConfigurationType".rules]
+root = ["toy.json"]
+file = ["toy", "test", "{path}"]
+folder = ["toy", "test", "{path}"]
+lines = [{ pattern = '^\s*test "(?<name>[^"]+)"', command = ["toy", "test", "{path}", "--only", "{name}"] }]
+results = [
+    { pattern = '^ok (?<name>.+)$', status = "passed" },
+    { pattern = '^not ok (?<name>.+?)(?:: (?<message>.*))?$', status = "failed" },
+    { pattern = '^skip (?<name>.+)$', status = "skipped" },
+]
+
+# What New in the project view makes.
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "file"
+text = "template.file"
+extension = "toy"
+icon = "file"
+body = "# $NAME$\n$END$"

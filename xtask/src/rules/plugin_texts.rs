@@ -33,6 +33,9 @@ const TEXT_FIELDS: &[&str] = &[
 /// Top-level tables that hold ids, not texts.
 const NOT_TEXTS: &[&str] = &["extension-points", "dependencies", "pack"];
 
+/// A table of patterns and commands inside a contribution (how a language's tests are run).
+const PATTERNS: &str = "rules";
+
 pub fn check(files: &[SourceFile]) -> Vec<Violation> {
     let mut violations = Vec::new();
     for manifest in files.iter().filter(|file| is_manifest(&file.path)) {
@@ -103,7 +106,9 @@ fn collect(value: &toml::Value, field: &str, keys: &mut Vec<String>) {
         }
         toml::Value::Table(table) => {
             for (name, entry) in table {
-                collect(entry, name, keys);
+                if name != PATTERNS {
+                    collect(entry, name, keys);
+                }
             }
         }
         // An array keeps the field it belongs to: `[[actions]]` entries are tables anyway.

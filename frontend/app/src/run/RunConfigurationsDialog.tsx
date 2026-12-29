@@ -335,7 +335,7 @@ export function RunConfigurationsDialog() {
                   fieldsOf(type.schema as Schema).map((field) => (
                     <SchemaField
                       key={field.key}
-                      plugin={type.plugin}
+                      plugin={type.schemaPlugin}
                       sources={sourcesOf(selected.configuration)}
                       field={field}
                       value={selected.configuration.options[field.key]}

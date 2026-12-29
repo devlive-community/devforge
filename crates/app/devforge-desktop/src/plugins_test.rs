@@ -1070,6 +1070,46 @@ fn the_theme_pack_colors_every_token() {
     }
 }
 
+/// An older copy the user has does not hide the newer one that came with the application.
+#[test]
+fn the_newest_copy_of_a_plugin_is_used() {
+    for (own, shipped, used) in [
+        ("1.0.0", "1.1.0", Origin::Bundled),
+        ("1.1.0", "1.0.0", Origin::User),
+        ("1.0.0", "1.0.0", Origin::User),
+    ] {
+        let f = fixture("en-US");
+        install(&f.user, MAVEN, &maven_files(own, ">=0.1.0"));
+        install(&f.bundled, MAVEN, &maven_files(shipped, ">=0.1.0"));
+        assert!(f.load(&DisabledList::default()).is_empty());
+        let record = f.plugins.registry.get(&PluginId::parse(MAVEN).expect("id"));
+        assert_eq!(record.expect("plugin").origin, used, "{own} and {shipped}");
+    }
+}
+
+/// The sample language (plugins/samples/language-demo) has only a manifest, and can be run.
+#[test]
+fn a_language_runs_by_rules_alone() {
+    let f = fixture("en-US");
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/samples/language-demo");
+    let target = f
+        .bundled
+        .root()
+        .join("org.devlive.devforge.sample.language-demo");
+    let files = ["plugin.toml", "locales/en.json"];
+    let files = files.map(|name| (name, fs::read_to_string(root.join(name)).expect("sample")));
+    write(&target, &files.each_ref().map(|(n, t)| (*n, t.as_str())));
+    let problems = f.load(&DisabledList::default());
+    assert!(problems.is_empty(), "{problems:?}");
+    let types = f
+        .plugins
+        .targets
+        .run_types
+        .producers_for(Path::new("/p/a.toy"));
+    let kinds: Vec<(bool, bool)> = types.iter().map(|t| (t.tests, t.folders)).collect();
+    assert_eq!(kinds, [(true, true), (false, false)]);
+}
+
 /// The bundled icons (plugins/file-icons) load: every icon named is there and used.
 #[test]
 fn the_file_icons_are_all_there() {

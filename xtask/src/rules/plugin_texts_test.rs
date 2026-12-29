@@ -72,3 +72,15 @@ fn messages_use_icu_placeholders() {
     assert_eq!(violations.len(), 1, "{violations:?}");
     assert_eq!(violations[0].line, 3);
 }
+
+#[test]
+fn patterns_of_run_rules_are_not_texts() {
+    let manifest = r#"[[extensions."p.runConfigurationType"]]
+title = "run.title"
+[extensions."p.runConfigurationType".rules]
+lines = [{ pattern = "^main", name = "main" }]
+"#;
+    let violations = check(&[file("plugins/toy/plugin.toml", manifest)]);
+    assert_eq!(violations.len(), 1, "{violations:?}");
+    assert!(violations[0].message.contains("run.title"));
+}

@@ -421,6 +421,13 @@
       "launch": {
         "invalid": "The plugin did not say how to run this configuration"
       },
+      "rules": {
+        "no-file": "Choose a file or folder to run",
+        "no-place": "Name what to run in this file; it cannot be run as a whole",
+        "file-missing": "{file} is not there or could not be read",
+        "place-missing": "''{name}'' is no longer in {file}",
+        "program-missing": "{program} was not found on this computer. Install it and try again"
+      },
       "command": {
         "no-program": "Name a program to run",
         "environment-invalid": "\"{entry}\" is not of the form NAME=value"
@@ -2162,6 +2169,13 @@
       "workingDirectoryHint": "Relative to the project folder; empty for the project folder itself",
       "environment": "Environment variables",
       "environmentHint": "One NAME=value per line"
+    },
+    "rules": {
+      "file": "File",
+      "folder": "Folder",
+      "folderHint": "Runs the tests in this folder instead of a file",
+      "place": "Test or program",
+      "placeHint": "The one in the file to run; empty for the whole file"
     },
     "group": {
       "title": "Group",

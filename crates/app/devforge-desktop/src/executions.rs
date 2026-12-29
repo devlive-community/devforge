@@ -77,7 +77,7 @@
 //! they have not. Starting a configuration again closes its finished executions in that window.
 //! Every execution of a window stops when the window closes, and every one when the IDE quits.
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
@@ -102,6 +102,7 @@ use crate::run_configurations::{
 };
 use crate::run_history::RunHistory;
 use crate::run_order;
+use crate::run_rules::Rules;
 use crate::sessions::{Windows, from_value, lock, to_value};
 use crate::test_events::{Node, Splitter, TestTree};
 
@@ -380,6 +381,35 @@ struct Execution {
 struct Tests {
     splitter: Splitter,
     tree: TestTree,
+    /// How the output tells of tests when the program does not report them itself.
+    told: Option<Told>,
+}
+
+/// The tests a program's output tells of, by the rules of its type.
+#[derive(Debug)]
+struct Told {
+    rules: Arc<Rules>,
+    /// The only file with tests, seen from the project.
+    file: Option<String>,
+    /// The line each stream has begun.
+    begun: HashMap<&'static str, String>,
+}
+
+impl Told {
+    fn events(&mut self, stream: &'static str, text: &str, end: bool) -> Vec<String> {
+        let begun = self.begun.entry(stream).or_default();
+        begun.push_str(text);
+        let whole = if end {
+            begun.len()
+        } else {
+            begun.rfind('\n').map_or(0, |at| at + 1)
+        };
+        let lines: String = begun.drain(..whole).collect();
+        let events = lines.lines();
+        events
+            .flat_map(|line| self.rules.events_of(line, self.file.as_deref()))
+            .collect()
+    }
 }
 
 impl Execution {
@@ -751,7 +781,9 @@ impl Executions {
     /// Output of `execution`'s program: event lines of its tests go to their tree, the rest
     /// to the console.
     fn output_of(&self, execution: &Execution, stream: &'static str, text: &str, end: bool) {
-        let Some(tests) = execution.tests.as_ref().filter(|_| stream == "stdout") else {
+        let told = |tests: &&Mutex<Tests>| lock(tests).told.is_some();
+        let tests = execution.tests.as_ref();
+        let Some(tests) = tests.filter(|tests| stream == "stdout" || told(tests)) else {
             if !text.is_empty() {
                 self.emit(execution, stream, text);
             }
@@ -765,12 +797,16 @@ impl Executions {
                 split.text.push_str(&rest.text);
                 split.events.extend(rest.events);
             }
+            if let Some(told) = &mut tests.told {
+                let events = told.events(stream, &split.text, end);
+                split.events.extend(events);
+            }
             let mut changed: Vec<Node> = split
                 .events
                 .iter()
                 .filter_map(|event| tests.tree.apply(event))
                 .collect();
-            if end {
+            if end && stream == "stdout" {
                 changed.extend(tests.tree.abort_running());
             }
             (split.text, changed)
@@ -870,15 +906,29 @@ impl Executions {
         line: usize,
         kind: Option<&str>,
     ) -> Result<Option<Configuration>> {
-        if self.caller.get().is_none() {
-            return Err(Error::new("run.unavailable"));
-        }
         let params = json!({ "project": root, "path": path, "text": text, "line": line });
         let mut defs = self.types.producers_for(path);
+        let ruled = defs.iter().any(|d| matches!(d.starter, Starter::Rules(_)));
+        if self.caller.get().is_none() && !ruled {
+            return Err(Error::new("run.unavailable"));
+        }
         defs.retain(|def| kind.is_none_or(|kind| kind == def.id));
         Ok(defs
             .iter()
             .find_map(|def| self.made_by(def, PRODUCE, &params)))
+    }
+
+    /// Asks the code of `def`, or its rules, `method`.
+    fn ask(&self, def: &TypeDef, method: &str, params: &Value, timeout: Duration) -> Result<Value> {
+        let unavailable = || Error::new("run.unavailable");
+        match &def.starter {
+            Starter::Code { implementation } => {
+                let caller = self.caller.get().ok_or_else(unavailable)?;
+                caller(&def.plugin, implementation, method, params, timeout)
+            }
+            Starter::Rules(rules) => rules.answer(method, params),
+            Starter::Command | Starter::Group => Err(unavailable()),
+        }
     }
 
     /// The configuration the code of `def` makes when asked `method`; none when there is nothing
@@ -889,11 +939,7 @@ impl Executions {
         method: &str,
         params: &Value,
     ) -> Option<Configuration> {
-        let Starter::Code { implementation } = &def.starter else {
-            return None;
-        };
-        let caller = self.caller.get()?;
-        let answer = match caller(&def.plugin, implementation, method, params, PRODUCE_TIMEOUT) {
+        let answer = match self.ask(def, method, params, PRODUCE_TIMEOUT) {
             Ok(Value::Null) => return None,
             Ok(answer) => answer,
             Err(error) => {
@@ -924,28 +970,20 @@ impl Executions {
     /// fails is left out.
     pub fn places(&self, window: &str, path: &Path, text: &str) -> Result<Vec<Place>> {
         let defs = self.types.placers(path);
-        let Some(caller) = self.caller.get().filter(|_| !defs.is_empty()) else {
+        if defs.is_empty() {
             return Ok(Vec::new());
-        };
+        }
         let root = self.root(window)?;
         let params = json!({ "project": root, "path": path, "text": text });
         let mut found: Vec<Place> = Vec::new();
         // The lines and types that another type stands in for.
         let mut taken: Vec<(usize, String)> = Vec::new();
         for def in defs {
-            let Starter::Code { implementation } = &def.starter else {
-                continue;
-            };
             let coverable = self.types.measurer_of(&def.id).is_some();
             let debuggable = self.debuggable(&def);
-            let answer = caller(
-                &def.plugin,
-                implementation,
-                PLACES,
-                &params,
-                PRODUCE_TIMEOUT,
-            )
-            .and_then(from_value::<RawPlaces>);
+            let answer = self
+                .ask(&def, PLACES, &params, PRODUCE_TIMEOUT)
+                .and_then(from_value::<RawPlaces>);
             match answer {
                 Ok(answer) => found.extend(answer.places.into_iter().map(|place| Place {
                     line: {
@@ -1271,6 +1309,16 @@ impl Executions {
             !only.is_empty(),
             None,
         );
+        if let (Starter::Rules(rules), Some(tests)) = (&def.starter, &execution.tests)
+            && rules.reports()
+        {
+            let file = configuration.options["file"].as_str();
+            lock(tests).told = Some(Told {
+                rules: Arc::clone(rules),
+                file: file.filter(|f| !f.is_empty()).map(str::to_string),
+                begun: HashMap::new(),
+            });
+        }
         let summary = execution.summary();
         self.announce(&execution);
         let this = self
@@ -1815,18 +1863,9 @@ impl Executions {
             // It is opened before.
             Starter::Group => Err(Error::new("run.unavailable")),
             Starter::Command => command_launch(root, &configuration.options),
-            Starter::Code { implementation } => {
-                let caller = self
-                    .caller
-                    .get()
-                    .ok_or_else(|| Error::new("run.unavailable"))?;
-                let answer = caller(
-                    &def.plugin,
-                    implementation,
-                    LAUNCH,
-                    &Self::arguments(root, configuration, tests),
-                    LAUNCH_TIMEOUT,
-                )?;
+            Starter::Code { .. } | Starter::Rules(_) => {
+                let params = Self::arguments(root, configuration, tests);
+                let answer = self.ask(def, LAUNCH, &params, LAUNCH_TIMEOUT)?;
                 let answer: LaunchAnswer = serde_json::from_value(answer).map_err(|e| {
                     Error::new("run.launch.invalid")
                         .with("plugin", def.plugin.as_str())
@@ -2397,19 +2436,11 @@ impl Executions {
             .types
             .get(&execution.kind)
             .ok_or_else(|| Error::new("run.type.unknown").with("type", execution.kind.clone()))?;
-        let Starter::Code { implementation } = &def.starter else {
-            return Err(Error::new("run.locate.unsupported").with("type", def.id.clone()));
-        };
         if !def.tests {
             return Err(Error::new("run.locate.unsupported").with("type", def.id.clone()));
         }
-        let caller = self
-            .caller
-            .get()
-            .ok_or_else(|| Error::new("run.unavailable"))?;
-        caller(
-            &def.plugin,
-            implementation,
+        self.ask(
+            &def,
             LOCATE,
             &json!({ "project": self.root(&execution.window)?, "location": location }),
             Duration::from_secs(30),

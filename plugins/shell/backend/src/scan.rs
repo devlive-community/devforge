@@ -1033,6 +1033,21 @@ impl Scanner<'_> {
                 }
                 (true, Args::Plain)
             }
+            // A test of Bats, whose name is a string: `@test "adds" {`.
+            "@test" => {
+                self.blanks();
+                let name = self.word();
+                if name.start == name.end {
+                    return Some((false, Args::Plain));
+                }
+                self.script.pieces.push(("string", name));
+                *function = Some(Function {
+                    name,
+                    whole: Span::new(word.start, name.end),
+                });
+                self.blanks();
+                (true, Args::Plain)
+            }
             _ => return None,
         })
     }
