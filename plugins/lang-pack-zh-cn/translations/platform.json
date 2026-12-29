@@ -736,8 +736,13 @@
       "skill-unknown": "没有名为 {name} 的技能",
       "memory-unknown": "没有名为 {name} 的记忆",
       "personal-unavailable": "无法使用您的 Agent 个人目录，请在 AI 设置中填写完整路径",
-      "personal-unknown": "个人目录中已没有 {path}",
       "personal-failed": "无法修改您的 Agent 个人目录：{reason}",
+      "extra-name": "不能使用名称“{name}”：只能用文字、数字、- 和 _，最多 64 个字符",
+      "extra-exists": "已经有名为 {name} 的内容",
+      "extra-no-skill": "{path} 不是技能：其中没有 SKILL.md",
+      "extra-large": "{path} 太大，不能作为技能（最多 500 个文件、20 MB）",
+      "extra-unknown": "{path} 已不存在",
+      "extra-failed": "无法完成更改：{reason}",
       "web-address": "{url} 不是 http 或 https 地址",
       "web-binary": "该地址的内容是 {type}，不是文本",
       "search-answer": "搜索服务没有返回 JSON 格式的结果：{reason}",
@@ -1503,8 +1508,19 @@
       "personal": {
         "own": "DevForge 自带的目录",
         "invalid": "请填写文件夹的完整路径",
-        "items": "个人目录中的内容",
-        "empty": "这里还没有内容。可以编写规则，或让 Agent 为所有项目记住某件事。",
+        "editRules": "编辑规则"
+      },
+      "extras": "技能、子 Agent 与命令",
+      "extrasHint": "Agent 现在实际读到的内容：任务需要时自行读取的技能，替它查问题的子 Agent，用 /名称 调用的命令，以及规则和记忆。点击即可编辑。",
+      "extra": {
+        "whose": "在哪里有效",
+        "project": "当前项目",
+        "own": "我的所有项目",
+        "new": "新建…",
+        "take": "从文件夹添加技能",
+        "empty": "Agent 在这里还没有读到任何内容。",
+        "elsewhere": "{count, plural, other {{folder} 里还有 # 个，Agent 目前不读取这个目录}}",
+        "use": "改用 {folder}",
         "part": {
           "rules": "规则",
           "command": "命令",
@@ -1512,11 +1528,27 @@
           "agent": "子 Agent",
           "memory": "记忆"
         },
+        "newTitle": "新建技能、子 Agent 或命令",
+        "kind": "类型",
+        "about": {
+          "skill": "说明某件事怎么做。任务需要时，Agent 会自行读取。",
+          "agent": "替 Agent 查某一类问题，可以同时查几个。只读取文件。",
+          "command": "您常提的要求，用 /名称 调用。"
+        },
+        "name": "名称",
+        "nameHint": "可用文字、数字、- 和 _",
+        "for": "用途",
+        "make": "创建",
+        "start": {
+          "skill": "在这里逐步写明怎么做，以及如何检查结果。",
+          "agent": "在这里写明查看哪些内容、留意什么，以及怎样报告。",
+          "command": "在这里写下要求。$ARGUMENTS 代表名称后面的文字。"
+        },
         "remove": "移除 {name}",
         "removeTitle": "要移除 {name} 吗？",
-        "removeText": "它会移到废纸篓，之后在所有项目中都不再有效。",
-        "removeConfirm": "移到废纸篓",
-        "editRules": "编辑规则"
+        "removeProject": "它会移到废纸篓，在当前项目中不再有效。",
+        "removeOwn": "它会移到废纸篓，在所有项目中都不再有效。",
+        "removeConfirm": "移到废纸篓"
       },
       "folder": {
         "present": "此项目中有",
@@ -1546,11 +1578,13 @@
       "rolesHint": "每类请求由哪个模型回答。提供者来自 AI 插件，请先在账户页登录。",
       "noProviders": "没有安装 AI 提供者插件。",
       "none": "无",
+      "asAgent": "与 Agent 相同",
       "model": "模型",
       "effortDefault": "默认档位",
       "role": {
         "chat": "对话",
         "agent": "Agent",
+        "subagent": "子 Agent",
         "edit": "改写",
         "completion": "补全",
         "commit": "小任务"
