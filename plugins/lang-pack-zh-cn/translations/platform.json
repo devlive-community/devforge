@@ -2564,7 +2564,7 @@
         "open": "打开",
         "done": "Agent 已完成任务",
         "failed": "Agent 未完成就结束了",
-        "waiting": "Agent 正在等待您批准"
+        "waiting": "Agent 在等您答复"
       },
       "sessions": {
         "title": "会话",
@@ -2749,6 +2749,19 @@
       },
       "emptyTitle": "没有 MCP 服务",
       "emptyHint": "在 AI 设置中添加服务；信任项目的 AI 策略后，也可在项目的 .devforge/mcp.json 中添加。"
+    },
+    "questions": {
+      "title": "Agent 的提问",
+      "several": "可以选择一项或多项。",
+      "other": "其他…",
+      "own": "您的回答",
+      "ownTo": "自己填写回答：{question}",
+      "answer": "回答",
+      "skip": "跳过",
+      "skipHint": "由 Agent 自行决定，并说明它的假设",
+      "skipped": "已跳过，由 Agent 决定",
+      "answered": "已回答",
+      "unanswered": "未回答"
     },
     "acp": {
       "history": {
