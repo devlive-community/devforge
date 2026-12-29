@@ -220,6 +220,7 @@ impl Structure {
 /// Of `defs`, the one for the file at `path`: one for the place it is in first, then a
 /// whole-name match, then the longest ending, both ignoring case.
 pub fn pick(defs: &[ProviderDef], path: &Path) -> Option<ProviderDef> {
+    let path = &*devforge_base::path::treated(path);
     let (placed, anywhere): (Vec<&ProviderDef>, Vec<&ProviderDef>) =
         defs.iter().partition(|d| d.within.is_some());
     // Only of those that take the name the folders are looked at.

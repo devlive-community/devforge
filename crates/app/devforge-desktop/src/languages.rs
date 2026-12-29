@@ -180,12 +180,14 @@ impl Languages {
 
     /// Whether the file at `path` is of a language indented with tabs.
     pub fn tabs_at(&self, path: &Path) -> bool {
+        let path = &*devforge_base::path::treated(path);
         let defs = lock(&self.defs);
         defs.iter().any(|def| def.tabs && def.language.is_of(path))
     }
 
     /// How comments are written in the file at `path`: before a line, and around text.
     pub fn comments_at(&self, path: &Path) -> (Option<String>, Option<(String, String)>) {
+        let path = &*devforge_base::path::treated(path);
         for language in self.languages().iter().filter(|l| l.is_of(path)) {
             let line = language.syntax.line_comments.first().cloned();
             let block = language.syntax.block_comments.first().cloned();

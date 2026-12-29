@@ -36,6 +36,7 @@ import { RunConfigurationsDialog } from "./run/RunConfigurationsDialog.tsx";
 import { RunWidget } from "./run/RunWidget.tsx";
 import { FindInFiles } from "./search/FindInFiles.tsx";
 import { SearchPopup } from "./search/SearchPopup.tsx";
+import { OpenWithDialog } from "./editor/OpenWith.tsx";
 import { ScratchPopup } from "./scratches/ScratchPopup.tsx";
 import { VisitedPopup } from "./visited/VisitedPopup.tsx";
 import { SettingsDialog } from "./settings/SettingsDialog.tsx";
@@ -52,6 +53,7 @@ export function App({ project }: { project: ProjectInfo }) {
       <SettingsDialog />
       <CompareDialogs />
       <DiffDialog />
+      <OpenWithDialog />
       <ScratchPopup />
       <MergeDialog />
       <RefactorPreview />

@@ -24,6 +24,8 @@ export type Control =
   | { kind: "modelPrices" }
   /** Which tool windows have a button. */
   | { kind: "toolWindowButtons" }
+  /** How files are opened by their endings. */
+  | { kind: "fileTypes" }
   /** The project's folder that is the agent's. */
   | { kind: "agentFolder" }
   | { kind: "personalFolder" }
@@ -58,6 +60,7 @@ export function controlFor(schema: Schema): Control {
   if (schema["x-control"] === "agentHooks") return { kind: "agentHooks" };
   if (schema["x-control"] === "contextSizes") return { kind: "contextSizes" };
   if (schema["x-control"] === "modelPrices") return { kind: "modelPrices" };
+  if (schema["x-control"] === "fileTypes") return { kind: "fileTypes" };
   if (schema["x-control"] === "toolWindowButtons") return { kind: "toolWindowButtons" };
   if (schema["x-control"] === "agentFolder") return { kind: "agentFolder" };
   if (schema["x-control"] === "agentExtras") return { kind: "agentExtras" };

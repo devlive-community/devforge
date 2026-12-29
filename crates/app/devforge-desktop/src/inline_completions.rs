@@ -67,6 +67,7 @@ pub struct InlineProviderDef {
 
 impl InlineProviderDef {
     fn serves(&self, path: &Path) -> bool {
+        let path = &*devforge_base::path::treated(path);
         if self.extensions.is_empty() && self.filenames.is_empty() {
             return true;
         }

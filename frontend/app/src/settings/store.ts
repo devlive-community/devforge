@@ -26,6 +26,7 @@ const WATCHED = [
   "editor.bracketColors",
   "editor.inlineNotes",
   "editor.todoWords",
+  "editor.fileTypes",
   "marketplace.notSuggested",
 ] as const;
 

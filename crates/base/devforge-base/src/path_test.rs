@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use super::{canonical, file_name_is, plain};
+use super::{Treated, canonical, file_name_is, plain, treated_by};
 
 #[test]
 fn canonical_paths_are_absolute_and_plain() {
@@ -42,5 +42,23 @@ fn declared_names_are_whole_or_have_any_ending() {
     assert!(file_name_is("Dockerfile.*", "Dockerfile.dev"));
     for other in ["Dockerfile", "Dockerfile.", "MyDockerfile.dev"] {
         assert!(!file_name_is("Dockerfile.*", other), "{other}");
+    }
+}
+
+#[test]
+fn files_are_treated_as_the_kind_the_user_chose() {
+    let treated = |kind: &str, ending: &str| Treated {
+        kind: kind.into(),
+        ending: ending.into(),
+    };
+    let kinds = [treated(".a", ".json"), treated("rules", ".yaml")];
+    for (path, by) in [
+        ("p/x.A", "p/x.json"),
+        ("p/RULES", "p/rules.yaml"),
+        ("p/x.ab", "p/x.ab"),
+        ("p/.a", "p/.a"),
+        ("p/myrules", "p/myrules"),
+    ] {
+        assert_eq!(treated_by(&kinds, Path::new(path)), Path::new(by), "{path}");
     }
 }

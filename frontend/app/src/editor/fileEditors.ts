@@ -5,7 +5,10 @@ import { create } from "zustand";
 
 import { core, follow } from "../dfp.ts";
 import { loadNamespaces } from "../i18n.ts";
+import { useSettings } from "../settings/store.ts";
 import { editorFor, type FileEditorInfo } from "./fileEditorFor.ts";
+import { treatedPath } from "./fileKinds.ts";
+import { FILE_TYPES } from "./openWith.ts";
 
 interface FileEditors {
   editors: FileEditorInfo[];
@@ -37,7 +40,8 @@ export function useFileEditor(path: string, binary = false): FileEditorInfo | nu
     follow("fileEditors/changed", () => void load());
     void load();
   }
-  return useFileEditors((state) => editorFor(state.editors, path, binary));
+  const types = useSettings((state) => state.values[FILE_TYPES]);
+  return useFileEditors((state) => editorFor(state.editors, treatedPath(types, path), binary));
 }
 
 export function showAsText(tab: string, text: boolean): void {

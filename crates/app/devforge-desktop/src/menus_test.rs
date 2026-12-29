@@ -347,12 +347,12 @@ fn context_menus_show_what_fits_where_they_were_opened() {
     );
     assert_eq!(
         shape(&menus.context_menu("project-1", super::EDITOR_TAB_POPUP, &none)),
-        "Close Tab Close Other Tabs Close Tabs to the Right Close All Tabs Reopen Closed Tab - Select in Project View Compare With File… Compare With Clipboard Copy Path - Split Right Split Down"
+        "Close Tab Close Other Tabs Close Tabs to the Right Close All Tabs Reopen Closed Tab - Open With… Select in Project View Compare With File… Compare With Clipboard Copy Path - Split Right Split Down"
     );
     // Copy Path needs nothing; the file actions need a file.
     assert_eq!(
         shape(&menus.context_menu("project-1", super::PROJECT_VIEW_POPUP, &none)),
-        "Compare With File… Compare With Clipboard Compare With Folder… Copy Path"
+        "Open With… Compare With File… Compare With Clipboard Compare With Folder… Copy Path"
     );
     let mut file = serde_json::Map::new();
     file.insert("item.path".into(), serde_json::json!("/w/App.java"));
@@ -366,7 +366,7 @@ fn context_menus_show_what_fits_where_they_were_opened() {
     assert_eq!(
         shape(&menus.context_menu("project-1", super::PROJECT_VIEW_POPUP, &file)),
         format!(
-            "New[File… Folder…] - Cut Copy Paste Rename… Delete… - Refactor[Move…] - Compare With File… Compare With Clipboard Compare With Folder… {reveal} Copy Path"
+            "New[File… Folder…] - Cut Copy Paste Rename… Delete… - Refactor[Move…] - Open With… Compare With File… Compare With Clipboard Compare With Folder… {reveal} Copy Path"
         )
     );
     // Nothing of a project's in the welcome window.

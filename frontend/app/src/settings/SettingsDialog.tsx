@@ -28,6 +28,7 @@ import { ModelPrices } from "./ModelPrices.tsx";
 import { LiveTemplates } from "./LiveTemplates.tsx";
 import { NetworkCheck } from "./NetworkCheck.tsx";
 import { PathField } from "./PathField.tsx";
+import { FileTypes } from "./FileTypes.tsx";
 import { LanguageSelect } from "./LanguageSelect.tsx";
 import { SchemeSelect } from "../keymap/SchemeSelect.tsx";
 import { ThemeSelect } from "./ThemeSelect.tsx";
@@ -186,6 +187,9 @@ export function PropertyRow({ plugin, property, onSet }: { plugin: string; prope
       break;
     case "toolWindowButtons":
       field = <ToolWindowButtons value={property.value} disabled={disabled} onChange={(value) => onSet(property.key, value)} />;
+      break;
+    case "fileTypes":
+      field = <FileTypes value={property.value} disabled={disabled} onChange={(value) => onSet(property.key, value)} />;
       break;
     case "agentFolder":
       field = <AgentFolder value={property.value} disabled={disabled} onCommit={(value) => onSet(property.key, value)} />;

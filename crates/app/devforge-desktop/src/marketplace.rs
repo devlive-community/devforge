@@ -684,6 +684,20 @@ impl Marketplace {
         }
     }
 
+    /// Whether a plugin, installed or offered, knows files called `name`.
+    pub fn knows(&self, name: &str) -> bool {
+        let installed = self.plugins.registry().list();
+        if installed
+            .iter()
+            .any(|r| kind_of(&r.manifest, name).is_some())
+        {
+            return true;
+        }
+        Self::offers(&lock(&self.state))
+            .iter()
+            .any(|(_, offer)| kind_of(&offer.manifest, name).is_some())
+    }
+
     /// Downloads the package `path` of `repository`, checks it against the repository's
     /// metadata and stages it for review, as installing from disk does.
     pub fn stage(&self, repository: &str, path: &str, locale: &str) -> Result<PackageInfo> {

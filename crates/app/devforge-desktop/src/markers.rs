@@ -55,6 +55,7 @@ pub struct MarkerDef {
 
 impl MarkerDef {
     fn marks(&self, path: &Path) -> bool {
+        let path = &*devforge_base::path::treated(path);
         if self.extensions.is_empty() {
             return true;
         }

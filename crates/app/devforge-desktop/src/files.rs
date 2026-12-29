@@ -483,6 +483,16 @@ impl Files {
         self.projects.shell().reveal(&path)
     }
 
+    /// Opens the file at `path` with the system's program for it. One that would run is refused
+    /// with `file.runs`.
+    pub fn open_outside(&self, window: &str, path: &Path) -> Result<()> {
+        let (_, path) = self.inside(window, path)?;
+        if crate::file_types::runs(&path) {
+            return Err(Error::new("file.runs").with("path", path.display().to_string()));
+        }
+        self.projects.shell().open_file(&path)
+    }
+
     /// Adds the `files/*` methods of the session of `window` to `router`.
     pub fn serve(self: &Arc<Self>, window: &str, router: &mut Router) -> Result<()> {
         #[derive(Deserialize)]
@@ -582,6 +592,12 @@ impl Files {
         router.request("files/reveal", move |params, _context| {
             let params: PathParams = from_value(params)?;
             this.reveal(&label, &params.path)?;
+            Ok(Value::Null)
+        })?;
+        let (this, label) = (Arc::clone(self), window.to_string());
+        router.request("files/openOutside", move |params, _context| {
+            let params: PathParams = from_value(params)?;
+            this.open_outside(&label, &params.path)?;
             Ok(Value::Null)
         })?;
         Ok(())

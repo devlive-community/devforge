@@ -125,6 +125,21 @@ impl FileEditors {
             .any(|def| def.payload.extensions.iter().any(|end| name.ends_with(end)))
     }
 
+    /// Whether an editor is for the kind of the file at `path`.
+    pub fn takes(&self, path: &std::path::Path) -> bool {
+        let name = path.to_string_lossy().to_lowercase();
+        let defs = self.defs.read().unwrap_or_else(|p| p.into_inner());
+        defs.iter()
+            .any(|def| def.payload.extensions.iter().any(|end| name.ends_with(end)))
+    }
+
+    /// Whether one shows the bytes of any file.
+    pub fn takes_any(&self) -> bool {
+        let defs = self.defs.read().unwrap_or_else(|p| p.into_inner());
+        defs.iter()
+            .any(|def| def.payload.binary && def.payload.extensions.is_empty())
+    }
+
     /// Adds the `fileEditors/list` request.
     pub fn serve(self: &Arc<Self>, router: &mut Router) -> Result<()> {
         let editors = Arc::clone(self);

@@ -30,6 +30,7 @@ use crate::file_editors::FileEditors;
 use crate::file_formats::ChosenEncodings;
 use crate::file_operations::FileOperations;
 use crate::file_systems::FileSystems;
+use crate::file_types::{FileTypes, Knowledge, Known};
 use crate::files::Files;
 use crate::find_in_files::FindInFiles;
 use crate::formatters::Formatters;
@@ -145,6 +146,7 @@ pub struct Core {
     annotators: Arc<Annotators>,
     editor_keys: Arc<EditorKeys>,
     file_editors: Arc<FileEditors>,
+    file_types: Arc<FileTypes>,
     file_texts: Arc<crate::file_texts::FileTexts>,
     code_blocks: Arc<CodeBlocks>,
     change_trackers: Arc<ChangeTrackers>,
@@ -414,6 +416,17 @@ impl Core {
         let inline_completions = Arc::new(crate::inline_completions::InlineCompletions::default());
         let annotators = Arc::new(Annotators::default());
         let file_editors = Arc::new(FileEditors::default());
+        let file_types = Arc::new(FileTypes::new(Arc::clone(&settings)));
+        documents.set_file_types(Arc::clone(&file_types));
+        file_types.refresh();
+        let types = Arc::downgrade(&file_types);
+        settings.observe_keys(move |keys| {
+            if keys.iter().any(|key| key == crate::file_types::SETTING)
+                && let Some(types) = types.upgrade()
+            {
+                types.refresh();
+            }
+        });
         {
             let windows = Arc::downgrade(&windows);
             file_editors.on_change(move || {
@@ -1301,6 +1314,39 @@ impl Core {
             Arc::clone(&settings),
         ));
         marketplace.set_windows(Arc::clone(&windows));
+        file_types.set_knowledge(Knowledge {
+            knows: {
+                let (market, editors, grammars, structures) = (
+                    Arc::downgrade(&marketplace),
+                    Arc::clone(&file_editors),
+                    Arc::clone(&grammars),
+                    Arc::clone(&structures),
+                );
+                Box::new(move |path| {
+                    grammars.for_path(path).is_some()
+                        || structures.provider_for(path).is_some()
+                        || editors.takes(path)
+                        || path.file_name().is_some_and(|name| {
+                            market
+                                .upgrade()
+                                .is_some_and(|market| market.knows(&name.to_string_lossy()))
+                        })
+                })
+            },
+            kinds: {
+                let grammars = Arc::clone(&grammars);
+                Box::new(move || {
+                    let endings = grammars.endings().into_iter();
+                    endings
+                        .map(|(name, ending)| Known { name, ending })
+                        .collect()
+                })
+            },
+            bytes: {
+                let editors = Arc::clone(&file_editors);
+                Box::new(move || editors.takes_any())
+            },
+        });
         let keys = Arc::downgrade(&licensing);
         marketplace.set_license(move || keys.upgrade()?.download_key());
         let market = Arc::downgrade(&marketplace);
@@ -1367,6 +1413,7 @@ impl Core {
             annotators,
             editor_keys,
             file_editors,
+            file_types,
             file_texts,
             code_blocks,
             change_trackers,
@@ -1658,6 +1705,7 @@ impl Core {
         self.annotators.serve(&self.documents, &mut router)?;
         self.editor_keys.serve(&self.settings, &mut router)?;
         self.file_editors.serve(&mut router)?;
+        self.file_types.serve(&mut router)?;
         self.file_texts.serve(&mut router)?;
         self.code_blocks.serve(&mut router)?;
         self.change_trackers.serve(&self.documents, &mut router)?;

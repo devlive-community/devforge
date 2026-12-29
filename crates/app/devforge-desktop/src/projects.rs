@@ -69,6 +69,10 @@ pub trait Shell: Send + Sync + Debug {
     fn notify(&self, _window: &str, _title: &str, _body: &str) -> Result<()> {
         Ok(())
     }
+    /// Opens the file at `path` with the system's program for it.
+    fn open_file(&self, _path: &Path) -> Result<()> {
+        Err(Error::new("remote.unavailable"))
+    }
     /// Shows `path` in the system's file manager (Finder, Explorer…), selected.
     fn reveal(&self, path: &Path) -> Result<()>;
     /// Moves `paths` to the system's trash, where the user can get them back.

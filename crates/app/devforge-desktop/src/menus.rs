@@ -170,7 +170,7 @@ const FILE_COMMANDS: [(&str, &str); 10] = [
 const PAGE_ROLE: &str = "menus/role";
 
 /// Commands the window's editors carry out: (command id, what the page is told).
-const EDITOR_COMMANDS: [(&str, &str); 74] = [
+const EDITOR_COMMANDS: [(&str, &str); 75] = [
     ("platform.editor.find", "find"),
     ("platform.editor.replace", "replace"),
     ("platform.editor.findNext", "findNext"),
@@ -195,6 +195,7 @@ const EDITOR_COMMANDS: [(&str, &str); 74] = [
     ("platform.editor.closeAllTabs", "closeAllTabs"),
     ("platform.editor.reopenClosedTab", "reopenClosedTab"),
     ("platform.editor.copyPath", "copyPath"),
+    ("platform.editor.openWith", "openWith"),
     ("platform.editor.selectInProject", "selectInProject"),
     ("platform.editor.splitRight", "splitRight"),
     ("platform.editor.splitDown", "splitDown"),
@@ -1390,6 +1391,14 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
         .in_group("File.Scratch"),
         // The file of the tab, or the item, a context menu was opened on; else the active
         // editor's, or what is selected in it.
+        command(
+            "platform.openWith",
+            "action.openWith",
+            "platform.editor.openWith",
+        )
+        .when("window.kind == 'project' && item.kind != 'dir'")
+        .in_group("EditorTab.Popup.Path@first")
+        .also_in(&["ProjectView.Popup.Path@first"]),
         command(
             "platform.compareWithFile",
             "action.compareWithFile",

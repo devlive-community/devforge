@@ -190,6 +190,7 @@ impl ServiceDef {
 
     /// Whether it serves the file at `path`: by its whole name or its ending, ignoring case.
     pub fn takes(&self, path: &Path) -> bool {
+        let path = &*devforge_base::path::treated(path);
         let Some(name) = path.file_name().map(|n| n.to_string_lossy().to_lowercase()) else {
             return false;
         };

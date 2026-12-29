@@ -56,6 +56,7 @@ pub struct AnnotatorDef {
 
 impl AnnotatorDef {
     fn annotates(&self, path: &Path) -> bool {
+        let path = &*devforge_base::path::treated(path);
         if self.extensions.is_empty() {
             return true;
         }

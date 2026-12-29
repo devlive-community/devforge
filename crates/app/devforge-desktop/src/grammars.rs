@@ -72,6 +72,7 @@ impl Grammars {
 
     /// The grammar for the file at `path`: a whole-name match first, then the longest ending.
     pub fn for_path(&self, path: &Path) -> Option<GrammarInfo> {
+        let path = &*devforge_base::path::treated(path);
         let name = path.file_name()?.to_string_lossy().to_lowercase();
         let defs = self.defs.read().unwrap_or_else(|p| p.into_inner());
         let info = |d: &GrammarDef| GrammarInfo {
@@ -96,6 +97,18 @@ impl Grammars {
             })
             .max_by_key(|(len, _)| *len)
             .map(|(_, d)| info(d))
+    }
+
+    /// The languages with an ending of their files each has.
+    pub fn endings(&self) -> Vec<(String, String)> {
+        let defs = self.defs.read().unwrap_or_else(|p| p.into_inner());
+        defs.iter()
+            .flat_map(|d| {
+                d.extensions
+                    .iter()
+                    .map(|e| (d.language.clone(), e.to_lowercase()))
+            })
+            .collect()
     }
 
     /// The text of the grammar `scope_name`.

@@ -69,6 +69,7 @@ mod file_operations;
 mod file_systems;
 mod file_templates;
 mod file_texts;
+mod file_types;
 mod files;
 mod find_history;
 mod find_in_files;

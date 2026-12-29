@@ -491,6 +491,8 @@
       "dirty": "The document has unsaved changes",
       "exists": "{path} is already open",
       "unknown": "The document is no longer open",
+      "unknown-kind": "It is not known how to open {path}",
+      "outside": "{path} is opened with another program",
       "version-conflict": "The document changed in the meantime; try again"
     },
     "vfs": {
@@ -567,6 +569,7 @@
       "timeout": "Reading the text of {path} took too long"
     },
     "file": {
+      "runs": "{path} is a program or script; opening it would run it. Use the file manager if you want that",
       "exists": "{path} exists already",
       "name-invalid": "“{name}” cannot be a file name",
       "not-found": "{path} was not found",
@@ -1036,6 +1039,7 @@
     "closeTabsToRight": "Close Tabs to the Right",
     "reopenClosedTab": "Reopen Closed Tab",
     "closeAllTabs": "Close All Tabs",
+    "openWith": "Open With…",
     "copyPath": "Copy Path",
     "newFile": "File…",
     "newFolder": "Folder…",
@@ -1356,6 +1360,8 @@
       "indentGuides": "Show indent guides",
       "indentGuidesHint": "Lines along each indented block, the one the cursor is in stronger",
       "bracketColors": "Color brackets by depth",
+      "fileTypes": "File types",
+      "fileTypesHint": "How files are opened by the ending of their names. Kinds nothing knows are asked about when you open one.",
       "bracketColorsHint": "Both brackets of a pair have the same color; those in strings and comments stay plain",
       "todoWords": "Words marked as notes",
       "todoWordsHint": "Listed in the TODO window and colored in the text. Found as whole words, with the same upper and lower case"
@@ -1978,6 +1984,25 @@
     "step": "Step",
     "log": "Log",
     "noLog": "Nothing logged yet"
+  },
+  "openWith": {
+    "title": "Open {name}",
+    "hint": "Files ending in {kind} are opened this way from now on. Open With in a file’s menu and the editor settings change it.",
+    "ways": "How to open it",
+    "text": "Text",
+    "textHint": "As plain text",
+    "like": "Another kind",
+    "likeHint": "With the colors and help of these files",
+    "bytes": "Bytes",
+    "bytesHint": "Shown byte by byte; nothing can be changed",
+    "system": "Another program",
+    "systemHint": "With the system’s program for such files",
+    "kind": "Kind of file",
+    "noKind": "No such kind; an ending such as .json is fine",
+    "change": "How {kind} files are opened",
+    "remove": "Ask again about {kind} files",
+    "add": "Add a kind of file",
+    "open": "Open"
   },
   "quit": {
     "title": "Quit {app}?",

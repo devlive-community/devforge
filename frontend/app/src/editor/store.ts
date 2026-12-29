@@ -21,6 +21,9 @@ import { useWorkbench } from "../workbench/store.ts";
 import { selectInProject } from "../workbench/selectIn.ts";
 import { remember, takeLast, type ClosedFile } from "./closed.ts";
 import { showFileStructure } from "./FileStructure.tsx";
+import { useSettings } from "../settings/store.ts";
+import { wayFor } from "./fileKinds.ts";
+import { askWay, FILE_TYPES } from "./openWith.ts";
 import { requestReveal, type Position } from "./reveals.ts";
 import { saved, whileSaving } from "./saving.ts";
 import {
@@ -160,17 +163,23 @@ function pictureDocument(path: string): DocumentInfo {
   return { id, path, name, version: 0, text: "", dirty: false, lossy: false, readonly: true, views: [] };
 }
 
-async function newTab(path: string, preview: boolean, quiet = false, asText = false): Promise<Tab | undefined> {
-  if (isPicture(path)) return { key: nextId("t"), document: pictureDocument(path), preview };
+async function newTab(path: string, preview: boolean, quiet = false, asText = false, ask = false): Promise<Tab | undefined> {
+  const way = wayFor(useSettings.getState().values[FILE_TYPES], path);
+  if (isPicture(path) && (way === null || (way === "system" && !ask))) return { key: nextId("t"), document: pictureDocument(path), preview };
   const client = await core();
   if (!client) return undefined;
   let document: DocumentInfo;
   try {
-    document = await client.request<DocumentInfo>("document/open", { path, asText });
+    document = await client.request<DocumentInfo>("document/open", { path, asText, ask });
   } catch (reason) {
     const error = reason as Partial<DfpError> | null;
     if (error?.code === "document.binary")
       return { key: nextId("t"), document: pictureDocument(path), preview, binary: Number(error.params?.["size"] ?? 0) };
+    if (error?.code === "document.outside") {
+      await request("files/openOutside", { path });
+      return undefined;
+    }
+    if (error?.code === "document.unknown-kind") return (await askWay(path)) === null ? undefined : newTab(path, preview, quiet, false, true);
     if (quiet) console.warn("document/open", reason);
     else toast({ title: errorText(reason), tone: "danger" });
     return undefined;
@@ -233,7 +242,8 @@ export function activeCommands(): EditorCommands | undefined {
  * could be opened; `quiet`: without telling the user when not.
  */
 export async function openFile(path: string, options: { preview?: boolean; reveal?: Position; quiet?: boolean } = {}): Promise<boolean> {
-  const tab = await newTab(path, options.preview ?? false, options.quiet);
+  // Only a file the user picked is asked about, not one shown for a place in it.
+  const tab = await newTab(path, options.preview ?? false, options.quiet, false, !options.quiet && !options.reveal);
   if (!tab) return false;
   const outcome = open(useEditor.getState().layout, tab);
   useEditor.setState({ layout: outcome.layout });
@@ -247,7 +257,38 @@ export async function openFile(path: string, options: { preview?: boolean; revea
 export async function openAsText(groupId: string, key: string): Promise<void> {
   const old = useEditor.getState().layout.groups[groupId]?.tabs.find((tab) => tab.key === key);
   const tab = old && (await newTab(old.document.path, false, false, true));
-  if (!tab) return;
+  if (tab) swapTab(groupId, key, tab);
+}
+
+/** Asks how to open files such as the one at `path`, and shows it so. */
+async function openWith(path: string): Promise<void> {
+  const shown = allTabs(useEditor.getState().layout).some((tab) => tab.document.path === path);
+  const way = await askWay(path);
+  // Open tabs follow the setting.
+  if (way !== null && (!shown || way === "system")) await openFile(path);
+}
+
+/** Shows the open files whose kind is opened another way in `now` than in `before` that way. */
+async function followFileTypes(before: unknown, now: unknown): Promise<void> {
+  for (const [groupId, group] of Object.entries(useEditor.getState().layout.groups)) {
+    for (const tab of group.tabs) {
+      const { path, id } = tab.document;
+      const way = wayFor(now, path);
+      if (way === wayFor(before, path) || way === "system") continue;
+      await sendTyping([tab.key]);
+      if (way === "bytes" && useEditor.getState().dirty[id]) {
+        toast({ title: i18n.t("errors.document.dirty"), description: path, tone: "warning" });
+        continue;
+      }
+      const next = await newTab(path, tab.preview);
+      if (!next) continue;
+      swapTab(groupId, tab.key, next);
+      release([tab]);
+    }
+  }
+}
+
+function swapTab(groupId: string, key: string, tab: Tab): void {
   update((layout) => {
     const group = layout.groups[groupId];
     if (!group) return layout;
@@ -508,6 +549,10 @@ export async function connectEditor(): Promise<void> {
     } else if (command === "selectInProject") {
       const path = args?.path ?? (tabKey ? layout.groups[groupId]?.tabs.find((t) => t.key === tabKey)?.document.path : undefined);
       if (path) void selectInProject(path);
+    } else if (command === "openWith") {
+      const itemPath = typeof args?.item?.path === "string" ? args.item.path : undefined;
+      const path = args?.path ?? itemPath ?? (tabKey ? layout.groups[groupId]?.tabs.find((t) => t.key === tabKey)?.document.path : undefined);
+      if (path) void openWith(path);
     } else if (command === "copyPath") {
       const itemPath = typeof args?.item?.path === "string" ? args.item.path : undefined;
       const path = args?.path ?? itemPath ?? (tabKey ? layout.groups[groupId]?.tabs.find((t) => t.key === tabKey)?.document.path : undefined);
@@ -608,6 +653,9 @@ export async function connectEditor(): Promise<void> {
   client.subscribe("document/saved", (params) => {
     const id = (params as { id?: unknown } | null)?.id;
     if (typeof id === "number") useEditor.setState((state) => ({ dirty: { ...state.dirty, [id]: false } }));
+  });
+  useSettings.subscribe(({ values }, { values: before }) => {
+    if (FILE_TYPES in before && values[FILE_TYPES] !== before[FILE_TYPES]) void followFileTypes(before[FILE_TYPES], values[FILE_TYPES]);
   });
   useEditor.subscribe((state, previous) => {
     if (state.layout !== previous.layout) scheduleSave();

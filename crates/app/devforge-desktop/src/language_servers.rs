@@ -247,6 +247,7 @@ impl ServerDef {
     /// Whether the server takes the file at `path`: by its whole name or its ending, ignoring
     /// case.
     pub fn takes(&self, path: &Path) -> bool {
+        let path = &*devforge_base::path::treated(path);
         let Some(name) = path.file_name().map(|n| n.to_string_lossy().to_lowercase()) else {
             return false;
         };
@@ -380,7 +381,12 @@ impl Running {
         let document = SyncedDocument::new(
             uri,
             self.def
-                .language_id_of(snapshot.path.file_name().unwrap_or_default())
+                .language_id_of(
+                    &devforge_base::path::treated(Path::new(
+                        snapshot.path.file_name().unwrap_or_default(),
+                    ))
+                    .to_string_lossy(),
+                )
                 .to_string(),
             version(snapshot.version),
             snapshot.text.to_string(),

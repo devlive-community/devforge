@@ -28,6 +28,7 @@ use serde_json::{Value, json};
 use crate::binary_files::BinaryFiles;
 use crate::file_formats::{ChosenEncodings, Conversion, FORMAT};
 use crate::file_systems::View;
+use crate::file_types::{FileTypes, Opening};
 use crate::sessions::{Listeners, from_value, lock, to_value};
 use crate::text_diff::text_edits;
 
@@ -93,6 +94,9 @@ struct OpenParams {
     /// Opens it even if it is not text.
     #[serde(default)]
     as_text: bool,
+    /// Fails when the user has yet to say how to open files of its kind (`file_types.rs`).
+    #[serde(default)]
+    ask: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -330,6 +334,7 @@ struct RedirectSlot(
     std::sync::OnceLock<Redirect>,
     std::sync::OnceLock<Views>,
     std::sync::OnceLock<Box<NotText>>,
+    std::sync::OnceLock<Arc<FileTypes>>,
 );
 
 /// Whether the file at a path is known not to be text, whatever its bytes look like.
@@ -420,6 +425,21 @@ impl Documents {
         let _ = self.redirect.2.set(Box::new(known));
     }
 
+    /// Has files opened the way the user chose for their kind.
+    pub fn set_file_types(&self, types: Arc<FileTypes>) {
+        let _ = self.redirect.3.set(types);
+    }
+
+    /// Fails when the file the page names is to be asked about, or opened elsewhere.
+    fn ask_kind(&self, text: &str) -> Result<()> {
+        let path = requested_path(text)?;
+        let elsewhere = self.redirect.0.get().and_then(|redirect| redirect(&path));
+        match (self.redirect.3.get(), path.to_local()) {
+            (Some(types), Some(local)) if elsewhere.is_none() => types.ask(&local),
+            _ => Ok(()),
+        }
+    }
+
     /// What the page is told of a document: [`info`] with the ways to show its file.
     fn described(&self, snapshot: &DocumentSnapshot) -> DocumentInfo {
         let mut document = info(snapshot);
@@ -436,7 +456,12 @@ impl Documents {
         let elsewhere = self.redirect.0.get().and_then(|redirect| redirect(&path));
         match path.to_local() {
             Some(local) if elsewhere.is_none() => {
-                let known = self.redirect.2.get().is_some_and(|known| known(&local));
+                let chosen = self.redirect.3.get().and_then(|types| types.chosen(&local));
+                let known = match chosen {
+                    Some(Opening::Text) => return Ok(()),
+                    Some(Opening::Bytes) => true,
+                    _ => self.redirect.2.get().is_some_and(|known| known(&local)),
+                };
                 crate::binary_files::refuse(&local, known)
             }
             None if elsewhere.is_none() && path.scheme().as_str() == Scheme::JAR => {
@@ -1011,6 +1036,9 @@ impl Documents {
         let (this, label) = (Arc::clone(self), window.to_string());
         router.request("document/open", move |params, _context| {
             let params: OpenParams = from_value(params)?;
+            if params.ask {
+                this.ask_kind(&params.path)?;
+            }
             if !params.as_text {
                 this.refuse_binary(&params.path)?;
             }

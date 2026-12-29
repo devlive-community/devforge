@@ -390,6 +390,7 @@ impl Templates {
 
     /// The template sets for the file at `path`.
     pub fn sets_for(&self, path: &Path) -> Vec<TemplateSet> {
+        let path = &*devforge_base::path::treated(path);
         let Some(name) = path.file_name().map(|n| n.to_string_lossy().to_lowercase()) else {
             return Vec::new();
         };

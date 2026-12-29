@@ -300,6 +300,15 @@ fn platform_pages() -> Vec<(&'static str, &'static str, Value)> {
                         "title": "settings.editor.bracketColors",
                         "description": "settings.editor.bracketColorsHint", "x-order": 13
                     },
+                    // How files are opened by the ending of their names; see file_types.rs.
+                    "fileTypes": {
+                        "type": "object",
+                        "additionalProperties": { "type": "string" },
+                        "default": {},
+                        "title": "settings.editor.fileTypes",
+                        "description": "settings.editor.fileTypesHint",
+                        "x-control": "fileTypes", "x-order": 15
+                    },
                     // The words the TODO window lists.
                     "todoWords": {
                         "type": "array", "items": { "type": "string", "minLength": 1 },
