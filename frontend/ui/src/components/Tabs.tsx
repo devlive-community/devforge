@@ -15,12 +15,14 @@ export interface TabsProps<T> {
   items: readonly TabItem<T>[];
   /** Rendered in the panel of the selected tab. */
   children?: ReactNode;
+  /** Those that do not fit go on in further lines instead of scrolling. */
+  wrap?: boolean | undefined;
   className?: string | undefined;
   "aria-label"?: string | undefined;
 }
 
 /** Tabs with an underline; ←/→, Home and End move between them. Those that do not fit scroll. */
-export function Tabs<T extends string>({ value, onValueChange, items, children, className, ...rest }: TabsProps<T>) {
+export function Tabs<T extends string>({ value, onValueChange, items, children, wrap, className, ...rest }: TabsProps<T>) {
   const base = useId();
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const enabled = items.map((item, index) => (item.disabled ? -1 : index)).filter((index) => index >= 0);
@@ -42,7 +44,7 @@ export function Tabs<T extends string>({ value, onValueChange, items, children, 
 
   return (
     <div className={cn("flex min-h-0 flex-col", className)}>
-      <div role="tablist" aria-label={rest["aria-label"]} className="flex shrink-0 gap-1 overflow-x-auto px-1 shadow-[inset_0_-1px_0_var(--df-border)] [scrollbar-width:none]">
+      <div role="tablist" aria-label={rest["aria-label"]} className={cn("flex shrink-0 gap-1 px-1 shadow-[inset_0_-1px_0_var(--df-border)]", wrap ? "flex-wrap" : "overflow-x-auto [scrollbar-width:none]")}>
         {items.map((item, index) => {
           const selected = item.value === value;
           return (

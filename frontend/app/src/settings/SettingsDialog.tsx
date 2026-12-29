@@ -233,7 +233,7 @@ export function PropertyRow({ plugin, property, onSet }: { plugin: string; prope
       field = <TextField title={title} control={control} property={property} disabled={disabled} onCommit={(value) => onSet(property.key, value)} />;
   }
   return (
-    <div className="flex items-start justify-between gap-6 border-b border-border py-3 last:border-b-0">
+    <div className={`flex border-b border-border py-3 last:border-b-0 ${control.kind === "capabilityRoutes" ? "flex-col gap-3" : "items-start justify-between gap-6"}`}>
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2 text-[13px] text-fg">
           {title}
@@ -248,7 +248,7 @@ export function PropertyRow({ plugin, property, onSet }: { plugin: string; prope
         {property.invalid && <p className="mt-0.5 text-xs text-warning">{t("settings.invalidStored")}</p>}
         <p className="mt-0.5 font-mono text-[11px] text-fg-subtle">{property.key}</p>
       </div>
-      <div className={`flex shrink-0 gap-1 ${control.kind === "path" ? "items-start" : "items-center"}`}>
+      <div className={`flex shrink-0 gap-1 ${control.kind === "path" || control.kind === "capabilityRoutes" ? "items-start" : "items-center"}`}>
         {field}
         <IconButton
           size="sm"

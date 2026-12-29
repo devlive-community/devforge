@@ -1431,6 +1431,10 @@
       "shadow": "Compare with the next provider",
       "shadowHint": "Also ask the next provider in the background and log how its answers differ. For checking a new provider; slower.",
       "auto": "Automatic",
+      "text": "Any text",
+      "autoFirst": "Automatic: {name}",
+      "all": "Also show languages with a single provider",
+      "providers": "Provided by: {names}",
       "off": "Off",
       "noServers": "No language has more than one provider yet.",
       "capability": {
