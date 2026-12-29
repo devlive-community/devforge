@@ -169,7 +169,9 @@ Clicks and what you do in dialogs are not recorded. A completion is recorded as 
 
 ## Notes in the code
 
-The **TODO** tool window at the bottom lists the `TODO` and `FIXME` notes in the project’s files, grouped by file; click one to go to it. The list follows the files as they are saved. Hidden folders, dependencies, and build output are left out. Choose other words in **Settings > Editor > Words the TODO window lists**.
+The **TODO** tool window at the bottom lists the `TODO` and `FIXME` notes in the project’s files, grouped by file; click one to go to it. The list follows the files as they are saved. Hidden folders, dependencies, and build output are left out. Choose other words in **Settings > Editor > Words marked as notes**.
+
+In the editor these words are colored, and the strip beside the scroll bar shows where they are; click a mark to go to it.
 
 ## Language services
 
