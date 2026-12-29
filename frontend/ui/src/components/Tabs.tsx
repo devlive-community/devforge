@@ -19,7 +19,7 @@ export interface TabsProps<T> {
   "aria-label"?: string | undefined;
 }
 
-/** Tabs with a sliding underline; ←/→, Home and End move between them. */
+/** Tabs with an underline; ←/→, Home and End move between them. Those that do not fit scroll. */
 export function Tabs<T extends string>({ value, onValueChange, items, children, className, ...rest }: TabsProps<T>) {
   const base = useId();
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -42,7 +42,7 @@ export function Tabs<T extends string>({ value, onValueChange, items, children, 
 
   return (
     <div className={cn("flex min-h-0 flex-col", className)}>
-      <div role="tablist" aria-label={rest["aria-label"]} className="flex shrink-0 gap-1 border-b border-border px-1">
+      <div role="tablist" aria-label={rest["aria-label"]} className="flex shrink-0 gap-1 overflow-x-auto px-1 shadow-[inset_0_-1px_0_var(--df-border)] [scrollbar-width:none]">
         {items.map((item, index) => {
           const selected = item.value === value;
           return (
@@ -58,10 +58,13 @@ export function Tabs<T extends string>({ value, onValueChange, items, children, 
               aria-controls={`${base}-panel`}
               tabIndex={selected ? 0 : -1}
               disabled={item.disabled}
-              onClick={() => onValueChange(item.value)}
+              onClick={(event) => {
+                event.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" });
+                onValueChange(item.value);
+              }}
               onKeyDown={(event) => move(event, index)}
               className={cn(
-                "relative -mb-px inline-flex h-control-lg cursor-default items-center gap-1.5 border-b-2 px-2.5 text-[13px] outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50",
+                "relative inline-flex h-control-lg shrink-0 cursor-default items-center gap-1.5 whitespace-nowrap border-b-2 px-2.5 text-[13px] outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50",
                 selected ? "border-primary text-fg" : "border-transparent text-fg-muted hover:text-fg",
               )}
             >
