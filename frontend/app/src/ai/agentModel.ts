@@ -62,7 +62,7 @@ type StepKind =
   | { kind: "started"; model: string; context: number; compactAt: number }
   | { kind: "ended"; finish: string }
   | ({ kind: "request" } & ModelRequest)
-  | { kind: "call"; call: Call; decision: Decision }
+  | { kind: "call"; call: Call; decision: Decision; of?: Of }
   | { kind: "answered"; id: string; answer: Answer }
   | { kind: "result"; id: string; outcome: Outcome }
   | { kind: "said"; text: string }
@@ -80,6 +80,13 @@ export interface Held {
   reason: string;
 }
 
+/** Which agent of a call made a call of its own: the call, and the agent's place and title. */
+export interface Of {
+  id: string;
+  index: number;
+  title: string;
+}
+
 /** A call as far as it went. */
 export interface CallState {
   call: Call;
@@ -89,6 +96,10 @@ export interface CallState {
   held?: Held;
   /** The agents it has at work, when it has any. */
   subs?: Sub[];
+  /** The changes those made or want to make. */
+  theirs?: CallState[];
+  /** The agent that made it, when it was not the one the user talks to. */
+  by?: Of;
   /** When it began (once the user approved it) and ended. */
   from?: number;
   to?: number;
@@ -99,13 +110,18 @@ const timed = (name: "from" | "to", at: number | undefined) => (at === undefined
 /** The calls of `steps`, in order, each with what became of it. */
 export function callsOf(steps: readonly Step[]): CallState[] {
   const calls: CallState[] = [];
-  const find = (id: string) => calls.find((c) => c.call.id === id);
+  const all = new Map<string, CallState>();
+  const find = (id: string) => all.get(id);
   // Told before the call is.
   const held = new Map(steps.flatMap((step) => (step.kind === "held" ? [[step.id, { command: step.command, blocked: step.blocked, reason: step.reason }]] : [])));
   for (const step of steps) {
     if (step.kind === "call") {
       const why = held.get(step.call.id);
-      calls.push({ call: step.call, decision: step.decision, ...(why ? { held: why } : {}), ...timed("from", step.at) });
+      const state: CallState = { call: step.call, decision: step.decision, ...(why ? { held: why } : {}), ...(step.of ? { by: step.of } : {}), ...timed("from", step.at) };
+      all.set(step.call.id, state);
+      const asking = step.of && find(step.of.id);
+      if (asking) (asking.theirs ??= []).push(state);
+      else calls.push(state);
     }
     else if (step.kind === "answered") {
       const found = find(step.id);
@@ -185,9 +201,15 @@ export function hooksOf(steps: readonly Step[]): HookRun[] {
   return [...last.values()];
 }
 
+/** The sub-agent whose change the call `id` is, as crates/app/devforge-desktop/src/ai_subagents.rs names it. */
+export function subOf(id: string): { call: string; index: number } | null {
+  const found = /^(.+)~(\d+)~[^~]*$/.exec(id);
+  return found?.[1] ? { call: found[1], index: Number(found[2]) } : null;
+}
+
 /** The calls waiting for the user. */
 export function waitingOf(calls: readonly CallState[]): CallState[] {
-  return calls.filter((c) => c.decision === "ask" && !c.answer && !c.outcome);
+  return calls.flatMap((c) => [c, ...(c.theirs ?? [])]).filter((c) => c.decision === "ask" && !c.answer && !c.outcome);
 }
 
 function field(input: unknown, name: string): string | undefined {

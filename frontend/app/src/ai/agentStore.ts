@@ -493,11 +493,11 @@ export function closeReview(): void {
   useAgent.setState({ review: null });
 }
 
-/** Takes back checkpoint `to` and every later one. Returns whether it did. */
-export async function rollback(to: number): Promise<boolean> {
+/** Takes back checkpoint `to` and every later one, or only what one sub-agent changed. Returns whether it did. */
+export async function rollback(what: { to: number } | { call: string; index: number }): Promise<boolean> {
   const { current } = useAgent.getState();
   if (current === null) return false;
-  const done = await attempt<{ checkpoints: number[]; files: number }>("aiAgent/rollback", { session: current, to });
+  const done = await attempt<{ checkpoints: number[]; files: number }>("to" in what ? "aiAgent/rollback" : "aiAgent/rollbackSub", { session: current, ...what });
   if (!done) return false;
   toast({ title: i18next.t("ai.agent.rolledBack", { count: done.checkpoints.length }), tone: "success" });
   await Promise.all([openReview(), openSession(current)]);

@@ -351,6 +351,14 @@ impl Egress {
         crate::ai_hooks::hooks(self.setting(crate::ai_hooks::SETTING).as_ref())
     }
 
+    /// The files of the agents the user lets change files.
+    pub fn changing_agents(&self) -> Vec<PathBuf> {
+        let setting = self.setting(crate::ai_subagents::CHANGING);
+        let files = setting.as_ref().and_then(Value::as_array);
+        let paths = files.into_iter().flatten().filter_map(Value::as_str);
+        paths.map(PathBuf::from).collect()
+    }
+
     /// The user's folder for the agent in every project.
     pub fn personal(&self) -> Option<crate::ai_personal::Personal> {
         self.personal_defaults().personal(&self.personal_setting())

@@ -195,7 +195,7 @@ export function PropertyRow({ plugin, property, onSet }: { plugin: string; prope
       field = <AgentFolder value={property.value} disabled={disabled} onCommit={(value) => onSet(property.key, value)} />;
       break;
     case "agentExtras":
-      field = <AgentExtras disabled={disabled} onFolder={(folder) => onSet("ai.agentFolder", folder)} />;
+      field = <AgentExtras disabled={disabled} onFolder={(folder) => onSet("ai.agentFolder", folder)} onChanging={(files) => onSet("ai.changingAgents", files)} />;
       break;
     case "personalFolder":
       field = <PersonalFolder value={property.value} disabled={disabled} onCommit={(value) => onSet(property.key, value)} />;

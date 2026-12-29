@@ -7,7 +7,8 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { showDiff } from "../diff/store.ts";
-import { closeReview, rollback, type Checkpoint, type FileReview } from "./agentStore.ts";
+import { callsOf, subOf } from "./agentModel.ts";
+import { closeReview, rollback, useAgent, type Checkpoint, type FileReview } from "./agentStore.ts";
 
 const STATUS_TONES: Record<FileReview["status"], string> = {
   added: "bg-success-soft text-success",
@@ -19,8 +20,27 @@ const STATUS_TONES: Record<FileReview["status"], string> = {
 export function AgentReview({ review }: { review: { files: FileReview[]; checkpoints: Checkpoint[] } | null }) {
   const { t } = useTranslation();
   const [target, setTarget] = useState<Checkpoint | null>(null);
+  // Whether only what the target's sub-agent changed is to go.
+  const [alone, setAlone] = useState(false);
+  const steps = useAgent((state) => state.steps);
   const [busy, setBusy] = useState(false);
   const kept = review?.checkpoints.filter((c) => !c.rolledBack) ?? [];
+
+  const calls = review ? callsOf(steps) : [];
+  /** The sub-agent that made a step, with the title it had. */
+  const madeBy = (checkpoint: Checkpoint) => {
+    const sub = subOf(checkpoint.call);
+    const title = sub && calls.find((state) => state.call.id === sub.call)?.subs?.[sub.index]?.title;
+    return sub && { ...sub, title: title ?? t("ai.agent.review.sub") };
+  };
+  const sameSub = (a: Checkpoint, b: Checkpoint) => {
+    const [one, other] = [subOf(a.call), subOf(b.call)];
+    return one !== null && one.call === other?.call && one.index === other.index;
+  };
+  const ask = (checkpoint: Checkpoint, only: boolean) => {
+    setAlone(only);
+    setTarget(checkpoint);
+  };
 
   const compare = (file: FileReview) => {
     closeReview();
@@ -34,7 +54,8 @@ export function AgentReview({ review }: { review: { files: FileReview[]; checkpo
     if (!target) return;
     setBusy(true);
     try {
-      await rollback(target.id);
+      const sub = alone ? subOf(target.call) : null;
+      await rollback(sub ?? { to: target.id });
     } finally {
       setBusy(false);
       setTarget(null);
@@ -54,7 +75,7 @@ export function AgentReview({ review }: { review: { files: FileReview[]; checkpo
           <Button
             variant="danger"
             disabled={kept.length === 0}
-            onClick={() => kept[0] && setTarget(kept[0])}
+            onClick={() => kept[0] && ask(kept[0], false)}
           >
             <RotateCcw size={14} />
             {t("ai.agent.review.rollbackAll")}
@@ -94,7 +115,10 @@ export function AgentReview({ review }: { review: { files: FileReview[]; checkpo
                 <p className="p-3 text-xs text-fg-muted">{t("ai.agent.review.noCheckpoints")}</p>
               ) : (
                 <ol className="flex flex-col">
-                  {review?.checkpoints.map((checkpoint, i) => (
+                  {review?.checkpoints.map((checkpoint, i) => {
+                    const by = madeBy(checkpoint);
+                    const first = by && kept.find((other) => sameSub(other, checkpoint)) === checkpoint;
+                    return (
                     <li key={checkpoint.id} className="flex items-center gap-2 border-b border-border px-2 py-1.5 text-xs last:border-b-0">
                       <span className="w-5 shrink-0 text-right text-fg-subtle">{i + 1}</span>
                       <div className="flex min-w-0 flex-1 flex-col">
@@ -104,17 +128,32 @@ export function AgentReview({ review }: { review: { files: FileReview[]; checkpo
                         <span className="truncate text-fg-muted" title={checkpoint.files.join(", ")}>
                           {checkpoint.files.join(", ")}
                         </span>
+                        {by ? (
+                          <span className="truncate text-fg-subtle" title={by.title}>
+                            {by.title}
+                          </span>
+                        ) : null}
+                        {first ? (
+                          <button
+                            type="button"
+                            className="self-start rounded text-fg-muted hover:text-fg hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            onClick={() => ask(checkpoint, true)}
+                          >
+                            {t("ai.agent.review.rollbackSub")}
+                          </button>
+                        ) : null}
                       </div>
                       {checkpoint.rolledBack ? (
                         <span className="text-fg-subtle">{t("ai.agent.review.rolledBack")}</span>
                       ) : (
-                        <Button size="sm" variant="ghost" onClick={() => setTarget(checkpoint)}>
+                        <Button size="sm" variant="ghost" onClick={() => ask(checkpoint, false)}>
                           <RotateCcw size={12} />
                           {t("ai.agent.review.rollbackTo")}
                         </Button>
                       )}
                     </li>
-                  ))}
+                    );
+                  })}
                 </ol>
               )}
             </ScrollArea>
@@ -126,7 +165,7 @@ export function AgentReview({ review }: { review: { files: FileReview[]; checkpo
         onOpenChange={(open) => !open && !busy && setTarget(null)}
         title={t("ai.agent.review.confirmTitle")}
         message={t("ai.agent.review.confirmMessage", {
-          count: kept.filter((c) => target !== null && c.id >= target.id).length,
+          count: kept.filter((c) => target !== null && (alone ? sameSub(c, target) : c.id >= target.id)).length,
         })}
         confirmLabel={t("ai.agent.review.confirm")}
         cancelLabel={t("common.cancel")}

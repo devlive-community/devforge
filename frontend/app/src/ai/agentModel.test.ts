@@ -18,6 +18,7 @@ import { endedAs,
   relativeTo,
   resultsOf,
   summarizing,
+  subOf,
   summary,
   slashMatches,
   tasksOf,
@@ -173,6 +174,24 @@ test("the agents a call has at work are told with it", () => {
     { title: "Login", state: "done" },
     { title: "Orders", state: "running", doing: "read_file" },
   ]);
+});
+
+test("a sub-agent's change is shown with the call that asked it, and waits for the user", () => {
+  const call = { id: "1", name: "investigate", input: {}, risk: "read" as const };
+  const theirs = { ...edit, id: "1~0~2" };
+  const of = { id: "1", index: 0, title: "Login" };
+  const steps: Step[] = [
+    { kind: "call", call, decision: "allow" },
+    { kind: "sub", id: "1", index: 0, title: "Login", state: "running" },
+    { kind: "call", call: theirs, decision: "ask", of },
+  ];
+  const calls = callsOf(steps);
+  assert.equal(calls.length, 1);
+  assert.deepEqual(waitingOf(calls), [{ call: theirs, decision: "ask", by: of }]);
+  assert.equal(trailOf(steps, new Set(), new Set()).length, 1);
+  assert.deepEqual(waitingOf(callsOf([...steps, { kind: "answered", id: "1~0~2", answer: { answer: "approve" } }])), []);
+  assert.deepEqual(subOf("a~b~0~2"), { call: "a~b", index: 0 });
+  assert.equal(subOf("1"), null);
 });
 
 test("a slash and the beginning of a name find commands", () => {

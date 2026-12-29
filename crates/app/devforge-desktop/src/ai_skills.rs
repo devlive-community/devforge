@@ -15,7 +15,7 @@
 //! not read, and none allows the agent anything it may not do otherwise.
 
 use std::collections::BTreeSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use devforge_ai::agent::{Risk, ToolSpec};
@@ -303,17 +303,31 @@ pub fn all(
     found
 }
 
-/// The skills or agents there are, as they are told with every task.
+/// Where `file` lies, as [`read`] names it: in the project or in the user's own folder.
+pub fn full_path(root: &Path, personal: Option<&Personal>, file: &str) -> PathBuf {
+    match (file.strip_prefix(PREFIX), personal) {
+        (Some(inside), Some(personal)) => personal.folder.join(inside),
+        _ => root.join(file),
+    }
+}
+
+/// The skills or agents there are, as they are told with every task; those whose file is among
+/// `changing` as such.
 pub fn listed(
     kind: Kind,
     root: &Path,
     ignore: &Ignore,
     folders: &[String],
     personal: Option<&Personal>,
+    changing: &[PathBuf],
 ) -> Option<String> {
     let mut text = String::new();
     for skill in of_kind(root, ignore, folders, personal, kind) {
-        let line = format!("\n- {}: {}", skill.name, skill.description);
+        let changes = !changing.is_empty()
+            && read(root, ignore, folders, personal, kind, &skill.name)
+                .is_some_and(|(file, _)| changing.contains(&full_path(root, personal, &file)));
+        let may = if changes { " (may change files)" } else { "" };
+        let line = format!("\n- {}{may}: {}", skill.name, skill.description);
         if estimate_tokens(&text) + estimate_tokens(&line) > LIST_TOKENS {
             break;
         }

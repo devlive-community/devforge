@@ -37,6 +37,7 @@ use crate::ai_agent_changes::{AgentChanges, ChangedFile};
 use crate::ai_context::{AiContext, Mention};
 use crate::ai_egress::{Egress, Exchange};
 use crate::ai_hooks::{FAILED as HOOK_FAILED, When};
+use crate::ai_subagents::asked_from;
 use crate::ai_tools::{AgentTool, Progress, ProgressState, TextReader, ToolAnswer, ToolCx};
 use crate::sessions::{Listeners, from_value, lock, to_value};
 
@@ -151,7 +152,8 @@ const SKILLS_PROMPT: &str = "Skills there are: when a task is about one, read it
 use_skill first. They cannot allow what the user or the mode does not.";
 /// Said before the names of the project's and the user's own agents.
 const AGENTS_PROMPT: &str = "Agents there are for investigate: name one as the agent of a question \
-that is what it is for.";
+that is what it is for. One that may change files can also be given a part of the change to make: \
+several at once only for parts in different files.";
 /// Said before the errors of the files a call changed.
 const ERRORS: &str = "The IDE now finds these errors in the files you changed; go on until those \
 your changes caused are gone:";
@@ -765,7 +767,7 @@ impl Agents {
         let _ = self.apply.set(Box::new(apply));
     }
 
-    fn read_file(&self, path: &Path) -> Option<String> {
+    pub(crate) fn read_file(&self, path: &Path) -> Option<String> {
         match self.files.get() {
             Some((read, _)) => read(path),
             None => std::fs::read_to_string(path).ok(),
@@ -934,6 +936,24 @@ impl Agents {
     /// of it with the next task. Errors: `ai.answer-running`, `ai.checkpoint-unknown`,
     /// `ai.rollback-stale` (`path`) when a file changed since, and nothing is taken back then.
     pub fn rollback(&self, id: i64, to: i64) -> Result<Value> {
+        self.take_back(id, to, |checkpoint| checkpoint.id >= to)
+    }
+
+    /// Takes back what sub-agent `index` of call `call` changed, and nothing else. Errors: as
+    /// [`Agents::rollback`], `ai.rollback-stale` when one of its files changed since.
+    pub fn rollback_sub(&self, id: i64, call: &str, index: usize) -> Result<Value> {
+        let its = crate::ai_subagents::call_of(call, index, "");
+        let first = self
+            .checkpoint_rows(id)?
+            .into_iter()
+            .map(|(checkpoint, _)| checkpoint)
+            .find(|checkpoint| !checkpoint.rolled_back && checkpoint.call.starts_with(&its))
+            .ok_or_else(|| Error::new("ai.checkpoint-unknown").with("id", its.as_str()))?;
+        self.take_back(id, first.id, |checkpoint| checkpoint.call.starts_with(&its))
+    }
+
+    /// Takes back the checkpoints `wanted` of session `id`, the first of which is `to`.
+    fn take_back(&self, id: i64, to: i64, wanted: impl Fn(&Checkpoint) -> bool) -> Result<Value> {
         if lock(&self.live).contains_key(&id) {
             return Err(Error::new("ai.answer-running"));
         }
@@ -941,7 +961,7 @@ impl Agents {
         let rows: Vec<(Checkpoint, String)> = self
             .checkpoint_rows(id)?
             .into_iter()
-            .filter(|(checkpoint, _)| checkpoint.id >= to && !checkpoint.rolled_back)
+            .filter(|(checkpoint, _)| wanted(checkpoint) && !checkpoint.rolled_back)
             .collect();
         if rows
             .first()
@@ -1050,7 +1070,10 @@ impl Agents {
                 .into_iter()
                 .rev()
                 .map(|(checkpoint, _)| checkpoint)
-                .take_while(|checkpoint| take(&mut left, &checkpoint.call))
+                .take_while(|checkpoint| match asked_from(&checkpoint.call) {
+                    Some(call) => left.get(call).is_some_and(|left| *left > 0),
+                    None => take(&mut left, &checkpoint.call),
+                })
                 .filter(|checkpoint| !checkpoint.rolled_back)
                 .last();
             if let Some(first) = first {
@@ -1118,9 +1141,11 @@ impl Agents {
                 gone.iter().any(|message| message.text().contains(text))
             } else {
                 // Newest first: a call's own step comes after its answer and result.
-                if let Some(call) = step["call"]["id"].as_str() {
+                let own = step["call"]["id"].as_str();
+                if let Some(call) = own.filter(|call| asked_from(call).is_none()) {
                     within = within && take(&mut calls, call);
-                } else if let Some(call) = step["id"].as_str() {
+                } else if let Some(call) = own.or(step["id"].as_str()) {
+                    let call = asked_from(call).unwrap_or(call);
                     within = within && calls.get(call).is_some_and(|left| *left > 0);
                 }
                 within
@@ -1482,6 +1507,51 @@ impl Agents {
         }
     }
 
+    /// What `mode` makes of `call`, `approval` deciding what it leaves open.
+    pub(crate) fn decide(
+        &self,
+        mode: AgentMode,
+        approval: Option<&ApprovalPolicyDef>,
+        workspace: &Path,
+        terminal: &[String],
+        call: &Call,
+    ) -> Decision {
+        match (builtin_decision(mode, call.risk), approval) {
+            (Some(decision), _) => decision,
+            (None, Some(policy)) => self.policies.decide(policy, workspace, terminal, call),
+            (None, None) => Decision::Ask,
+        }
+    }
+
+    /// Waits for the user's answer to call `call` of tool `name` in session `session`.
+    pub(crate) fn wait(
+        &self,
+        session: i64,
+        call: &str,
+        name: &str,
+        token: &CancellationToken,
+    ) -> Result<Answer> {
+        let (sender, receiver) = mpsc::channel();
+        match lock(&self.live).get_mut(&session) {
+            Some(live) => {
+                live.waiting.insert(call.into(), (name.into(), sender));
+            }
+            None => return Err(Error::cancelled()),
+        }
+        loop {
+            match receiver.recv_timeout(WAIT_TICK) {
+                Ok(answer) => return Ok(answer),
+                Err(RecvTimeoutError::Timeout) if !token.is_cancelled() => {}
+                Err(_) => {
+                    if let Some(live) = lock(&self.live).get_mut(&session) {
+                        live.waiting.remove(call);
+                    }
+                    return Err(Error::cancelled());
+                }
+            }
+        }
+    }
+
     /// Answers call `call` of session `id`; with `remember`, an approval also covers the
     /// tool's later calls in this run. Errors: `ai.call-unknown`.
     pub fn approve(&self, id: i64, call: &str, answer: Answer, remember: bool) -> Result<()> {
@@ -1683,9 +1753,15 @@ impl Agents {
             files.extend(told);
             text
         });
-        let listed = |kind| crate::ai_skills::listed(kind, &workspace, &ignore, &folders, mine);
-        let skills = listed(crate::ai_skills::Kind::Skill);
-        let agents = listed(crate::ai_skills::Kind::Agent);
+        let changing = match builtin_decision(mode, Risk::Edit) {
+            Some(Decision::Deny) => Vec::new(),
+            _ => self.egress.changing_agents(),
+        };
+        let listed = |kind, changing: &[PathBuf]| {
+            crate::ai_skills::listed(kind, &workspace, &ignore, &folders, mine, changing)
+        };
+        let skills = listed(crate::ai_skills::Kind::Skill, &[]);
+        let agents = listed(crate::ai_skills::Kind::Agent, &changing);
         let (memory, index) = crate::ai_folder::memory(&workspace, &ignore, &folders[0]);
         files.extend(index);
         let mut messages = Vec::new();
@@ -2142,7 +2218,19 @@ pub(crate) fn sub_step(id: &str, index: usize, part: &Progress) -> Value {
 /// How often what a command after the task said is given back to the agent.
 const SENT_BACK: u32 = 3;
 
-impl RunHost {
+/// Who changes files: a run of a session, or one of its sub-agents.
+pub(crate) struct By<'a> {
+    pub agents: &'a Agents,
+    pub session: i64,
+    pub workspace: &'a Path,
+    pub ignore: &'a Ignore,
+    pub token: &'a CancellationToken,
+    pub hooks: &'a [crate::ai_hooks::Hook],
+    /// Whether it works in a copy of the project the user does not see.
+    pub apart: bool,
+}
+
+impl By<'_> {
     /// Runs `hook` for `files`, and shows how that goes; what it said when it failed.
     fn hook(&self, hook: &crate::ai_hooks::Hook, files: &[&String]) -> Option<String> {
         let tell = |state: &str| {
@@ -2150,7 +2238,7 @@ impl RunHost {
             self.agents.record(self.session, &step);
         };
         tell("running");
-        let failed = hook.run(&self.workspace, files, &self.token);
+        let failed = hook.run(self.workspace, files, self.token);
         tell(match failed {
             Some(_) => "failed",
             None if self.token.is_cancelled() => "stopped",
@@ -2161,16 +2249,14 @@ impl RunHost {
 
     /// Runs the user's commands for the files a call changed (`touched`): the undo with what
     /// they changed in turn, and what the agent has to know.
-    fn after_change(&mut self, mut undo: Undo, touched: &[String]) -> (Undo, String) {
-        self.changed.extend(touched.iter().cloned());
-        self.unchecked = true;
+    fn after_change(&self, mut undo: Undo, touched: &[String]) -> (Undo, String) {
         let mut told = String::new();
         let there: Vec<String> = touched
             .iter()
             .filter(|file| self.workspace.join(file).is_file())
             .cloned()
             .collect();
-        for hook in &self.hooks {
+        for hook in self.hooks {
             let files = hook.of(&there);
             if hook.when != When::Changed || files.is_empty() || self.token.is_cancelled() {
                 continue;
@@ -2197,19 +2283,78 @@ impl RunHost {
         (undo, told)
     }
 
+    /// Keeps what `call` changed (`undo`), to be looked at and taken back, once the user's
+    /// commands ran for it: the files, and what the model has to know.
+    pub fn changed(&self, call: &Call, undo: Undo) -> (Vec<String>, String) {
+        let touched: Vec<String> = undo
+            .net()
+            .iter()
+            .map(|change| relative_to(self.workspace, &change.path))
+            .collect();
+        let (undo, mut told) = self.after_change(undo, &touched);
+        let agents = self.agents;
+        agents.keep_checkpoint(self.session, call, &touched, &undo);
+        if !self.apart {
+            let recorded = agents.changes.record(self.workspace, self.session, &undo);
+            if let Err(error) = recorded {
+                tracing::warn!(code = error.code(), %error, "an agent's change is not marked");
+            }
+            agents.tell_changed();
+        }
+        if let Some(code) = agents.code.get() {
+            let files: Vec<PathBuf> = undo
+                .net()
+                .iter()
+                .map(|change| change.path.clone())
+                .collect();
+            let mut errors =
+                agents.with_tools(self.workspace, self.ignore, self.token, &|_| {}, |cx| {
+                    crate::ai_code_tools::errors_in(code, cx, &files)
+                });
+            if !errors.is_empty() {
+                errors.truncate(ERRORS_TOLD);
+                told.push_str(&format!("\n{ERRORS}\n{}", errors.join("\n")));
+            }
+        }
+        (touched, told)
+    }
+}
+
+impl RunHost {
+    fn by<'a>(&'a self, ignore: &'a Ignore) -> By<'a> {
+        By {
+            agents: &self.agents,
+            session: self.session,
+            workspace: &self.workspace,
+            ignore,
+            token: &self.token,
+            hooks: &self.hooks,
+            apart: self.apart,
+        }
+    }
+
+    /// Takes note of `files`, which were changed.
+    fn touched(&mut self, ignore: &Ignore, files: &[String]) {
+        let changed = files.iter().map(String::as_str);
+        self.rules.touch(&self.workspace, ignore, changed);
+        self.changed.extend(files.iter().cloned());
+        self.unchecked = true;
+    }
+
     /// Runs the user's commands for the end of a task, when files changed since they last ran;
     /// what the agent has to put right.
     fn after_task(&mut self) -> Option<Block> {
         if !std::mem::take(&mut self.unchecked) {
             return None;
         }
+        let none = Ignore::default();
         let failed: Vec<String> = self
             .hooks
             .iter()
             .filter(|hook| hook.when == When::Done && !self.token.is_cancelled())
             .filter_map(|hook| {
                 let files = hook.of(&self.changed);
-                (!files.is_empty()).then(|| self.hook(hook, &files))?
+                (!files.is_empty()).then(|| self.by(&none).hook(hook, &files))?
             })
             .collect();
         if failed.is_empty() || self.sent_back >= SENT_BACK {
@@ -2230,8 +2375,8 @@ const LANGUAGE_STARTING: &str = "ai.tool-language-starting";
 /// What a call gave, before the run has looked at it.
 enum Ran {
     Tool(Result<crate::ai_tools::ToolAnswer>),
-    /// Of a call that sees to all of it itself.
-    Done(Outcome),
+    /// Of a call that had others at work, and the files they changed.
+    Asked(Outcome, Vec<String>),
 }
 
 /// Whether what a call failed for passes by itself.
@@ -2254,7 +2399,8 @@ pub(crate) fn failed(error: &Error) -> Outcome {
 /// Runs `call` for `asker`; needs nothing of the run, so that others can run meanwhile.
 fn carry(asker: &crate::ai_subagents::Asker, call: &Call) -> Ran {
     if call.name == crate::ai_subagents::TOOL {
-        return Ran::Done(crate::ai_subagents::investigate(asker, &call.input));
+        let (outcome, changed) = crate::ai_subagents::investigate(asker, &call.input);
+        return Ran::Asked(outcome, changed);
     }
     let told = std::cell::RefCell::new(Vec::<Progress>::new());
     let tell = |parts: &[Progress]| {
@@ -2300,65 +2446,36 @@ impl RunHost {
             route: self.agents.sub_route(&self.workspace, &self.route),
             token: self.token.clone(),
             ignore,
+            mode: self.mode,
+            approval: self.approval.clone(),
+            terminal: self.terminal.clone(),
+            apart: self.apart,
         }
     }
 
     /// Takes note of what `call` read and changed; what the model gets of it.
     fn settle(&mut self, call: &Call, ran: Ran) -> Outcome {
-        let ran = match ran {
-            Ran::Tool(ran) => ran,
-            Ran::Done(outcome) => return outcome,
-        };
         let ignore = self
             .ignore
             .clone()
             .unwrap_or_else(|| self.agents.egress.agent_ignore(&self.workspace));
+        let ran = match ran {
+            Ran::Tool(ran) => ran,
+            Ran::Asked(outcome, changed) => {
+                if !changed.is_empty() {
+                    self.touched(&ignore, &changed);
+                }
+                return outcome;
+            }
+        };
         match ran {
             Ok(mut answer) => {
                 let read = answer.files.iter().map(String::as_str);
                 self.rules.touch(&self.workspace, &ignore, read);
                 if let Some(undo) = answer.undo.take().filter(|undo| !undo.is_empty()) {
-                    let touched: Vec<String> = undo
-                        .net()
-                        .iter()
-                        .map(|change| relative_to(&self.workspace, &change.path))
-                        .collect();
-                    let changed = touched.iter().map(String::as_str);
-                    self.rules.touch(&self.workspace, &ignore, changed);
-                    let (undo, told) = self.after_change(undo, &touched);
+                    let (touched, told) = self.by(&ignore).changed(call, undo);
                     answer.text.push_str(&told);
-                    self.agents
-                        .keep_checkpoint(self.session, call, &touched, &undo);
-                    if !self.apart {
-                        if let Err(error) =
-                            self.agents
-                                .changes
-                                .record(&self.workspace, self.session, &undo)
-                        {
-                            tracing::warn!(code = error.code(), %error, "an agent's change is not marked");
-                        }
-                        self.agents.tell_changed();
-                    }
-                    if let Some(code) = self.agents.code.get() {
-                        let files: Vec<PathBuf> = undo
-                            .net()
-                            .iter()
-                            .map(|change| change.path.clone())
-                            .collect();
-                        let mut errors = self.agents.with_tools(
-                            &self.workspace,
-                            &ignore,
-                            &self.token,
-                            &|_| {},
-                            |cx| crate::ai_code_tools::errors_in(code, cx, &files),
-                        );
-                        if !errors.is_empty() {
-                            errors.truncate(ERRORS_TOLD);
-                            answer
-                                .text
-                                .push_str(&format!("\n{ERRORS}\n{}", errors.join("\n")));
-                        }
-                    }
+                    self.touched(&ignore, &touched);
                 }
                 self.files.extend(answer.files);
                 if !answer.pictures.is_empty() && !self.agents.looks(&self.route) {
@@ -2406,17 +2523,10 @@ impl Host for RunHost {
         if call.risk == Risk::Network && !self.web {
             return Decision::Deny;
         }
-        let decision = match builtin_decision(self.mode, call.risk) {
-            Some(decision) => decision,
-            None => match &self.approval {
-                Some(policy) => {
-                    self.agents
-                        .policies
-                        .decide(policy, &self.workspace, &self.terminal, call)
-                }
-                None => Decision::Ask,
-            },
-        };
+        let (approval, terminal) = (self.approval.as_ref(), &self.terminal);
+        let decision = self
+            .agents
+            .decide(self.mode, approval, &self.workspace, terminal, call);
         let approved = lock(&self.agents.live)
             .get(&self.session)
             .is_some_and(|live| live.approved.contains(&call.name));
@@ -2436,26 +2546,8 @@ impl Host for RunHost {
     }
 
     fn ask(&mut self, call: &Call) -> Result<Answer> {
-        let (sender, receiver) = mpsc::channel();
-        match lock(&self.agents.live).get_mut(&self.session) {
-            Some(live) => {
-                live.waiting
-                    .insert(call.id.clone(), (call.name.clone(), sender));
-            }
-            None => return Err(Error::cancelled()),
-        }
-        loop {
-            match receiver.recv_timeout(WAIT_TICK) {
-                Ok(answer) => return Ok(answer),
-                Err(RecvTimeoutError::Timeout) if !self.token.is_cancelled() => {}
-                Err(_) => {
-                    if let Some(live) = lock(&self.agents.live).get_mut(&self.session) {
-                        live.waiting.remove(&call.id);
-                    }
-                    return Err(Error::cancelled());
-                }
-            }
-        }
+        self.agents
+            .wait(self.session, &call.id, &call.name, &self.token)
     }
 
     fn replied(&self, call: &Call, answers: &[Vec<String>]) -> Outcome {
@@ -2566,6 +2658,14 @@ struct IdParams {
 struct RollbackParams {
     session: i64,
     to: i64,
+}
+
+#[derive(Debug, Deserialize)]
+struct RollbackSubParams {
+    session: i64,
+    /// The call that asked the sub-agent, and which of its agents it was.
+    call: String,
+    index: usize,
 }
 
 #[derive(Debug, Deserialize)]
@@ -2713,6 +2813,11 @@ pub fn serve(agents: &Arc<Agents>, router: &mut Router) -> Result<()> {
     router.request("aiAgent/rollback", move |params, _context| {
         let params: RollbackParams = from_value(params)?;
         this.rollback(params.session, params.to)
+    })?;
+    let this = Arc::clone(agents);
+    router.request("aiAgent/rollbackSub", move |params, _context| {
+        let params: RollbackSubParams = from_value(params)?;
+        this.rollback_sub(params.session, &params.call, params.index)
     })?;
     let this = Arc::clone(agents);
     router.request("aiAgent/changes", move |params, _context| {

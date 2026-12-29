@@ -81,16 +81,16 @@ fn skills_and_commands_are_listed_with_what_they_are_for() {
         ]
     );
     assert_eq!(
-        listed(Kind::Skill, temp.path(), &ignore(), &folders(), None).as_deref(),
+        listed(Kind::Skill, temp.path(), &ignore(), &folders(), None, &[]).as_deref(),
         Some("\n- release: How to release")
     );
     assert_eq!(
-        listed(Kind::Agent, temp.path(), &ignore(), &folders(), None).as_deref(),
+        listed(Kind::Agent, temp.path(), &ignore(), &folders(), None, &[]).as_deref(),
         Some("\n- security: Looks for holes")
     );
     let empty = tempfile::tempdir().expect("temp");
     assert_eq!(
-        listed(Kind::Skill, empty.path(), &ignore(), &folders(), None),
+        listed(Kind::Skill, empty.path(), &ignore(), &folders(), None, &[]),
         None
     );
 }

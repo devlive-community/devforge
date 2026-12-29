@@ -1559,7 +1559,7 @@
         "kind": "Kind",
         "about": {
           "skill": "Tells how to do something. The agent reads it by itself when a task needs it.",
-          "agent": "Looks into one kind of question for the agent, also several at once. It only reads.",
+          "agent": "Looks into one kind of question for the agent, also several at once. It only reads, until you let it change files in the list.",
           "command": "A request you often make, called with /name."
         },
         "name": "Name",
@@ -1571,6 +1571,8 @@
           "agent": "Write here what to look at, what to look for and how to report it.",
           "command": "Write the request here. $ARGUMENTS stands for the words after the name."
         },
+        "mayChange": "{name} may change files. Click to let it only read.",
+        "onlyReads": "{name} only reads. Click to let it change files.",
         "remove": "Remove {name}",
         "removeTitle": "Remove {name}?",
         "removeProject": "It is moved to the trash and no longer counts in this project.",
@@ -2623,7 +2625,8 @@
       "sub": {
         "running": "Looking into it",
         "done": "Answered",
-        "failed": "No answer"
+        "failed": "No answer",
+        "changes": "Changes of the sub-agents"
       },
       "tasks": {
         "title": "Steps of the task",
@@ -2681,6 +2684,8 @@
         "blocked": "Blocked by your check",
         "heldBlocked": "Blocked by",
         "heldAsked": "You are asked because of",
+        "by": "Asked for by the sub-agent",
+        "madeBy": "Sub-agent:",
         "declined": "Declined",
         "notRun": "Not run",
         "stopped": "Stopped",
@@ -2709,6 +2714,8 @@
         "after": "Now",
         "rollbackTo": "Go back before this",
         "rollbackAll": "Take back the whole session",
+        "sub": "Sub-agent",
+        "rollbackSub": "Take back only this sub-agent’s changes",
         "rolledBack": "Taken back",
         "status": {
           "added": "Added",

@@ -154,7 +154,7 @@ function ToolCall({ state, onAnswer }: { state: CallState; onAnswer?: boolean })
   const root = workspace();
   const status = waiting ? (
     <span className="text-warning">{t("ai.agent.call.waiting")}</span>
-  ) : decision === "deny" ? (
+  ) : decision === "deny" && (state.held?.blocked || !notRun(outcome)) ? (
     <span className="flex items-center gap-1 text-fg-muted">
       <CircleSlash size={12} />
       {t(state.held?.blocked ? "ai.agent.call.blocked" : "ai.agent.call.notAllowed")}
@@ -211,6 +211,11 @@ function ToolCall({ state, onAnswer }: { state: CallState; onAnswer?: boolean })
         {waiting ? null : <Elapsed from={onAnswer || state.to !== undefined ? state.from : undefined} to={state.to} />}
         {status}
       </div>
+      {state.by ? (
+        <div className="border-t border-border px-2 py-1.5 text-fg-muted">
+          {t(waiting ? "ai.agent.call.by" : "ai.agent.call.madeBy")} <span className="text-fg">{state.by.title}</span>
+        </div>
+      ) : null}
       {state.held && (waiting || state.held.blocked) ? (
         <div className="border-t border-border px-2 py-1.5 text-fg-muted">
           {t(state.held.blocked ? "ai.agent.call.heldBlocked" : "ai.agent.call.heldAsked")} <span className="font-mono text-fg">{state.held.command}</span>
@@ -245,6 +250,15 @@ function ToolCall({ state, onAnswer }: { state: CallState; onAnswer?: boolean })
           ))}
         </ul>
       ) : null}
+      {state.theirs ? (
+        <ul aria-label={t("ai.agent.sub.changes")} className="flex flex-col gap-1.5 border-t border-border p-2">
+          {state.theirs.map((their) => (
+            <li key={their.call.id}>
+              <ToolCall state={their} onAnswer={Boolean(onAnswer) && !outcome} />
+            </li>
+          ))}
+        </ul>
+      ) : null}
       {waiting && detail !== null ? (
         <pre className="max-h-60 overflow-auto border-t border-border p-2 font-mono text-[11px] break-words whitespace-pre-wrap text-fg">{detail}</pre>
       ) : null}
@@ -272,9 +286,12 @@ function ToolCall({ state, onAnswer }: { state: CallState; onAnswer?: boolean })
               <Button size="sm" onClick={() => void answer(call.id, { answer: "approve" })}>
                 {t("ai.agent.call.approve")}
               </Button>
-              <Button size="sm" variant="secondary" onClick={() => void answer(call.id, { answer: "approve" }, true)}>
-                {t("ai.agent.call.approveAll", { tool: call.name })}
-              </Button>
+              {/* A sub-agent's changes are approved one by one. */}
+              {state.by ? null : (
+                <Button size="sm" variant="secondary" onClick={() => void answer(call.id, { answer: "approve" }, true)}>
+                  {t("ai.agent.call.approveAll", { tool: call.name })}
+                </Button>
+              )}
               <Button size="sm" variant="ghost" onClick={() => setDenying(true)}>
                 {t("ai.agent.call.deny")}
               </Button>

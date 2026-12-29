@@ -570,6 +570,13 @@ fn platform_pages() -> Vec<(&'static str, &'static str, Value)> {
                         "title": "settings.ai.extras",
                         "description": "settings.ai.extrasHint", "x-order": 6
                     },
+                    // The files of the agents that may change files; set in the list above. Never
+                    // from a project: it would allow its own. See ai_subagents.rs.
+                    "changingAgents": {
+                        "type": "array", "items": { "type": "string" },
+                        "default": [], "x-hidden": true, "x-group": "agent",
+                        "title": "settings.ai.extras"
+                    },
                     "notify": {
                         "type": "boolean", "default": true,
                         "x-group": "agent",

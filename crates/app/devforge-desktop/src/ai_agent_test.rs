@@ -1238,3 +1238,123 @@ fn an_answer_does_not_approve_a_call_that_asks_nothing() {
     assert_eq!(finished(&fixture, id), "done");
     assert!(fixture.touch.0.lock().expect("touched").is_empty());
 }
+
+/// A fixture whose agent `writer` may change files, with the IDE's own tools.
+fn with_writer() -> Fixture {
+    let fixture = configured();
+    let ide = Arc::new(crate::ai_ide_tools::Ide {
+        symbols: Box::new(|_: &std::path::Path, _: &str, _: usize| Vec::new()),
+        problems: Box::new(|_: &std::path::Path| None),
+        open_files: Box::new(Vec::new),
+        apply: Box::new(|set: devforge_refactor::ChangeSet| {
+            devforge_refactor::apply(&set, &mut Disk)
+        }),
+    });
+    let investigate = Arc::new(crate::ai_subagents::Investigate);
+    fixture.agents.add_tool(investigate);
+    fixture.agents.add_tools(crate::ai_ide_tools::tools(&ide));
+    fixture.agents.set_files(
+        |path| std::fs::read_to_string(path).ok(),
+        |undo| undo.undo(&mut Disk),
+    );
+    let folder = fixture.project.path().join(".devforge/agents");
+    std::fs::create_dir_all(&folder).expect("folder");
+    for name in ["writer", "reader"] {
+        std::fs::write(folder.join(format!("{name}.md")), "Do it.\n").expect("agent");
+    }
+    let writer = fixture.project.path().join(".devforge/agents/writer.md");
+    fixture
+        .settings
+        .set(crate::ai_subagents::CHANGING, json!([writer]))
+        .expect("setting");
+    fixture
+}
+
+/// Has each of `questions` (agent, what it is told) looked into; the session and the answer.
+fn ask_all(fixture: &Fixture, questions: &[(&str, &str)], approvals: usize) -> (i64, String) {
+    let questions: Vec<Value> = questions
+        .iter()
+        .map(|(agent, question)| json!({ "title": "T", "question": question, "agent": agent }))
+        .collect();
+    let asked = format!("call investigate {}", json!({ "questions": questions }));
+    let started = fixture.agents.start(task(fixture, &asked, None));
+    let id = session_of(&started.expect("start"));
+    for _ in 0..approvals {
+        approve_next(fixture, id);
+    }
+    assert_eq!(finished(fixture, id), "done");
+    let opened = fixture.agents.open(id).expect("open");
+    let told = opened["messages"][2]["content"][0]["content"].as_str();
+    (id, told.expect("result").to_string())
+}
+
+#[test]
+fn a_sub_agent_allowed_to_changes_files_one_by_one() {
+    let fixture = with_writer();
+    let root = fixture.project.path();
+    let new = |path: &str| format!(r#"call create_file {{"path":"{path}","text":"new\n"}}"#);
+    let (one, two) = (new("one.txt"), new("two.txt"));
+    let (id, told) = ask_all(&fixture, &[("writer", &one), ("writer", &two)], 2);
+    assert!(told.contains("(Changed: one.txt)"), "{told}");
+    assert!(told.contains("(Changed: two.txt)"), "{told}");
+    let steps = fixture.agents.checkpoints(id).expect("checkpoints");
+    assert_eq!(steps.len(), 2);
+    // Each is taken back by itself.
+    let of_one = steps.iter().find(|step| step.files == ["one.txt"]);
+    let index = usize::from(of_one.expect("one").call.starts_with("c1~1~"));
+    fixture
+        .agents
+        .rollback_sub(id, "c1", index)
+        .expect("rollback");
+    assert!(!root.join("one.txt").exists() && root.join("two.txt").exists());
+    let error = fixture.agents.rollback_sub(id, "c1", index);
+    assert_eq!(error.expect_err("gone").code(), "ai.checkpoint-unknown");
+    // Not once the file is another.
+    std::fs::write(root.join("two.txt"), "mine\n").expect("write");
+    let error = fixture.agents.rollback_sub(id, "c1", 1 - index);
+    assert_eq!(error.expect_err("stale").code(), "ai.rollback-stale");
+    let seen = fixture.backend.0.lock().expect("seen");
+    let agents = |request: &&Request| {
+        let mut parts = request.system.iter();
+        parts.any(|part| part.text.contains("\n- writer (may change files)"))
+    };
+    assert!(seen.iter().any(|request| agents(&request)));
+}
+
+#[test]
+fn a_sub_agent_changes_only_what_it_read_and_no_other_does() {
+    let fixture = with_writer();
+    let root = fixture.project.path();
+    let edit = r#"call edit_file {"path":"a.txt","oldText":"alpha","newText":"beta"}"#;
+    let (_, told) = ask_all(&fixture, &[("writer", edit)], 0);
+    assert!(told.contains("read a.txt before you change it"), "{told}");
+    // Two want the same file: one is asked about, the other told.
+    let new = r#"call create_file {"path":"same.txt","text":"x"}"#;
+    let same = r#"call create_file {"path":"./same.txt","text":"y"}"#;
+    let (_, told) = ask_all(&fixture, &[("writer", new), ("writer", same)], 1);
+    assert_eq!(told.matches("(Changed: same.txt)").count(), 1, "{told}");
+    // The others have no such tool, whoever asks for it.
+    let other = r#"call create_file {"path":"no.txt","text":"x"}"#;
+    ask_all(&fixture, &[("reader", other)], 0);
+    let away = r#"call delete_file {"path":"a.txt"}"#;
+    ask_all(&fixture, &[("writer", away)], 0);
+    assert!(!root.join("no.txt").exists() && root.join("a.txt").exists());
+}
+
+#[test]
+fn going_back_before_a_call_takes_its_sub_agents_changes_along() {
+    let fixture = with_writer();
+    let new = r#"call create_file {"path":"one.txt","text":"x"}"#;
+    let (id, _) = ask_all(&fixture, &[("writer", new)], 1);
+    let mut again = task(&fixture, "call read_file", None);
+    again.session = Some(id);
+    again.instead = Some(super::Instead {
+        message: 0,
+        undo: true,
+    });
+    fixture.agents.start(again).expect("start");
+    finished(&fixture, id);
+    assert!(!fixture.project.path().join("one.txt").exists());
+    let opened = fixture.agents.open(id).expect("open").to_string();
+    assert!(!opened.contains("c1~0~"), "{opened}");
+}

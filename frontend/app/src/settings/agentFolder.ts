@@ -36,4 +36,6 @@ export interface Extras {
   items: Extra[];
   /** Folders of other agents in the project that have some and are not looked at. */
   elsewhere: { folder: string; count: number }[];
+  /** The files of the agents that may change files, of every project. */
+  changing: string[];
 }

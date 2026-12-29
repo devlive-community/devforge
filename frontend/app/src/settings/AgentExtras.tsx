@@ -1,5 +1,5 @@
 import { Button, ConfirmDialog, IconButton, Input, Modal, Select, Tooltip, toast } from "@devforge/ui";
-import { FolderInput, Plus, Trash2 } from "lucide-react";
+import { FolderInput, PencilLine, PencilOff, Plus, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -19,7 +19,15 @@ type Kind = (typeof KINDS)[number];
  * finds in the open project and in the user's own folder, to open, make, take over or remove.
  * The list keeps its height whatever it holds.
  */
-export function AgentExtras({ disabled, onFolder }: { disabled: boolean; onFolder: (folder: string) => void }) {
+export function AgentExtras({
+  disabled,
+  onFolder,
+  onChanging,
+}: {
+  disabled: boolean;
+  onFolder: (folder: string) => void;
+  onChanging: (files: string[]) => void;
+}) {
   const { t } = useTranslation();
   const root = workspace();
   const [whose, setWhose] = useState<"project" | "own">(root ? "project" : "own");
@@ -65,11 +73,17 @@ export function AgentExtras({ disabled, onFolder }: { disabled: boolean; onFolde
     }
   };
   const remove = async (item: Extra) => {
-    await call("aiAgent/extraRemove", { workspace: scope, path: item.path }).catch(tell);
+    const gone = await call("aiAgent/extraRemove", { workspace: scope, path: item.path }).then(
+      () => true,
+      (reason: unknown) => void tell(reason),
+    );
+    // Another one made in its place starts without it.
+    if (gone && changing.includes(item.path)) onChanging(changing.filter((path) => path !== item.path));
     setAsked(null);
     await load();
   };
 
+  const changing = extras?.changing ?? [];
   const items = extras?.items ?? [];
   const other = extras?.elsewhere[0];
   const folder = extras?.folder ?? "";
@@ -103,6 +117,17 @@ export function AgentExtras({ disabled, onFolder }: { disabled: boolean; onFolde
                 <span className="min-w-0 truncate text-fg-muted">{item.description}</span>
               </button>
             </Tooltip>
+            {item.part === "agent" ? (
+              <IconButton
+                size="sm"
+                active={changing.includes(item.path)}
+                aria-pressed={changing.includes(item.path)}
+                label={t(changing.includes(item.path) ? "settings.ai.extra.mayChange" : "settings.ai.extra.onlyReads", { name: item.name })}
+                icon={changing.includes(item.path) ? <PencilLine size={13} /> : <PencilOff size={13} />}
+                disabled={disabled}
+                onClick={() => onChanging(changing.includes(item.path) ? changing.filter((path) => path !== item.path) : [...changing, item.path])}
+              />
+            ) : null}
             <IconButton size="sm" label={t("settings.ai.extra.remove", { name: item.name })} icon={<Trash2 size={13} />} disabled={disabled} onClick={() => setAsked(item)} />
           </li>
         ))}

@@ -679,6 +679,73 @@ test("skills are found, taken over and made in the settings, and sub-agents get 
   }
 });
 
+test("a sub-agent that may changes files, each approved by name and taken back alone", async () => {
+  const told: string[] = [];
+  const say = (content: string) => ({ delta: { role: "assistant", content }, finish: "stop" });
+  const use = (id: string, name: string, input: unknown) => ({
+    delta: { role: "assistant", tool_calls: [{ index: 0, id, type: "function", function: { name, arguments: JSON.stringify(input) } }] },
+    finish: "tool_calls",
+  });
+  const { server, url } = await model(({ messages }) => {
+    const results = messages.filter((message) => message.role === "tool");
+    if (!JSON.stringify(messages[0]).includes("for another agent")) {
+      if (results.length) return say("Both parts are done.");
+      const part = (title: string, path: string) => ({ title, question: `Change ${path}`, agent: "writer" });
+      return use("c1", "investigate", { questions: [part("Login page", "a.txt"), part("Order list", "b.txt")] });
+    }
+    const path = JSON.stringify(messages).includes("Change a.txt") ? "a.txt" : "b.txt";
+    if (results.length === 0) return use("r", "read_file", { path });
+    if (results.length === 1) return use("e", "edit_file", { path, oldText: "x", newText: `new ${path}` });
+    told.push(String(results[1]?.content));
+    return say(`Changed ${path}.`);
+  });
+  const files = { "a.txt": "x\n", "b.txt": "x\n", ".devforge/agents/writer.md": "---\ndescription: Writes parts\n---\nWrite.\n" };
+  const app = await open(files, { settings: settings(url) });
+  const { page } = app;
+  const read = (path: string) => readFile(join(app.project, path), "utf8");
+  try {
+    await choose(page, "File", "Settings…");
+    const dialog = page.getByRole("dialog", { name: "Settings" });
+    await dialog.getByRole("button", { name: "AI", exact: true }).click();
+    await dialog.getByRole("tab", { name: "Agent", exact: true }).click();
+    await dialog.getByRole("button", { name: "writer only reads. Click to let it change files." }).click();
+    await dialog.getByRole("button", { name: "writer may change files. Click to let it only read." }).waitFor();
+    if (process.env.CLICK_SHOTS) await page.screenshot({ path: join(process.env.CLICK_SHOTS, "sub-allow.png") });
+    await dialog.getByRole("button", { name: "Close" }).click();
+    await dialog.waitFor({ state: "hidden" });
+    await page.getByRole("button", { name: "AI Agent", exact: true }).click();
+    const window = page.getByRole("region", { name: "AI Agent", exact: true });
+    const box = window.getByRole("textbox", { name: "Task" });
+    await box.fill("Change both");
+    await box.press("Enter");
+    const cards = window.getByRole("list", { name: "Changes of the sub-agents" }).getByRole("listitem");
+    const login = cards.filter({ hasText: "Login page" });
+    const orders = cards.filter({ hasText: "Order list" });
+    await login.waitFor({ timeout: 30_000 });
+    await orders.waitFor({ timeout: 30_000 });
+    assert.equal(await window.getByRole("button", { name: /Approve all/ }).count(), 0);
+    if (process.env.CLICK_SHOTS) await page.screenshot({ path: join(process.env.CLICK_SHOTS, "sub-ask.png") });
+    await login.getByRole("button", { name: "Approve", exact: true }).click();
+    await orders.getByRole("button", { name: "Approve", exact: true }).click();
+    await window.getByText("Both parts are done.").waitFor({ timeout: 30_000 });
+    await login.getByText("Sub-agent: Login page").waitFor();
+    assert.deepEqual([await read("a.txt"), await read("b.txt")], ["new a.txt\n", "new b.txt\n"]);
+    await window.getByRole("button", { name: "Review changes" }).click();
+    const review = page.getByRole("dialog", { name: "Changes of this session" });
+    const step = review.getByRole("listitem").filter({ hasText: "Login page" });
+    await step.getByRole("button", { name: "Take back only this sub-agent’s changes" }).waitFor();
+    if (process.env.CLICK_SHOTS) await page.screenshot({ path: join(process.env.CLICK_SHOTS, "sub-review.png") });
+    await step.getByRole("button", { name: "Take back only this sub-agent’s changes" }).click();
+    await page.getByRole("button", { name: "Take back", exact: true }).click();
+    await step.getByText("Taken back").waitFor();
+    assert.deepEqual([await read("a.txt"), await read("b.txt")], ["x\n", "new b.txt\n"]);
+    assert.equal(told.length, 2);
+  } finally {
+    await app.close();
+    server.close();
+  }
+});
+
 test("a command of the user's runs after the agent changed a file and tells it what failed", async () => {
   let told = "";
   const { server, url } = await model((request) => {
