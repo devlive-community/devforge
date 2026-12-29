@@ -10,7 +10,7 @@ import { commentSigns, withoutWindowKeys } from "./lines.ts";
 test("the window's keys are not the editor's, which has all of them", () => {
   const all = [...searchKeymap, ...defaultKeymap];
   const left = withoutWindowKeys(all);
-  assert.equal(all.length - left.length, 8);
+  assert.equal(all.length - left.length, 12);
   assert.ok(left.some(({ key }) => key === "Enter"));
 });
 
