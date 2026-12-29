@@ -83,6 +83,8 @@ test("a benchmark runs from its mark and is compared with the time before", asyn
 
     await page.locator(".cm-df-runPlace").nth(1).click();
     await page.getByRole("menuitem", { name: /^Run “[^”]+”$/ }).click();
+    // The output comes in front once it runs.
+    await page.getByText("# Run complete").first().waitFor(patient);
     await toolWindow(page, "Benchmarks");
     await results.getByText(/(within the error|better|worse)$/).waitFor(patient);
     // The name leads to its source.

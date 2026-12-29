@@ -267,7 +267,8 @@ export async function openFile(page: Page, name: string, line = 1): Promise<void
   // Another tool window may have its place.
   if (!(await page.getByRole("region", { name: "Project", exact: true }).isVisible())) await project.click();
   await page.getByRole("treeitem", { name }).dblclick();
-  await page.getByRole("tab", { name }).first().waitFor();
+  // Until then the lines on screen are those of another file.
+  await page.getByRole("tab", { name, selected: true }).first().waitFor();
   await page.locator(".cm-line:visible").nth(line - 1).click();
 }
 
@@ -292,7 +293,8 @@ async function itemsOf(page: Page, level = 0, under = ""): Promise<{ label: stri
   const menu = page.getByRole("menu").nth(level);
   const found: { label: string; off: boolean }[] = [];
   for (const item of await menu.locator(":scope > [role=menuitem]").all()) {
-    const label = (await item.locator("> span").first().textContent()) ?? "";
+    // A mark or a picture may stand before the name.
+    const label = (await item.locator("> span.flex-1").textContent()) ?? "";
     if ((await item.getAttribute("aria-haspopup")) === null) {
       found.push({ label: under + label, off: (await item.getAttribute("aria-disabled")) === "true" });
       continue;
