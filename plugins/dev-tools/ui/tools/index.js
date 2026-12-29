@@ -1,8 +1,9 @@
-// The Developer Tools window: classes made from JSON, a regular expression tried on a text, and
-// conversions. The answer follows what is typed.
+// The Developer Tools window: classes made from JSON, a regular expression tried on a text,
+// conversions, when a cron expression runs, and what is in a JSON Web Token. The answer follows what is typed.
 //
 // It asks the plugin's code (backend/src/lib.rs): `classes {json, name, target}`, `regex
-// {pattern, text, replacement, ignoreCase, multiLine, dotAll}` and `convert {how, text}`.
+// {pattern, text, replacement, ignoreCase, multiLine, dotAll}`, `convert {how, text}`, `cron
+// {text, dialect}` and `jwt {text}`.
 
 export default function define(sdk) {
   const { React, ui } = sdk;
@@ -195,7 +196,78 @@ export default function define(sdk) {
     );
   }
 
-  const TABS = { classes: Classes, regex: Regex, convert: Convert };
+  /** Rows of a name and a text. */
+  const table = (label, rows) =>
+    h(
+      "div",
+      { role: "table", "aria-label": label },
+      rows.map(([id, name, value]) =>
+        h(
+          "div",
+          { key: id, role: "row", style: { display: "flex", gap: 8, padding: "2px 0", borderBottom: line } },
+          h("span", { role: "cell", style: { ...muted, width: 84, flexShrink: 0 } }, name),
+          h("span", { role: "cell", style: { ...mono, flex: 1, minWidth: 0, wordBreak: "break-word", userSelect: "text" } }, value),
+        ),
+      ),
+    );
+
+  const DIALECTS = ["unix", "spring", "quartz"];
+  const SAMPLES = { unix: "*/15 9-17 * * MON-FRI", spring: "0 0 9 * * MON-FRI", quartz: "0 0 9 ? * MON-FRI" };
+
+  function Cron() {
+    const [dialect, setDialect] = useState("unix");
+    const [text, setText] = useState("");
+    const { answer, error } = useAnswer("cron", text.trim() ? { text, dialect } : null);
+    const day = (n) => sdk.t(`cron.weekday.${n}`);
+    const takes = (field) => {
+      if (field.every) return sdk.t("cron.every");
+      if (!field.values) return field.text;
+      return field.values.map((n) => (field.id === "weekday" ? day(n) : n)).join(", ");
+    };
+    return h(
+      "div",
+      { style: { ...column, overflow: "auto" } },
+      h("div", { style: { width: 220, flexShrink: 0 } }, h(ui.Select, { size: "sm", value: dialect, onValueChange: setDialect, "aria-label": sdk.t("cron.dialect"), options: DIALECTS.map((value) => ({ value, label: sdk.t(`cron.dialect.${value}`) })) })),
+      h(ui.Input, { size: "sm", value: text, onValueChange: setText, placeholder: SAMPLES[dialect], "aria-label": sdk.t("cron.text"), spellCheck: false, style: { ...mono, flexShrink: 0 } }),
+      error ? h(Problem, { text: error }) : null,
+      answer
+        ? h(
+            React.Fragment,
+            null,
+            table(sdk.t("cron.fields"), answer.fields.map((field) => [field.id, sdk.t(`cron.field.${field.id}`), takes(field)])),
+            answer.either ? h("div", { style: muted }, sdk.t("cron.either")) : null,
+            h("div", { style: { ...muted, marginTop: 4 } }, sdk.t(answer.next.length > 0 ? "cron.next" : "cron.never")),
+            answer.next.length > 0 ? table(sdk.t("cron.next"), answer.next.map((run) => [run.at, day(run.weekday), run.at])) : null,
+          )
+        : null,
+    );
+  }
+
+  const TONES = { current: "success", expired: "danger", early: "warning", endless: "neutral", encrypted: "neutral" };
+
+  function Jwt() {
+    const [text, setText] = useState("");
+    const { answer, error } = useAnswer("jwt", text.trim() ? { text } : null);
+    return h(
+      "div",
+      { style: { ...column, overflow: "auto" } },
+      area(sdk.t("jwt.text"), text, setText, 5),
+      error ? h(Problem, { text: error }) : null,
+      answer
+        ? h(
+            React.Fragment,
+            null,
+            h("div", { style: row }, h(ui.Badge, { tone: TONES[answer.state] }, sdk.t(`jwt.state.${answer.state}`)), answer.algorithm ? h("span", { style: mono }, answer.algorithm) : null),
+            h("div", { style: muted }, sdk.t("jwt.unchecked")),
+            answer.times.length > 0 ? table(sdk.t("jwt.times"), answer.times.map((time) => [time.id, sdk.t(`jwt.time.${time.id}`), time.value])) : null,
+            h("div", { style: { display: "flex", flexDirection: "column", minHeight: 110, flex: 1 } }, h(Result, { label: sdk.t("jwt.header"), text: answer.header })),
+            answer.payload === null ? null : h("div", { style: { display: "flex", flexDirection: "column", minHeight: 160, flex: 2 } }, h(Result, { label: sdk.t("jwt.payload"), text: answer.payload })),
+          )
+        : null,
+    );
+  }
+
+  const TABS = { classes: Classes, regex: Regex, convert: Convert, cron: Cron, jwt: Jwt };
 
   return function ToolsWindow() {
     const [tab, setTab] = useState("classes");
