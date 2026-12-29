@@ -1020,6 +1020,7 @@
     "extractMethod": "方法…",
     "closeOtherTabs": "关闭其他标签页",
     "closeTabsToRight": "关闭右侧标签页",
+    "reopenClosedTab": "重新打开关闭的标签页",
     "closeAllTabs": "关闭所有标签页",
     "copyPath": "复制路径",
     "newFile": "文件…",
@@ -1143,6 +1144,7 @@
     "formatted": "文件的格式已经规整",
     "noEditor": "请先打开一个文件",
     "noTabsToClose": "没有其他可关闭的标签页",
+    "noClosedTabs": "没有关闭过的标签页",
     "noChanges": "文件没有未提交的更改",
     "noGenerator": "没有安装可在此文件中生成代码的插件",
     "surround": {
