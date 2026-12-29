@@ -40,5 +40,13 @@
   "template.interface": "C# 接口…",
   "template.enum": "C# 枚举…",
   "template.struct": "C# 结构…",
-  "template.record": "C# 记录…"
+  "template.record": "C# 记录…",
+  "settings.debugger": "调试器",
+  "settings.debugger.hint": "netcoredbg 程序。留空时使用 PATH 中的；没有时，第一次调试会询问是否下载",
+  "task.prepare": "正在准备 {name}",
+  "download.debugger": "用于调试 .NET 程序和测试",
+  "debug.exceptions.unhandled": "你的代码没有处理的异常",
+  "debug.exceptions.all": "所有抛出的异常",
+  "error.csharp.debugger-missing": "下载的调试器不完整。请重试，或在设置里选择 netcoredbg 程序",
+  "error.csharp.debug-one-project": "一次只能调试一个项目的测试。请在运行配置里选择一个测试项目"
 }
