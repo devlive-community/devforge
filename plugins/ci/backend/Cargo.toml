@@ -1,0 +1,31 @@
+# The CI plugin's own code: GitHub Actions and GitLab CI files in the editor.
+# Built into the plugin package as `bin/<target>/devforge-ci`; the IDE starts it as a
+# process plugin.
+[package]
+name = "devforge-ci-backend"
+description = "The CI plugin's process: GitHub Actions and GitLab CI files"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+homepage.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "devforge-ci"
+path = "src/main.rs"
+
+[dependencies]
+devforge-base.workspace = true
+devforge-json-schema.workspace = true
+devforge-process-sdk.workspace = true
+devforge-yaml-api.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

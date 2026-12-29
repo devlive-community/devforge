@@ -1289,6 +1289,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "devforge-ci-backend"
+version = "0.1.0"
+dependencies = [
+ "devforge-base",
+ "devforge-json-schema",
+ "devforge-process-sdk",
+ "devforge-yaml-api",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "devforge-classes"
 version = "0.3.0"
 dependencies = [
@@ -2662,6 +2675,13 @@ name = "devforge-xml-syntax"
 version = "0.1.0"
 dependencies = [
  "devforge-syntax",
+]
+
+[[package]]
+name = "devforge-yaml-api"
+version = "0.1.0"
+dependencies = [
+ "devforge-yaml-ide",
 ]
 
 [[package]]

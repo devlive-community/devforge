@@ -1,0 +1,16 @@
+[package]
+name = "devforge-yaml-api"
+description = "What the YAML plugin offers other plugins to build on: the values of a file and places in it"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+homepage.workspace = true
+publish.workspace = true
+
+[dependencies]
+devforge-yaml-ide.workspace = true
+
+[lints]
+workspace = true

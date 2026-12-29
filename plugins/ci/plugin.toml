@@ -1,0 +1,31 @@
+schema = 1
+
+[plugin]
+id = "org.devlive.devforge.ci"
+name = "plugin.ci.name"
+version = "0.1.0"
+license = "Apache-2.0"
+category = "language"
+# The plugin's own process (backend/), built into the package for each target.
+runtime = "process"
+entry = "bin/{target}/devforge-ci{exe}"
+
+[compatibility]
+platform = ">=0.2.0, <2.0.0"
+
+# What a schema cannot know: the jobs, steps, stages, inputs and files a workflow names. Other
+# YAML files get no answer.
+[[extensions."org.devlive.devforge.platform.languageService"]]
+id = "ci"
+language = "yaml"
+impl = "ci"
+extensions = [".yml", ".yaml"]
+capabilities = ["completion", "definition", "references", "hover", "rename"]
+triggers = [".", " ", "/", "["]
+adds = true
+
+# In those files: names nothing declares, jobs that wait for each other, files that are not there.
+[[extensions."org.devlive.devforge.platform.fileChecker"]]
+id = "ci"
+extensions = [".yml", ".yaml"]
+impl = "ci"
