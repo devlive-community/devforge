@@ -201,6 +201,36 @@ module = "ui/sample/index.js"
 
 The default export gives a function instead of a component. It takes the text and `{ dark }`, and resolves with `{ svg, width, height }`. Reject with an `Error` whose message says what is wrong with the text. The SVG is shown as a picture, so nothing in it runs or loads.
 
+## Run programs and tests
+
+A plugin says what can be run in its language; nothing in DevForge itself has to change. One declaration adds the marks beside the lines, **Run**, **Debug** and **Run with Coverage** in the menus of the editor and the project view, the form of the run configuration, and the tree of test results:
+
+```toml
+[[extensions."org.devlive.devforge.platform.runConfigurationType"]]
+id = "test"
+title = "run.test.title"
+icon = "test"
+impl = "test"               # the name your code is asked by
+places = [".rb"]            # the files whose lines it marks
+produces = true             # makes a configuration from where the cursor is
+tests = true                # runs tests
+folders = true              # also those of a whole folder
+sdk = "ruby"                # checked before anything starts
+schema = { type = "object", properties = { file = { type = "string", title = "run.test.file" } } }
+```
+
+Your code answers these methods. Only `launch` is needed; lines are counted from 0.
+
+| Method | Asked with | Answers |
+| --- | --- | --- |
+| `places` | `{project, path, text}` | `{places: [{line, name}]}`: the lines where a test or program begins |
+| `produce` | `{project, path, text, line}` | `{name, options}`, or `null` when nothing of its kind is there |
+| `folder` | `{project, path, files}` | the same, for the tests in a folder |
+| `launch` | `{project, configuration, tests?}` | `{command, args?, env?, cwd?}` |
+| `sdk` | `{project, configuration}` | whether the SDK it needs is there |
+
+You need not work out which test the cursor is inside: DevForge finds it from `places` and how the code is indented, and asks `produce` with the line where that test begins. Name a `debugger` to offer **Debug**.
+
 ## The first-run wizard
 
 A plugin can add a step to the wizard shown on first start. A step shows settings (of any plugin) with the same controls as the settings dialog; it needs no UI code. Steps with no setting that exists are left out.
@@ -227,6 +257,32 @@ file = "themes/dusk.json"
 ```
 
 The bundled `theme-high-contrast` plugin is a complete example.
+
+## File icons
+
+A plugin can bring a set of icons for files and folders, chosen under **Settings > Appearance > File icons**:
+
+```toml
+[[extensions."org.devlive.devforge.platform.iconTheme"]]
+id = "mine"
+label = "icons.mine"
+file = "icons.json"
+```
+
+The file says which icon a file or folder has, by its name, its ending (the longest one counts) or the folder's name, all in lowercase. Icons are SVG files of at most 32 KB in the folder `icons`; `<name>-open.svg` is used for an open folder:
+
+```json
+{
+  "icons": "icons",
+  "file": "file",
+  "folder": "folder",
+  "names": { "dockerfile": "docker" },
+  "extensions": { "ts": "typescript", "d.ts": "typescript-types" },
+  "folders": { "src": "folder-src" }
+}
+```
+
+The `file-icons` plugin is a complete example.
 
 ## Shortcut schemes
 

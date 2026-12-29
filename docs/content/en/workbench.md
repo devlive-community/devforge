@@ -56,6 +56,10 @@ The **CI Builds** tool window lists what GitHub Actions and GitLab CI ran for th
 
 The other buttons select the file you are editing, open everything below the selected folder, and close all folders. **Options** beside them has the file you are editing always selected, shows or hides folders the project leaves out, shows sizes and dates, gives packages that only hold another package one row, and changes the order.
 
+Files and folders have an icon of their kind. **Settings > Appearance > File icons** chooses the set, or plain icons; plugins add more.
+
+Right-click in an editor to run or debug the test or program the cursor is in, unsaved changes included; elsewhere in the file it is the file itself. Every language plugin says what it can run.
+
 ## Tool windows and the editor
 
 The project view presents directories and files as a tree. A single click opens a preview, and double-clicking the tab pins it. Enabled plugins can contribute tool windows at the left, right, or bottom. Drag the splitters to resize panels or arrange editor tabs side by side or one above another.
