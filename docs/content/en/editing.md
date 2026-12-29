@@ -95,6 +95,10 @@ The narrow strip right of the text stands for the whole file. On its left edge i
 
 The Spelling plugin marks English words its dictionary does not have, in comments, Markdown, and text files, when a file is opened or saved. American and British spelling are both right. Names from the code, words in backticks, and addresses are left out. At a marked word, press `Alt+Enter` to choose a correction or add the word to your dictionary. **Settings > Plugins** lists your words and turns the check off.
 
+## Reopen a closed tab
+
+**File > Reopen Closed Tab** (`Cmd/Ctrl+Shift+T`) opens the file you closed last, at the line you left. Choose it again for the ones closed before. It is also in the context menu of a tab. The last 50 files are remembered until the window closes.
+
 ## Find and replace in a file
 
 **Edit > Find…** (`Cmd/Ctrl+F`) opens a bar above the text. What you type is found at once, starting from the cursor, and the bar says how many places there are and which one is selected. Selected text is filled in for you. The buttons in the field match case, whole words, or a regular expression.
