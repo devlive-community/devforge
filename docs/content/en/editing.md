@@ -310,6 +310,16 @@ This works on macOS, and on Linux with bubblewrap installed and allowed to make 
 
 It guards against mistakes, and is no perfect barrier. Commands still read your files. Your run configurations, the commands that run along, and MCP servers are not confined.
 
+### MCP servers
+
+Set up servers under **Settings › AI › Tools and MCP**, or in `.devforge/mcp.json` of a project whose AI policy you trust. The plug button of the agent’s window lists them, says why one cannot be reached, and connects it again.
+
+- **Tools** join the agent’s own. A server that adds or removes tools while it runs is asked again by itself.
+- **Resources** are texts a server offers. Type `@resource:` in a task or question and choose one.
+- **Prompts** are called with a slash, as `/server:prompt`. Write what they need after the name, in order or as `name=value`; quotes keep several words together.
+
+A server over HTTP may want you to sign in. Choose **Sign in** in the list: your browser opens, and DevForge goes on once you are done. The sign-in is kept in your system’s credential store, not in the settings, and is renewed by itself until you choose **Sign out**. For a server that lets no application register itself, register DevForge there and add its ID to the server’s settings as `"oauth": { "clientId": "…" }`. A server given its own `Authorization` header uses that instead.
+
 ### Commits and pull requests
 
 Ask the agent to commit, to push, or to open a pull request, and it does so with the Git support of the IDE. It names the files it commits and leaves your other changes alone. For a pull request it makes a branch, commits, pushes, and opens the request on GitHub, GitLab, or Gitee with the account you are signed in with.
