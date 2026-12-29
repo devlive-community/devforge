@@ -72,11 +72,20 @@ fn a_look_counts_what_is_there_and_finds_other_folders() {
     let root = temp.path();
     write(root, ".claude/commands/fix.md", "Fix.\n");
     write(root, ".claude/skills/release/SKILL.md", "Tag.\n");
+    write(root, ".claude/commands/git/tag.md", "Tag.\n");
+    write(root, ".claude/memory/features/a/b.md", "B.\n");
+    write(root, ".claude/memory/plan.md", "P.\n");
+    write(root, ".claude/memory/.git/no.md", "N.\n");
     write(root, ".helper/memory/a.md", "A.\n");
     write(root, ".other/a.md", "A.\n");
     let found = look(Some(root), ".claude/");
     assert_eq!(found.folder.as_deref(), Some(".claude"));
-    assert_eq!((found.commands, found.skills, found.memory), (1, 1, 0));
+    assert_eq!((found.commands, found.skills, found.memory), (2, 1, 2));
+    assert!(
+        memory(root, &Ignore::default(), ".claude")
+            .0
+            .ends_with("It holds: plan.md, features/a/b.md.")
+    );
     let choices: Vec<(&str, bool)> = found
         .choices
         .iter()

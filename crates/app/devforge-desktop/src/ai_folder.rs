@@ -24,6 +24,9 @@ const PARTS: [&str; 4] = ["commands", "skills", "agents", "memory"];
 const INDEX: &str = "MEMORY.md";
 const INDEX_CHARS: usize = 10_000;
 const LISTED: usize = 100;
+/// How many folders deep Markdown is looked for, and how many files are looked at.
+const DEEPEST: usize = 5;
+const MOST_FILES: usize = 2_000;
 
 /// The folder `value` names, relative to the project; none when it is not one inside it.
 pub fn cleaned(value: &str) -> Option<String> {
@@ -65,19 +68,47 @@ pub fn taken_back(folders: &[String]) -> String {
     rules
 }
 
+/// The Markdown files in `folder` and the folders in it, `/`-separated and relative to it;
+/// those nearest to it first, then by name. Hidden folders and links to folders are left out.
+pub fn markdown_in(folder: &Path) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut level = vec![String::new()];
+    for _ in 0..DEEPEST {
+        let (mut files, mut below) = (Vec::new(), Vec::new());
+        for within in &level {
+            let Ok(entries) = std::fs::read_dir(folder.join(within)) else {
+                continue;
+            };
+            for entry in entries.flatten() {
+                let name = entry.file_name().to_string_lossy().into_owned();
+                if name.starts_with('.') {
+                    continue;
+                }
+                if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+                    below.push(format!("{within}{name}/"));
+                } else if name.ends_with(".md") {
+                    files.push(format!("{within}{name}"));
+                }
+            }
+        }
+        files.sort();
+        found.append(&mut files);
+        if below.is_empty() || found.len() >= MOST_FILES {
+            break;
+        }
+        below.sort();
+        level = below;
+    }
+    found.truncate(MOST_FILES);
+    found
+}
+
 /// The Markdown files of `folder/memory`, by name.
 fn remembered(root: &Path, ignore: &Ignore, folder: &str) -> Vec<String> {
-    let Ok(entries) = std::fs::read_dir(root.join(folder).join("memory")) else {
-        return Vec::new();
-    };
-    let mut names: Vec<String> = entries
-        .flatten()
-        .map(|entry| entry.file_name().to_string_lossy().into_owned())
-        .filter(|name| name.ends_with(".md"))
+    markdown_in(&root.join(folder).join("memory"))
+        .into_iter()
         .filter(|name| !kept_home(ignore, root, &format!("{folder}/memory/{name}")))
-        .collect();
-    names.sort();
-    names
+        .collect()
 }
 
 /// What the agent is told of its memory in `folder`: what is there and how it is kept; with
@@ -109,8 +140,13 @@ pub fn memory(root: &Path, ignore: &Ignore, folder: &str) -> (String, Option<Str
     if names.is_empty() {
         text.push_str(" Nothing is remembered yet.");
     } else {
+        let more = names.len().saturating_sub(LISTED);
         let names: Vec<String> = names.into_iter().take(LISTED).collect();
-        text.push_str(&format!(" It holds: {}.", names.join(", ")));
+        text.push_str(&format!(" It holds: {}", names.join(", ")));
+        if more > 0 {
+            text.push_str(&format!(", and {more} more files"));
+        }
+        text.push('.');
     }
     (text, None)
 }
@@ -136,11 +172,12 @@ pub struct Look {
     pub choices: Vec<Choice>,
 }
 
-fn count(folder: &Path, fits: impl Fn(&Path) -> bool) -> usize {
+/// How many skills `folder` has.
+fn skills(folder: &Path) -> usize {
     std::fs::read_dir(folder).map_or(0, |entries| {
         entries
             .flatten()
-            .filter(|entry| fits(&entry.path()))
+            .filter(|entry| entry.path().join("SKILL.md").is_file())
             .count()
     })
 }
@@ -149,7 +186,6 @@ fn count(folder: &Path, fits: impl Fn(&Path) -> bool) -> usize {
 pub fn look(root: Option<&Path>, value: &str) -> Look {
     let folder = cleaned(value);
     let at = root.zip(folder.as_deref()).map(|(root, f)| root.join(f));
-    let markdown = |path: &Path| path.extension().is_some_and(|e| e == "md");
     let part = |name: &str| at.as_ref().map(|at| at.join(name)).unwrap_or_default();
     let mut names: Vec<String> = COMMON.map(str::to_string).to_vec();
     if let Some(entries) = root.and_then(|root| std::fs::read_dir(root).ok()) {
@@ -165,10 +201,10 @@ pub fn look(root: Option<&Path>, value: &str) -> Look {
     }
     Look {
         exists: at.as_ref().is_some_and(|at| at.is_dir()),
-        commands: count(&part("commands"), markdown),
-        skills: count(&part("skills"), |path| path.join("SKILL.md").is_file()),
-        agents: count(&part("agents"), markdown),
-        memory: count(&part("memory"), markdown),
+        commands: markdown_in(&part("commands")).len(),
+        skills: skills(&part("skills")),
+        agents: markdown_in(&part("agents")).len(),
+        memory: markdown_in(&part("memory")).len(),
         choices: names
             .into_iter()
             .map(|value| Choice {

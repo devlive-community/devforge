@@ -4,7 +4,7 @@
 //! - `skills/<name>/SKILL.md`: a skill. Its `description` goes with every task, the
 //!   text only once the agent asks for it (`use_skill`) or the user types `/<name>`. Files next
 //!   to it are read with the agent's own tools.
-//! - `commands/<name>.md`: a command. `/<name> words` stands for its text, with
+//! - `commands/<name>.md`: a command; one in a folder is called `/<folder>:<name>`. `/<name> words` stands for its text, with
 //!   `$ARGUMENTS` for the words (they follow the text when it does not name them).
 //! - `agents/<name>.md`: an agent of its own for one kind of question ([`crate::ai_subagents`]).
 //!   Its text is what it is told; `/<name> words` has it look into the words.
@@ -26,6 +26,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::ai_egress::Egress;
+use crate::ai_folder::markdown_in;
 use crate::ai_paths::{Place, kept_home, place};
 use crate::ai_personal::{PREFIX, Personal};
 use crate::ai_tools::{AgentTool, ToolAnswer, ToolCx};
@@ -105,8 +106,24 @@ pub fn plain(name: &str) -> bool {
             .all(|c| c.is_alphanumeric() || c == '-' || c == '_')
 }
 
+/// Whether `name` can name a file of its own: [`plain`], after the folders it is in, if any,
+/// each followed by a colon (`git:commit` is `git/commit.md`).
+pub fn nested(name: &str) -> bool {
+    name.split(':').count() <= 5 && name.split(':').all(plain)
+}
+
+/// The names of the Markdown files under `folder`, as [`nested`] has them.
+pub fn names_in(folder: &Path) -> Vec<String> {
+    markdown_in(folder)
+        .iter()
+        .filter_map(|file| Some(file.strip_suffix(".md")?.replace('/', ":")))
+        .filter(|name| nested(name))
+        .collect()
+}
+
 /// The file of `name`, relative to the folder it is in.
 pub fn file_in(kind: Kind, name: &str) -> String {
+    let name = name.replace(':', "/");
     match kind {
         Kind::Skill => format!("skills/{name}/SKILL.md"),
         Kind::Command => format!("commands/{name}.md"),
@@ -167,7 +184,7 @@ fn read(
         let own = BUILTIN.iter().find(|(own, _)| *own == name);
         return own.map(|(_, text)| (file_in(kind, name), (*text).to_string()));
     }
-    if !plain(name) {
+    if !(plain(name) || kind != Kind::Skill && nested(name)) {
         return None;
     }
     let cut = |text: String| text.chars().take(CHARS).collect();
@@ -226,14 +243,20 @@ fn of_kind(
         .iter()
         .map(|folder| root.join(folder))
         .chain(personal.map(|personal| personal.folder.clone()))
-        .filter_map(|folder| std::fs::read_dir(folder.join(part)).ok())
-        .flat_map(|entries| entries.flatten())
-        .filter_map(|entry| {
-            let name = entry.file_name().to_string_lossy().into_owned();
-            match kind {
-                Kind::Command | Kind::Agent => name.strip_suffix(".md").map(str::to_string),
-                Kind::Skill | Kind::Builtin => Some(name),
+        .flat_map(|folder| {
+            let folder = folder.join(part);
+            if kind != Kind::Skill {
+                return names_in(&folder);
             }
+            std::fs::read_dir(folder).map_or_else(
+                |_| Vec::new(),
+                |entries| {
+                    entries
+                        .flatten()
+                        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+                        .collect()
+                },
+            )
         })
         .collect();
     names

@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 
 use crate::ai_egress::Egress;
 use crate::ai_paths::kept_home;
-use crate::ai_skills::{Entry, Kind, file_in, files, parted, plain};
+use crate::ai_skills::{Entry, Kind, file_in, files, nested, parted, plain};
 use crate::projects::Shell;
 use crate::sessions::{from_value, to_value};
 
@@ -96,14 +96,7 @@ fn of_project(root: &Path, ignore: &Ignore, folders: &[String]) -> Vec<Item> {
         items.extend(items_of(root, files(root, ignore, folders, kind)));
     }
     let memory = format!("{}/memory", folders[0]);
-    let mut names: Vec<String> = std::fs::read_dir(root.join(&memory))
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|entry| entry.file_name().to_string_lossy().into_owned())
-        .filter(|name| name.ends_with(".md"))
-        .collect();
-    names.sort();
+    let names = crate::ai_folder::markdown_in(&root.join(&memory));
     items.extend(names.into_iter().filter_map(|name| {
         let file = format!("{memory}/{name}");
         Some(Item {
@@ -150,7 +143,9 @@ fn failed(error: &std::io::Error) -> Error {
 /// The file a new `part` called `name` gets in `folder`. Errors: `ai.extra-name` (`name`),
 /// `ai.extra-exists` (`name`).
 fn place(folder: &Path, part: Part, name: &str) -> Result<PathBuf> {
-    let kind = part.kind().filter(|_| plain(name));
+    let kind = part
+        .kind()
+        .filter(|kind| plain(name) || *kind != Kind::Skill && nested(name));
     let kind = kind.ok_or_else(|| Error::new("ai.extra-name").with("name", name))?;
     let file = folder.join(file_in(kind, name));
     let taken = match (part, file.parent()) {

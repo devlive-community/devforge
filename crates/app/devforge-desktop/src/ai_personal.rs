@@ -20,7 +20,7 @@ use serde_json::{Value, json};
 use crate::ai_egress::Egress;
 use crate::ai_extras::{Item, Part};
 use crate::ai_paths::kept_home;
-use crate::ai_skills::{Kind, parted, plain};
+use crate::ai_skills::{Kind, names_in, nested, parted};
 use crate::ai_tools::{AgentTool, ToolAnswer, ToolCx};
 use crate::sessions::{from_value, to_value};
 
@@ -115,19 +115,7 @@ impl Personal {
 
     /// What is remembered: the names, and what each is about.
     fn memories(&self) -> Vec<(String, String)> {
-        let Ok(entries) = std::fs::read_dir(self.folder.join("memory")) else {
-            return Vec::new();
-        };
-        let mut names: Vec<String> = entries
-            .flatten()
-            .filter_map(|entry| {
-                let name = entry.file_name().to_string_lossy().into_owned();
-                name.strip_suffix(".md").map(str::to_string)
-            })
-            .filter(|name| plain(name))
-            .collect();
-        names.sort();
-        names
+        names_in(&self.folder.join("memory"))
             .into_iter()
             .filter_map(|name| {
                 let text = self.read(&memory_file(&name))?;
@@ -185,7 +173,7 @@ impl Personal {
 }
 
 fn memory_file(name: &str) -> String {
-    format!("memory/{name}.md")
+    format!("memory/{}.md", name.replace(':', "/"))
 }
 
 /// The folder a user typed and what else there is to choose.
@@ -275,7 +263,7 @@ struct Named {
 fn named(value: &Value) -> Result<Named> {
     let invalid = |reason: String| Error::new("ai.tool-input-invalid").with("reason", reason);
     let named: Named = serde_json::from_value(value.clone()).map_err(|e| invalid(e.to_string()))?;
-    if !plain(&named.name) {
+    if !nested(&named.name) {
         return Err(invalid(
             "name: only letters, digits, - and _, at most 64".into(),
         ));

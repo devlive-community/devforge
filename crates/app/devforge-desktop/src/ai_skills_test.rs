@@ -160,3 +160,22 @@ fn the_agent_reads_a_skill_by_name() {
         assert_eq!(run(name).expect_err(name).code(), "ai.skill-unknown");
     }
 }
+
+#[test]
+fn commands_in_folders_are_called_by_both() {
+    let temp = tempfile::tempdir().expect("temp");
+    let root = temp.path();
+    let file = root.join(".devforge/commands/git/tag.md");
+    std::fs::create_dir_all(file.parent().expect("folder")).expect("folder");
+    std::fs::write(&file, "Tag it.\n").expect("write");
+    let folders = [".devforge".to_string()];
+    let found = files(root, &Ignore::default(), &folders, Kind::Command);
+    let (entry, path) = found.first().expect("command");
+    assert_eq!(entry.name, "git:tag");
+    assert_eq!(path, ".devforge/commands/git/tag.md");
+    let text = |call: &str| called(root, &Ignore::default(), &folders, None, call);
+    assert!(text("/git:tag").expect("called").1.contains("Tag it."));
+    for other in ["/git:..:tag", "/:tag", "/git/tag"] {
+        assert_eq!(text(other), None, "{other}");
+    }
+}
