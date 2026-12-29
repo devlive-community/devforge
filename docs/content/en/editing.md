@@ -77,9 +77,9 @@ A file that is not text says so when you open it, and “Open as text” shows i
 
 ### PDF documents
 
-With the **PDF Viewer** plugin from the marketplace, PDF documents open as their pages. Go to a page, zoom, search with `⌘F` / `Ctrl+F` in the viewer, follow links and the document's contents, and select text to copy it. A search also finds words that go over the end of a line. A document with a password asks for it; the password is not kept.
+With the **PDF Viewer** plugin from the marketplace, PDF documents open as their pages. Go to a page, zoom, search with `⌘F` / `Ctrl+F` in the viewer, follow links and the document's contents, and select text to copy it. A search also finds words that go over the end of a line. A document with a password asks for it; the password is not kept after the tab is closed. When the file changes on disk, such as after building it anew, the viewer reads it again and stays at the same place.
 
-The AI reads PDF documents too: mention one with `@file`, or let the AI Agent open it with its file tool. **Ask the Agent** in the viewer adds the selected text, the page shown as a picture, or the whole document to your next message. For scanned pages and drawings, which have no text, use the picture; the model must accept pictures.
+The AI reads PDF documents too: mention one with `@file`, or let the AI Agent open it with its file tool. **Ask the Agent** in the viewer adds the selected text, the page shown as a picture, or the whole document to your next message. Of a document outside the project, the text is attached, up to 256 KB. For scanned pages and drawings, which have no text, use the picture; the model must accept pictures.
 
 ## Translations
 

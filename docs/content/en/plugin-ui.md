@@ -182,7 +182,9 @@ For files that are not text, add `binary = true`; without `extensions` the edito
 
 Files with one of its `extensions` open in it even when their bytes look like text. If such files have a text, name a second module with `textModule`, so that the AI can read them: the Agent's file tool and `@file` then get what it gives. Its default export gives a function instead of a component, which takes the same `file` and resolves with the text, or rejects with an `Error` to show. It runs without the editor being open.
 
-`sdk.ai.toAgent({ files, path })` opens the AI Agent with something for the user's next message: `files` are attached (pictures, and texts of up to 256 KB), and the file at `path` is mentioned. It returns `false`, and does nothing, when there is no Agent or `path` is not in the project.
+`sdk.ai.toAgent({ files, path })` opens the AI Agent with something for the user's next message: `files` are attached (pictures, and texts of up to 256 KB), and the file at `path` is mentioned. Of a document outside the project, the text its `textModule` gives is attached instead. It returns `false`, and does nothing, when there is no Agent, or when a file outside the project has no such module.
+
+When the file changes on disk, the component gets a new `file` with the new size. Read it again and keep the user's place.
 
 ## Draw blocks of code
 
