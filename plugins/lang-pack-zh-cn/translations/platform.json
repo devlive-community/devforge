@@ -411,6 +411,13 @@
       "launch": {
         "invalid": "插件没有说明如何运行这个配置"
       },
+      "rules": {
+        "no-file": "请选择要运行的文件或文件夹",
+        "no-place": "请指定要运行该文件中的哪一项，它不能整体运行",
+        "file-missing": "{file} 不存在或无法读取",
+        "place-missing": "{file} 中已没有“{name}”",
+        "program-missing": "本机没有找到 {program}，请安装后重试"
+      },
       "command": {
         "no-program": "请填写要运行的程序",
         "environment-invalid": "“{entry}”不是 NAME=value 的形式"
@@ -2284,6 +2291,13 @@
       "found": "已连通：{about}",
       "apply": "应用",
       "remove": "移除"
+    },
+    "rules": {
+      "file": "文件",
+      "folder": "文件夹",
+      "folderHint": "运行该文件夹中的测试，而不是单个文件",
+      "place": "测试或程序",
+      "placeHint": "要运行文件中的哪一项；留空则运行整个文件"
     },
     "group": {
       "title": "组合",

@@ -6,6 +6,8 @@
   "run.oneArgumentPerLine": "每行一个参数",
   "run.environment": "环境变量",
   "run.environmentHint": "每行一个 名称=值",
+  "run.bats.title": "Bats 测试",
+  "run.bats.description": "运行用 Bats 编写的 Shell 脚本测试",
   "run.script.title": "Shell 脚本",
   "run.script.description": "用脚本第一行写明的 Shell 运行脚本",
   "run.script.file": "脚本",
