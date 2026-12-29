@@ -7,6 +7,7 @@ import { connectClipboard } from "./clipboard/store.ts";
 import { connectMenuRoles } from "./chrome/menu.ts";
 import { core } from "./dfp.ts";
 import { loadTranslations } from "./i18n.ts";
+import { connectFileTexts } from "./editor/fileTexts.ts";
 import { connectEditor } from "./editor/store.ts";
 import { connectDecorations } from "./files/decorations.ts";
 import { connectFileDialogs } from "./files/FileDialogs.tsx";
@@ -99,6 +100,7 @@ if (root) {
     void connectWorkbench();
     void connectPluginCommands();
     void connectEditor();
+    connectFileTexts();
     void connectFileDialogs();
     void connectDecorations();
     void connectFindInFiles();

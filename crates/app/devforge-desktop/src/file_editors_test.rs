@@ -18,6 +18,7 @@ fn def(version: &str) -> FileEditorDef {
             extensions: vec![".sample".into()],
             binary: false,
             module: "ui/sample/index.js".into(),
+            text: None,
         },
     }
 }
@@ -44,4 +45,17 @@ fn windows_hear_of_editors_that_come_and_go() {
     editors.remove_plugin(&sample());
     editors.remove_plugin(&sample());
     assert_eq!(*heard.lock().expect("count"), 3);
+}
+
+#[test]
+fn kinds_that_are_not_text_are_known_by_name() {
+    let editors = FileEditors::default();
+    let takes = |name: &str| editors.takes_bytes(std::path::Path::new(name));
+    editors.add(def("1.0.0"));
+    assert!(!takes("/a/b.sample"), "an editor of a text");
+    let mut binary = def("1.0.0");
+    binary.payload.binary = true;
+    editors.add(binary);
+    assert!(takes("/a/B.SAMPLE"));
+    assert!(!takes("/a/b.other"));
 }

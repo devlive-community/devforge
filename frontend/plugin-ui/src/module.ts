@@ -124,9 +124,15 @@ export interface PluginUiSdk {
   /**
    * AI the user set up, through the IDE's AI policy and request log. `commitMessage` writes a
    * commit message for a diff with the model of the commit role; it rejects with the IDE's AI
-   * error codes (`ai.not-configured` when no model is chosen). Absent on hosts without AI.
+   * error codes (`ai.not-configured` when no model is chosen). `toAgent` shows the Agent with
+   * `files` (pictures, and texts of up to 256 KiB) attached to the next message and the file at
+   * `path` mentioned in it; the user sends it. It returns false, with nothing done, when there is
+   * no Agent or `path` is not in the project; hosts from 0.3.0. Absent on hosts without AI.
    */
-  ai?: { commitMessage(diff: string, root?: string): Promise<string> };
+  ai?: {
+    commitMessage(diff: string, root?: string): Promise<string>;
+    toAgent?(given: { files?: File[]; path?: string }): boolean;
+  };
   /**
    * Takes `command`, one of the plugin's own (`<plugin>.<name>`) that a menu action of the
    * plugin names, with the action's arguments; returns a stop. A command
@@ -186,6 +192,13 @@ export interface BinaryFile {
    */
   bytes(from: number, length: number): Promise<Uint8Array>;
 }
+
+/**
+ * What the `define` of a `fileEditor`'s `textModule` gives, instead of a component: the text of
+ * a file that is not text, for the AI to read. It rejects with an `Error` whose message can be
+ * shown when there is none.
+ */
+export type ReadText = (file: BinaryFile) => Promise<string>;
 
 /** What a `codeBlock` module makes of a block's text: an SVG and its size in pixels. */
 export interface Drawing {

@@ -715,6 +715,14 @@ impl Agents {
         let _ = self.mcp.set(servers);
     }
 
+    /// How documents are read as text.
+    pub fn set_file_texts(&self, texts: Arc<crate::file_texts::FileTexts>) {
+        let mut tools = self.tools.write().unwrap_or_else(|p| p.into_inner());
+        if let Some(tool) = tools.iter_mut().find(|t| t.spec().def.name == "read_file") {
+            *tool = Arc::new(crate::ai_tools::ReadFile { texts: Some(texts) });
+        }
+    }
+
     pub fn set_open_text(&self, reader: impl Fn(&Path) -> Option<String> + Send + Sync + 'static) {
         let _ = self.open_text.set(Box::new(reader));
     }

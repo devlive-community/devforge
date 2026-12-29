@@ -1,41 +1,21 @@
 // The tab of a file that is not text: shown by a plugin's viewer of bytes, if there is one.
 
-import type { BinaryFile } from "@devforge/plugin-ui";
 import { Button, Empty, cn } from "@devforge/ui";
 import { FileQuestion } from "lucide-react";
 import { useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
-import { core } from "../dfp.ts";
-import { errorText } from "../errors.ts";
 import { PluginModule } from "../workbench/PluginModule.tsx";
+import { binaryFile } from "./binaryFile.ts";
 import { useFileEditor } from "./fileEditors.ts";
 import type { Tab } from "./layout.ts";
 import { openAsText } from "./store.ts";
-
-function fileOf(tab: Tab): BinaryFile {
-  const { path, name } = tab.document;
-  return {
-    path,
-    name,
-    size: tab.binary ?? 0,
-    async bytes(from, length) {
-      try {
-        const client = await core();
-        const { data } = (await client?.request<{ data: string }>("files/bytes", { path, from, length })) ?? { data: "" };
-        return Uint8Array.from(atob(data), (char) => char.charCodeAt(0));
-      } catch (reason) {
-        throw new Error(errorText(reason));
-      }
-    },
-  };
-}
 
 export function BinaryPane({ group, tab, visible, focus }: { group: string; tab: Tab; visible: boolean; focus: boolean }) {
   const { t } = useTranslation();
   const box = useRef<HTMLDivElement>(null);
   const editor = useFileEditor(tab.document.path, true);
-  const given = useMemo(() => ({ file: fileOf(tab) }), [tab.document.path, tab.binary]);
+  const given = useMemo(() => ({ file: binaryFile(tab.document.path, tab.document.name, tab.binary ?? 0) }), [tab.document.path, tab.binary]);
   useEffect(() => {
     if (visible && focus && !box.current?.contains(document.activeElement)) box.current?.focus();
   }, [visible, focus]);

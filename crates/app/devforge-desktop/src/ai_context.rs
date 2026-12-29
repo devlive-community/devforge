@@ -171,6 +171,8 @@ pub struct AiContext {
     caller: OnceLock<Box<Caller>>,
     /// The text of a file open in an editor, unsaved changes included.
     open_text: OnceLock<Box<Reader>>,
+    /// The text of documents.
+    texts: OnceLock<Arc<crate::file_texts::FileTexts>>,
     symbols: OnceLock<Box<SymbolFinder>>,
     problems: OnceLock<Box<ProblemTeller>>,
 }
@@ -276,6 +278,11 @@ impl AiContext {
         let _ = self.open_text.set(Box::new(reader));
     }
 
+    /// How documents are read as text.
+    pub fn set_file_texts(&self, texts: Arc<crate::file_texts::FileTexts>) {
+        let _ = self.texts.set(texts);
+    }
+
     pub fn set_symbols(
         &self,
         finder: impl Fn(&Path, &str, usize) -> Vec<(String, PathBuf, u32)> + Send + Sync + 'static,
@@ -331,6 +338,9 @@ impl AiContext {
     }
 
     fn read(&self, path: &Path) -> Result<String> {
+        if let Some(text) = self.texts.get().and_then(|t| t.of(path, &|| false)) {
+            return text.map(|text| text.to_string());
+        }
         if let Some(text) = self.open_text.get().and_then(|read| read(path)) {
             return Ok(text);
         }

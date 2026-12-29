@@ -65,12 +65,12 @@ fn paths_stay_inside_the_workspace_and_out_of_ignored_files() {
 fn files_are_read_with_line_numbers_in_parts() {
     let temp = project();
     with(temp.path(), |cx| {
-        let whole = ReadFile
+        let whole = ReadFile::default()
             .run(cx, &json!({ "path": "src/a.rs" }))
             .expect("read");
         assert_eq!(whole.text, "    1| one\n    2| two\n    3| three\n");
         assert_eq!(whole.files, ["src/a.rs"]);
-        let part = ReadFile
+        let part = ReadFile::default()
             .run(
                 cx,
                 &json!({ "path": "src/a.rs", "startLine": 2, "endLine": 2 }),
@@ -78,12 +78,12 @@ fn files_are_read_with_line_numbers_in_parts() {
             .expect("part");
         assert_eq!(part.text, "    2| two\n(lines 2-2 of 3)\n");
         assert_eq!(part.files, ["src/a.rs:2-2"]);
-        let open = ReadFile
+        let open = ReadFile::default()
             .run(cx, &json!({ "path": "open.rs" }))
             .expect("open");
         assert_eq!(open.text, "    1| unsaved\n");
         let code = |path: &str| {
-            ReadFile
+            ReadFile::default()
                 .run(cx, &json!({ "path": path }))
                 .expect_err(path)
                 .code()
@@ -129,7 +129,7 @@ fn links_lead_neither_out_of_the_project_nor_to_ignored_files() {
     symlink("src", root.join("code")).expect("link");
     with(root, |cx| {
         let code = |path: &str| {
-            ReadFile
+            ReadFile::default()
                 .run(cx, &json!({ "path": path }))
                 .expect_err(path)
                 .code()
@@ -144,7 +144,7 @@ fn links_lead_neither_out_of_the_project_nor_to_ignored_files() {
                 .code(),
             "ai.tool-path-outside"
         );
-        let same = ReadFile
+        let same = ReadFile::default()
             .run(cx, &json!({ "path": "src/same.rs" }))
             .expect("a link in the project");
         assert_eq!(same.files, ["src/same.rs"]);

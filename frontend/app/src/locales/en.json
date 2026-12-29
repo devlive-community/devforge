@@ -559,6 +559,11 @@
       "move-failed": "Could not move {path}: {reason}",
       "delete-failed": "Could not delete {path}: {reason}"
     },
+    "file-text": {
+      "failed": "The text of {path} could not be read: {reason}",
+      "no-window": "The text of {path} can only be read while a window of the IDE is open",
+      "timeout": "Reading the text of {path} took too long"
+    },
     "file": {
       "exists": "{path} exists already",
       "name-invalid": "“{name}” cannot be a file name",

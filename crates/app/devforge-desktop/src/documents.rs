@@ -323,7 +323,14 @@ type Redirect = Arc<dyn Fn(&VfsPath) -> Option<VfsPath> + Send + Sync>;
 type Views = Arc<dyn Fn(&VfsPath) -> Vec<View> + Send + Sync>;
 
 #[derive(Default)]
-struct RedirectSlot(std::sync::OnceLock<Redirect>, std::sync::OnceLock<Views>);
+struct RedirectSlot(
+    std::sync::OnceLock<Redirect>,
+    std::sync::OnceLock<Views>,
+    std::sync::OnceLock<Box<NotText>>,
+);
+
+/// Whether the file at a path is known not to be text, whatever its bytes look like.
+type NotText = dyn Fn(&Path) -> bool + Send + Sync;
 
 impl std::fmt::Debug for RedirectSlot {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -397,6 +404,11 @@ impl Documents {
         let _ = self.redirect.1.set(Arc::new(views));
     }
 
+    /// Has the files `known` takes shown by their bytes, also when these look like text.
+    pub fn set_not_text(&self, known: impl Fn(&Path) -> bool + Send + Sync + 'static) {
+        let _ = self.redirect.2.set(Box::new(known));
+    }
+
     /// What the page is told of a document: [`info`] with the ways to show its file.
     fn described(&self, snapshot: &DocumentSnapshot) -> DocumentInfo {
         let mut document = info(snapshot);
@@ -412,7 +424,10 @@ impl Documents {
         let path = requested_path(text)?;
         let elsewhere = self.redirect.0.get().and_then(|redirect| redirect(&path));
         match path.to_local() {
-            Some(local) if elsewhere.is_none() => crate::binary_files::refuse(&local),
+            Some(local) if elsewhere.is_none() => {
+                let known = self.redirect.2.get().is_some_and(|known| known(&local));
+                crate::binary_files::refuse(&local, known)
+            }
             _ => Ok(()),
         }
     }

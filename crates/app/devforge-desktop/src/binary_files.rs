@@ -54,13 +54,14 @@ fn part(path: &Path, from: u64, length: u64) -> Result<(u64, Vec<u8>)> {
 }
 
 /// Fails with `document.binary {path, size}` when the file at `path` is not text: it has a zero
-/// byte near its start, and no mark of an encoding that would explain it. One that cannot be
-/// read is left to whoever opens it.
-pub fn refuse(path: &Path) -> Result<()> {
+/// byte near its start, and no mark of an encoding that would explain it, or its kind is `known`
+/// to be none. One that cannot be read is left to whoever opens it.
+pub fn refuse(path: &Path, known: bool) -> Result<()> {
     let Ok((size, start)) = part(path, 0, LOOKED_AT) else {
         return Ok(());
     };
-    if start.contains(&0) && !MARKS.iter().any(|mark| start.starts_with(mark)) {
+    let marked = || MARKS.iter().any(|mark| start.starts_with(mark));
+    if known || (start.contains(&0) && !marked()) {
         return Err(Error::new("document.binary")
             .with("path", path.display().to_string())
             .with("size", i64::try_from(size).unwrap_or(i64::MAX)));

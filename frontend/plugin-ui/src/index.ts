@@ -7,6 +7,6 @@ export { field } from "./types.ts";
 export { isWithin, revealPath } from "./reveal.ts";
 export type { ColumnSpec, Invoke, Item, ItemTemplate, Page, Source, ToolbarItem, ViewHost, ViewNode } from "./types.ts";
 export { PluginErrorBoundary, type PluginErrorBoundaryProps } from "./PluginErrorBoundary.tsx";
-export { ModuleError, loadModule, type BinaryFile, type DrawBlock, type Drawing, type FileEditorFile, type ModuleDefine, type PluginUiSdk, type BackendApi } from "./module.ts";
+export { ModuleError, loadModule, type BinaryFile, type DrawBlock, type Drawing, type FileEditorFile, type ModuleDefine, type PluginUiSdk, type ReadText, type BackendApi } from "./module.ts";
 export { CHANNEL, MAX_PENDING, WebviewBridge, parseFrameMessage, themeVariables } from "./webview.ts";
 export type { FrameMessage, HostMessage } from "./webview.ts";

@@ -15,7 +15,10 @@
 //! (`FileEditorFile` in `frontend/plugin-ui/src/module.ts`).
 //!
 //! With `binary = true` it shows files that are not text instead, which have no document: the
-//! module reads their bytes (`BinaryFile` there). Without `extensions` it takes any of them.
+//! module reads their bytes (`BinaryFile` there). Files with one of its `extensions` are taken
+//! for such whatever their bytes look like; without `extensions` it takes any that is not text.
+//! `textModule = "ui/sample/text.js"` names a second module that gives such a file's text, which is
+//! what the AI reads of it (`ReadText` there, and [`crate::file_texts`]).
 
 use std::sync::{Arc, OnceLock, RwLock};
 
@@ -45,6 +48,13 @@ pub struct Payload {
     pub binary: bool,
     /// A UI module under the plugin's `ui/` folder.
     pub module: String,
+    /// A UI module that gives the text of its files (`ReadText` in `module.ts`).
+    #[serde(
+        default,
+        rename = "textModule",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub text: Option<String>,
 }
 
 /// What the page loads.
@@ -104,6 +114,15 @@ impl FileEditors {
 
     pub fn list(&self) -> Vec<FileEditorDef> {
         self.defs.read().unwrap_or_else(|p| p.into_inner()).clone()
+    }
+
+    /// Whether an editor of files that are not text is for the kind of the file at `path`.
+    pub fn takes_bytes(&self, path: &std::path::Path) -> bool {
+        let name = path.to_string_lossy().to_lowercase();
+        let defs = self.defs.read().unwrap_or_else(|p| p.into_inner());
+        defs.iter()
+            .filter(|def| def.payload.binary)
+            .any(|def| def.payload.extensions.iter().any(|end| name.ends_with(end)))
     }
 
     /// Adds the `fileEditors/list` request.

@@ -6,7 +6,9 @@ fn only_files_with_zero_bytes_are_not_text() {
     let refused = |name: &str, bytes: &[u8]| {
         let path = dir.path().join(name);
         std::fs::write(&path, bytes).expect("file");
-        refuse(&path).err().map(|error| error.code().to_string())
+        refuse(&path, false)
+            .err()
+            .map(|error| error.code().to_string())
     };
     assert_eq!(refused("a.txt", b"text\n"), None);
     assert_eq!(refused("empty", b""), None);
@@ -17,7 +19,13 @@ fn only_files_with_zero_bytes_are_not_text() {
         refused("a.bin", b"\x7fELF\0\0").as_deref(),
         Some("document.binary")
     );
-    assert_eq!(refuse(&dir.path().join("missing")).err().map(|_| ()), None);
+    assert_eq!(
+        refuse(&dir.path().join("missing"), true).err().map(|_| ()),
+        None
+    );
+    let document = dir.path().join("document");
+    std::fs::write(&document, "looks like text").expect("write");
+    assert!(refuse(&document, true).is_err());
 }
 
 #[test]

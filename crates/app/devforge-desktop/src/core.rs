@@ -145,6 +145,7 @@ pub struct Core {
     annotators: Arc<Annotators>,
     editor_keys: Arc<EditorKeys>,
     file_editors: Arc<FileEditors>,
+    file_texts: Arc<crate::file_texts::FileTexts>,
     code_blocks: Arc<CodeBlocks>,
     change_trackers: Arc<ChangeTrackers>,
     accounts: Arc<Accounts>,
@@ -418,6 +419,17 @@ impl Core {
             file_editors.on_change(move || {
                 if let Some(windows) = windows.upgrade() {
                     windows.notify_all(crate::file_editors::CHANGED, Value::Null);
+                }
+            });
+        }
+        let editors = Arc::downgrade(&file_editors);
+        documents.set_not_text(move |path| editors.upgrade().is_some_and(|e| e.takes_bytes(path)));
+        let file_texts = Arc::new(crate::file_texts::FileTexts::new(Arc::clone(&file_editors)));
+        {
+            let windows = Arc::downgrade(&windows);
+            file_texts.set_ask(move |wanted| {
+                if let Some(windows) = windows.upgrade() {
+                    windows.notify_all(crate::file_texts::WANTED, wanted);
                 }
             });
         }
@@ -988,6 +1000,7 @@ impl Core {
         });
         let reach = Arc::downgrade(&documents);
         ai_context.set_open_text(move |path| reach.upgrade()?.text_of(path));
+        ai_context.set_file_texts(Arc::clone(&file_texts));
         // A plugin hears of changes to its settings, wherever they come from.
         let (weak_plugins, weak_settings) = (Arc::downgrade(&plugins), Arc::downgrade(&settings));
         settings.observe_keys(move |keys| {
@@ -1129,6 +1142,7 @@ impl Core {
         }));
         let reach = Arc::downgrade(&documents);
         ai_agents.set_open_text(move |path| reach.upgrade()?.text_of(path));
+        ai_agents.set_file_texts(Arc::clone(&file_texts));
         let refactorings = Arc::new(Refactorings::default());
         let (reach, undoing) = (Arc::downgrade(&documents), Arc::clone(&refactorings));
         let read = Arc::downgrade(&documents);
@@ -1353,6 +1367,7 @@ impl Core {
             annotators,
             editor_keys,
             file_editors,
+            file_texts,
             code_blocks,
             change_trackers,
             accounts,
@@ -1642,6 +1657,7 @@ impl Core {
         self.annotators.serve(&self.documents, &mut router)?;
         self.editor_keys.serve(&self.settings, &mut router)?;
         self.file_editors.serve(&mut router)?;
+        self.file_texts.serve(&mut router)?;
         self.code_blocks.serve(&mut router)?;
         self.change_trackers.serve(&self.documents, &mut router)?;
         self.accounts.serve(&mut router)?;

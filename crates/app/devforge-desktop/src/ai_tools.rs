@@ -153,7 +153,11 @@ fn spec(name: &str, description: &str, risk: Risk, schema: Value) -> ToolSpec {
 }
 
 /// Reads a file, with line numbers.
-pub struct ReadFile;
+#[derive(Debug, Default)]
+pub struct ReadFile {
+    /// Gives the text of documents.
+    pub texts: Option<Arc<crate::file_texts::FileTexts>>,
+}
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -171,7 +175,7 @@ impl AgentTool for ReadFile {
             "read_file",
             "Read a text file of the project, with line numbers. Paths are relative to the project \
              root. Long files come in parts: give startLine and endLine (1-based, inclusive) to \
-             read another part.",
+             read another part. Documents an installed plugin can read are given as their text.",
             Risk::Read,
             json!({
                 "type": "object",
@@ -193,22 +197,25 @@ impl AgentTool for ReadFile {
             end_line,
         } = input(value)?;
         let (file, relative) = resolve(cx, &path)?;
-        let text = match (cx.open_text)(&file) {
-            Some(text) => text,
-            None => {
-                if !file.is_file() {
-                    return Err(Error::new("ai.tool-not-found").with("path", relative));
-                }
-                let bytes = std::fs::read(&file).map_err(|e| {
-                    Error::new("ai.tool-io")
-                        .with("path", relative.clone())
-                        .with("reason", e.to_string())
-                })?;
-                if bytes.iter().take(8000).any(|b| *b == 0) {
-                    return Err(Error::new("ai.tool-binary").with("path", relative));
-                }
-                String::from_utf8_lossy(&bytes).into_owned()
+        let stopped = || cx.token.is_cancelled();
+        let document = self.texts.as_ref().and_then(|t| t.of(&file, &stopped));
+        let text = if let Some(text) = document {
+            text?.to_string()
+        } else if let Some(text) = (cx.open_text)(&file) {
+            text
+        } else {
+            if !file.is_file() {
+                return Err(Error::new("ai.tool-not-found").with("path", relative));
             }
+            let bytes = std::fs::read(&file).map_err(|e| {
+                Error::new("ai.tool-io")
+                    .with("path", relative.clone())
+                    .with("reason", e.to_string())
+            })?;
+            if bytes.iter().take(8000).any(|b| *b == 0) {
+                return Err(Error::new("ai.tool-binary").with("path", relative));
+            }
+            String::from_utf8_lossy(&bytes).into_owned()
         };
         let lines: Vec<&str> = text.lines().collect();
         let total = lines.len();
@@ -343,7 +350,7 @@ impl AgentTool for ListDir {
 
 /// The built-in tools.
 pub fn builtin() -> Vec<Arc<dyn AgentTool>> {
-    vec![Arc::new(ReadFile), Arc::new(ListDir)]
+    vec![Arc::new(ReadFile::default()), Arc::new(ListDir)]
 }
 
 #[cfg(test)]

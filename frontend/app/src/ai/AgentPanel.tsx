@@ -35,7 +35,9 @@ import { AgentReview } from "./AgentReview.tsx";
 import { AgentTasks } from "./AgentTasks.tsx";
 import { titleOf } from "./backgroundModel.ts";
 import { useBackground } from "./backgroundStore.ts";
+import { inserted, mentionOf, within } from "./fileNames.ts";
 import { fileDrop } from "./files.ts";
+import { takeHandover, useHandover } from "./handover.ts";
 import { MOST_PICTURES, pictureOf, picturesIn, urlOf, type Picture } from "./images.ts";
 import { Said } from "./Said.tsx";
 import { sent } from "./agentRoutes.ts";
@@ -506,6 +508,17 @@ export function AgentPanel() {
     const left = current === null ? undefined : takeUnsaid(current);
     if (left) setText((typed) => (typed.trim() ? `${left}\n${typed}` : left));
   }, [current, unsaid]);
+  // What was handed over from elsewhere, such as a page of a document.
+  const handed = useHandover((state) => state.waiting);
+  useEffect(() => {
+    if (!loaded) return;
+    for (const { files: given, path } of takeHandover()) {
+      if (given?.length) void attach(given);
+      const inside = path === undefined ? null : within(workspace() ?? "", path);
+      if (inside) setText((typed) => inserted(typed, mentionOf("file", inside), typed.length, typed.length).text);
+      composing.current?.querySelector("textarea")?.focus();
+    }
+  }, [handed, loaded]);
 
   const calls = useMemo(() => new Map(callsOf(steps).map((c) => [c.call.id, c])), [steps]);
   const saved = useMemo(() => {

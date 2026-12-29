@@ -1717,12 +1717,9 @@ fn file_editor(manifest: &Manifest, payload: &Value) -> Result<FileEditorDef> {
     let plugin = manifest.id();
     let payload: crate::file_editors::Payload = serde_json::from_value(payload.clone())
         .map_err(|e| invalid(plugin, FILE_EDITOR_POINT, e.to_string()))?;
-    check_ui_file(
-        manifest,
-        FILE_EDITOR_POINT,
-        &payload.module,
-        UI_MODULE_PERMISSION,
-    )?;
+    for module in std::iter::once(&payload.module).chain(&payload.text) {
+        check_ui_file(manifest, FILE_EDITOR_POINT, module, UI_MODULE_PERMISSION)?;
+    }
     Ok(FileEditorDef {
         plugin: plugin.clone(),
         version: manifest.plugin.version.to_string(),

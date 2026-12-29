@@ -15,6 +15,7 @@ import { refactor } from "../refactor/store.ts";
 import { linksIn } from "../run/linkStore.ts";
 import { core } from "../dfp.ts";
 import i18n, { hasPluginText, pluginText } from "../i18n.ts";
+import { handOver } from "../ai/handover.ts";
 import { Markdown } from "../ai/Markdown.tsx";
 import { ConsoleOutput } from "../run/ConsoleText.tsx";
 import { CodeField } from "./CodeField.tsx";
@@ -96,6 +97,7 @@ export function sdkFor(plugin: string): PluginUiSdk {
         call<{ message: string }>("aiEdit/commitMessage", { id: `commit-${Date.now()}`, workspace: root ?? null, diff }).then(
           (answer) => answer.message,
         ),
+      toAgent: handOver,
     },
     onCommand: (command, handler) => (command.startsWith(`${plugin}.`) ? onPluginCommand(command, handler) : () => {}),
     onActiveFile: (listener) =>
