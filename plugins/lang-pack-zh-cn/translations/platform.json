@@ -502,7 +502,9 @@
       "archive": {
         "corrupt": "压缩包 {archive} 已损坏：{reason}",
         "not-an-entry": "{path} 不在压缩包中",
-        "read-failed": "无法从压缩包读取 {path}：{reason}"
+        "read-failed": "无法从压缩包读取 {path}：{reason}",
+        "locked": "{path} 有密码保护",
+        "too-large": "{path} 超过 {limit} MB，不予解压"
       },
       "encoding": {
         "unknown": "未知的编码 {encoding}",

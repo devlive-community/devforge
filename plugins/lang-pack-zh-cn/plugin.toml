@@ -100,6 +100,7 @@ targets = [
   { plugin = "org.devlive.devforge.mermaid", version = ">=0.1.0, <1.0.0", file = "translations/mermaid.json" },
   { plugin = "org.devlive.devforge.pdf", version = ">=0.1.0, <1.0.0", file = "translations/pdf.json" },
   { plugin = "org.devlive.devforge.office", version = ">=0.1.0, <1.0.0", file = "translations/office.json" },
+  { plugin = "org.devlive.devforge.archive", version = ">=0.1.0, <1.0.0", file = "translations/archive.json" },
   { plugin = "org.devlive.devforge.tables", version = ">=0.1.0, <1.0.0", file = "translations/tables.json" },
   { plugin = "org.devlive.devforge.vim", version = ">=0.1.0, <1.0.0", file = "translations/vim.json" },
   { plugin = "org.devlive.devforge.css", version = ">=0.1.0, <1.0.0", file = "translations/css.json" },

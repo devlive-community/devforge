@@ -1,0 +1,20 @@
+{
+  "plugin.archive.name": "压缩包查看器",
+  "plugin.archive.description": "列出 ZIP 和 JAR 压缩包中的文件，可直接打开，并让 AI 读取",
+  "editor.archive": "压缩包",
+  "archive.toolbar": "压缩包",
+  "archive.find": "查找文件",
+  "archive.name": "名称",
+  "archive.size": "大小",
+  "archive.packed": "压缩后",
+  "archive.written": "修改时间",
+  "archive.about": "{count, plural, other {# 个文件}}，{size}，压缩后 {packed}",
+  "archive.password": "（有密码）",
+  "archive.locked": "{name} 有密码，无法在这里打开",
+  "archive.empty": "压缩包是空的",
+  "archive.notFound": "没有找到文件",
+  "archive.ask": "询问 Agent",
+  "archive.noAgent": "Agent 不可用，AI 可能已关闭。",
+  "archive.opening": "正在打开压缩包…",
+  "archive.again": "重试"
+}
