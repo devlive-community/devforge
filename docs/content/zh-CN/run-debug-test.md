@@ -118,7 +118,9 @@ Kotlin 插件自带调试器，需要本机有 JDK 17 或更高版本，不会�
 
 ## PHP
 
-点击脚本第一条语句旁的标记可运行脚本，点击测试类或测试方法旁的标记可用 PHPUnit 运行测试。DevForge 使用项目的 `vendor/bin/phpunit`，没有时使用 `PATH` 中的。**PHP 开发服务器**配置用 PHP 自带的服务器提供一个文件夹。目前还不能调试 PHP。
+点击脚本第一条语句旁的标记可运行脚本，点击测试类或测试方法旁的标记可用 PHPUnit 运行测试。DevForge 使用项目的 `vendor/bin/phpunit`，没有时使用 `PATH` 中的。**PHP 开发服务器**配置用 PHP 自带的服务器提供一个文件夹。
+
+脚本、开发服务器和测试使用 [Xdebug](https://xdebug.org) 3 调试。这个扩展必须针对您的 PHP 版本编译，所以 DevForge 不会下载它。请运行 `pecl install xdebug` 安装，Debian 和 Ubuntu 上可用 `apt install php-xdebug`；在 Windows 上，请在**设置 → PHP → Xdebug** 中选择下载好的文件。不需要修改 `php.ini`，DevForge 只对正在调试的程序启用它。服务器收到的每个请求是一个单独的线程。断点可以带条件，也可以只输出消息。正在运行的脚本不能暂停，修改过的断点在它下次停下时生效。
 
 ## C# 与 .NET
 

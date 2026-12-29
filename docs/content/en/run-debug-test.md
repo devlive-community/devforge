@@ -122,7 +122,9 @@ Debugging needs Delve. If `dlv` is not installed, a notice offers to install it 
 
 ## PHP
 
-Click the mark beside the first statement of a script to run it, or beside a test class or method to run it with PHPUnit. DevForge uses `vendor/bin/phpunit` of the project, or the one on the `PATH`. A **PHP development server** configuration serves a folder with the server PHP brings. PHP cannot be debugged yet.
+Click the mark beside the first statement of a script to run it, or beside a test class or method to run it with PHPUnit. DevForge uses `vendor/bin/phpunit` of the project, or the one on the `PATH`. A **PHP development server** configuration serves a folder with the server PHP brings.
+
+Scripts, the development server, and tests are debugged with [Xdebug](https://xdebug.org) 3, an extension that has to be built for your version of PHP, so DevForge does not download it. Install it with `pecl install xdebug`, or on Debian and Ubuntu with `apt install php-xdebug`; on Windows, choose the file you downloaded in **Settings → PHP → Xdebug**. Its settings in `php.ini` need no change: DevForge turns it on only for what you debug. Each request to the server is a thread of its own. Breakpoints can have a condition or write a message. A script that is running cannot be paused, and takes up changed breakpoints when it stops next.
 
 ## C# and .NET
 
