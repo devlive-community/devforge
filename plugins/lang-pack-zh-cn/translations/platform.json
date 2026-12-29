@@ -1559,7 +1559,7 @@
         "kind": "类型",
         "about": {
           "skill": "说明某件事怎么做。任务需要时，Agent 会自行读取。",
-          "agent": "替 Agent 查某一类问题，可以同时查几个。只读取文件。",
+          "agent": "替 Agent 查某一类问题，可以同时查几个。默认只读取文件，可在列表中允许它修改文件。",
           "command": "您常提的要求，用 /名称 调用。"
         },
         "name": "名称",
@@ -1572,6 +1572,8 @@
           "command": "在这里写下要求。$ARGUMENTS 代表名称后面的文字。"
         },
         "remove": "移除 {name}",
+        "mayChange": "{name} 可以修改文件，点击改为只读",
+        "onlyReads": "{name} 只读取文件，点击允许它修改文件",
         "removeTitle": "要移除 {name} 吗？",
         "removeProject": "它会移到废纸篓，在当前项目中不再有效。",
         "removeOwn": "它会移到废纸篓，在所有项目中都不再有效。",
@@ -2623,7 +2625,8 @@
       "sub": {
         "running": "正在调查",
         "done": "已回答",
-        "failed": "没有回答"
+        "failed": "没有回答",
+        "changes": "子 Agent 的改动"
       },
       "tasks": {
         "title": "任务步骤",
@@ -2681,6 +2684,8 @@
         "blocked": "已被您的检查拦截",
         "heldBlocked": "拦截的命令：",
         "heldAsked": "需要您确认，原因来自：",
+        "by": "提出修改的子 Agent：",
+        "madeBy": "子 Agent：",
         "declined": "已拒绝",
         "notRun": "未运行",
         "stopped": "已停止",
@@ -2709,6 +2714,8 @@
         "after": "现在",
         "rollbackTo": "回到这一步之前",
         "rollbackAll": "撤回整个会话",
+        "sub": "子 Agent",
+        "rollbackSub": "只撤回这个子 Agent 的改动",
         "rolledBack": "已撤回",
         "status": {
           "added": "新增",
