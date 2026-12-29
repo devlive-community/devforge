@@ -873,6 +873,10 @@
     "structure": {
       "document-unknown": "该文档已不再打开"
     },
+    "icon-theme": {
+      "invalid": "图标 {path} 无效：{reason}",
+      "unknown": "没有名为 {theme} 的图标"
+    },
     "theme": {
       "import": {
         "unreadable": "无法将 {path} 读取为配色主题：{reason}",
@@ -1377,6 +1381,9 @@
     "appearance": {
       "theme": "主题",
       "themeHint": "窗口的配色。“跟随系统”与操作系统保持一致。“导入”可读取为其他编辑器制作的配色主题（.json、.tmTheme）。",
+      "icons": "文件图标",
+      "iconsHint": "文件和文件夹的图标样式。插件可以提供更多图标。",
+      "iconsPlain": "简洁",
       "themeImport": "导入…",
       "themeRemove": "移除主题 {name}",
       "themeSystem": "跟随系统",
