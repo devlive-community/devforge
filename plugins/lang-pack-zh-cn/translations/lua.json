@@ -1,6 +1,6 @@
 {
   "plugin.lua.name": "Lua",
-  "plugin.lua.description": "Lua：补全与跳转，由 Lua 自身检查错误，运行文件，以及 busted 测试",
+  "plugin.lua.description": "Lua：补全与跳转，由 Lua 自身检查错误，运行和调试文件，以及 busted 测试",
   "settings.title": "Lua",
   "settings.interpreter": "Lua",
   "settings.interpreter.hint": "要使用的 lua 或 luajit 程序。留空时使用 PATH 中或安装程序默认位置的第一个。项目可以在它的 SDK 设置里选用另一个",

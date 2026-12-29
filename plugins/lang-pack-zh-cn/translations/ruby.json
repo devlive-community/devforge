@@ -1,6 +1,6 @@
 {
   "plugin.ruby.name": "Ruby",
-  "plugin.ruby.description": "Ruby：补全与跳转，由 Ruby 自身检查错误，运行文件，以及 Minitest、test-unit 和 RSpec 测试",
+  "plugin.ruby.description": "Ruby：补全与跳转，由 Ruby 自身检查错误，运行和调试文件，以及 Minitest、test-unit 和 RSpec 测试",
   "settings.title": "Ruby",
   "settings.interpreter": "Ruby",
   "settings.interpreter.hint": "要使用的 ruby 程序。留空时使用 PATH 中或安装程序默认位置的第一个。项目可以在它的 SDK 设置里选用另一个",
@@ -34,6 +34,7 @@
   "run.test.framework.rspec": "RSpec",
   "run.withoutBundler": "不使用 Bundler",
   "run.withoutBundlerHint": "否则存在 Gemfile 时使用最近的 Gemfile 中的 gem",
+  "debug.exceptions.raised": "所有抛出的 Ruby 异常",
   "error.ruby.missing": "这台电脑上没有找到 Ruby。请安装它，或在设置里选择 ruby 程序",
   "error.ruby.program-not-found": "程序 {path} 不存在",
   "error.ruby.environment-invalid": "{entry} 不是 名称=值 的形式",
