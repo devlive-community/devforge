@@ -1,0 +1,11 @@
+{
+  "name": "@devforge/plugin-office",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "license": "Apache-2.0",
+  "description": "The tests of the Office Viewer plugin's page; the plugin package is plugin.toml, locales/ and ui/",
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  }
+}

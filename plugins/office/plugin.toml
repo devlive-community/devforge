@@ -1,0 +1,22 @@
+schema = 1
+
+[plugin]
+id = "org.devlive.devforge.office"
+name = "plugin.office.name"
+version = "0.1.0"
+license = "Apache-2.0"
+
+[compatibility]
+platform = ">=0.3.0, <2.0.0"
+
+# Office Open XML documents, read only. Their text is also what the AI reads of them.
+[[extensions."org.devlive.devforge.platform.fileEditor"]]
+id = "office"
+title = "editor.office"
+extensions = [".docx", ".docm", ".dotx", ".xlsx", ".xlsm", ".xltx", ".pptx", ".pptm", ".potx"]
+binary = true
+module = "ui/office/index.js"
+textModule = "ui/office/read.js"
+
+[permissions]
+ui = ["ui-module"]

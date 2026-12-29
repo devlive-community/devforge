@@ -254,6 +254,8 @@ importers:
         specifier: 13.0.0
         version: 13.0.0
 
+  plugins/office: {}
+
   plugins/pdf:
     devDependencies:
       pdfjs-dist:
