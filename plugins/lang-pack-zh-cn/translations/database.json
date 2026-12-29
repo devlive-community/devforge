@@ -338,5 +338,17 @@
   "review.skipped": "已跳过",
   "review.failed": "失败",
   "error.database.no-jpa": "与实体比较需要 JPA 插件，请在“设置 → 插件”中安装并启用",
-  "error.database.no-entities": "这个项目里没有 JPA 实体"
+  "error.database.no-entities": "这个项目里没有 JPA 实体",
+  "chart.show": "图表",
+  "chart.table": "表格",
+  "chart.kind": "图形",
+  "chart.columns": "柱形",
+  "chart.line": "折线",
+  "chart.label": "标签列",
+  "chart.value": "数值列",
+  "chart.row": "行号",
+  "chart.first": "只画前 {count, number} 行",
+  "chart.summary": "{value}，按{label}。用方向键查看数值",
+  "chart.none": "没有数值列",
+  "chart.noneHint": "图表需要一列全是数字的数据"
 }
