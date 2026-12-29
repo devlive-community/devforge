@@ -53,7 +53,8 @@ fn platform_pages_list_their_settings_in_order() {
             "editor.todoWords",
             "editor.fileTypes",
             "editor.previews",
-            "editor.autoSave"
+            "editor.autoSave",
+            "editor.selectOpened"
         ]
     );
     assert_eq!(editor.properties[0].value, json!(13));

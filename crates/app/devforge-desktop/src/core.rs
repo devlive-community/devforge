@@ -597,6 +597,26 @@ impl Core {
                 .get(crate::templates::CUSTOM)
                 .unwrap_or_default()
         });
+        // The user's own kinds of new files, under New at once when they change.
+        let use_own = {
+            let (settings, menus) = (Arc::downgrade(&settings), Arc::downgrade(&menus));
+            let file_templates = Arc::clone(&file_templates);
+            move || {
+                if let (Some(settings), Some(menus)) = (settings.upgrade(), menus.upgrade()) {
+                    let own = settings.settings().get(crate::file_templates::CUSTOM);
+                    let own = own.unwrap_or_default();
+                    if let Err(error) = file_templates.use_own(&own, menus.registry()) {
+                        tracing::warn!(%error, "the user's file templates were not taken");
+                    }
+                }
+            }
+        };
+        use_own();
+        settings.observe_keys(move |keys| {
+            if keys.iter().any(|key| key == crate::file_templates::CUSTOM) {
+                use_own();
+            }
+        });
         let reach = Arc::downgrade(&plugins);
         workspaces.set_caller(move |plugin, implementation, method, args| {
             reach

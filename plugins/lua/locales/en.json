@@ -33,5 +33,7 @@
   "error.lua.environment-invalid": "{entry} is not a NAME=value",
   "error.lua.test-not-found": "The test was not found in the project’s files",
   "error.lua.io": "Lua could not be started: {reason}",
-  "error.lua.busted-missing": "busted was not found. Install it with: luarocks install busted"
+  "error.lua.busted-missing": "busted was not found. Install it with: luarocks install busted",
+  "template.file": "Lua File…",
+  "template.module": "Lua Module…"
 }

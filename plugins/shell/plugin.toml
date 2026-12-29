@@ -88,3 +88,17 @@ arguments = { type = "array", items = { type = "string" }, default = [], title =
 shell = { type = "string", default = "", title = "run.script.shell", description = "run.script.shellHint", "x-order" = 3 }
 workingDirectory = { type = "string", default = "", "x-choices" = "directory", title = "run.script.workingDirectory", description = "run.script.workingDirectoryHint", "x-order" = 4 }
 environment = { type = "array", items = { type = "string" }, default = [], title = "run.environment", description = "run.environmentHint", "x-order" = 5 }
+
+# What New in the project view makes.
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "script"
+text = "template.script"
+extension = "sh"
+icon = "terminal"
+body = "#!/usr/bin/env bash\nset -euo pipefail\n\n$END$"
+
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "env"
+text = "template.env"
+file = ".env"
+icon = "file-cog"

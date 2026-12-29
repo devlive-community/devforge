@@ -24,6 +24,8 @@ export type Control =
   | { kind: "modelPrices" }
   /** Which tool windows have a button. */
   | { kind: "toolWindowButtons" }
+  /** The user's own kinds of new files. */
+  | { kind: "fileTemplates" }
   /** How files are opened by their endings. */
   | { kind: "fileTypes" }
   /** Where the previews of files are shown, by their endings. */
@@ -62,6 +64,7 @@ export function controlFor(schema: Schema): Control {
   if (schema["x-control"] === "agentHooks") return { kind: "agentHooks" };
   if (schema["x-control"] === "contextSizes") return { kind: "contextSizes" };
   if (schema["x-control"] === "modelPrices") return { kind: "modelPrices" };
+  if (schema["x-control"] === "fileTemplates") return { kind: "fileTemplates" };
   if (schema["x-control"] === "fileTypes") return { kind: "fileTypes" };
   if (schema["x-control"] === "previews") return { kind: "previews" };
   if (schema["x-control"] === "toolWindowButtons") return { kind: "toolWindowButtons" };
@@ -253,5 +256,29 @@ export function templateProblem(template: CustomTemplate, others: CustomTemplate
   const pieces = template.body.split("$");
   const names = pieces.filter((_, index) => index % 2 === 1);
   if (pieces.length % 2 === 0 || names.some((name) => !/^[\p{Alphabetic}\p{N}_]*$/u.test(name))) return "fields";
+  return null;
+}
+
+/** A kind of new file of the user's own (`templates.files`). */
+export interface OwnFileTemplate {
+  title: string;
+  /** The file's name; `$NAME$` in it is asked for. */
+  file: string;
+  body: string;
+}
+
+export function fileTemplatesOf(value: unknown): OwnFileTemplate[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((one: unknown): one is OwnFileTemplate => {
+    const t = one as Partial<OwnFileTemplate> | null;
+    return typeof t?.title === "string" && typeof t.file === "string" && typeof t.body === "string";
+  });
+}
+
+/** What keeps `template` from being used, as `is_file_name` in file_templates.rs says. */
+export function fileTemplateProblem(template: OwnFileTemplate): "title" | "file" | null {
+  if (!template.title.trim()) return "title";
+  const { file } = template;
+  if (!file.trim() || /[/\\]/.test(file) || file === "." || file === ".." || file.replace("$NAME$", "").includes("$")) return "file";
   return null;
 }

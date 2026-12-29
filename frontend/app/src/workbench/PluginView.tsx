@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 
 import { openContextMenu } from "../chrome/contextMenu.tsx";
 import { core } from "../dfp.ts";
+import { sizeText } from "../sizes.ts";
 import { treeEntries } from "../run/treeItems.ts";
 import { errorText } from "../errors.ts";
 import { decorationClass } from "../files/decorationIndex.ts";
@@ -25,7 +26,7 @@ async function call<T>(method: string, params: unknown): Promise<T> {
 
 /** A plugin's declarative view for the tool window `window`. */
 export function PluginView({ window }: { window: string }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [info, setInfo] = useState<ViewInfo | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [refresh, setRefresh] = useState(0);
@@ -78,6 +79,8 @@ export function PluginView({ window }: { window: string }) {
         const more = typeof path === "string" ? treeEntries(path) : null;
         void openContextMenu(menu, at, { context, args: { item, items } }, false, more);
       },
+      fileDetails: (size, modified) =>
+        [size === null ? "" : sizeText(size), modified === null ? "" : new Intl.DateTimeFormat(i18n.language, { dateStyle: "short", timeStyle: "short" }).format(modified)].filter(Boolean).join(", "),
       fileClass: (path) => decorationClass(currentDecoration(path)),
       onFileMarks: (listener) => useDecorations.subscribe((state, previous) => {
         if (state.index !== previous.index) listener();
@@ -95,7 +98,7 @@ export function PluginView({ window }: { window: string }) {
         collapse: t("view.collapse"),
       },
     };
-  }, [info, window, t]);
+  }, [info, window, t, i18n.language]);
 
   if (error) return <p className="p-3 text-xs text-danger">{errorText(error)}</p>;
   if (!host || !info) {

@@ -51,5 +51,6 @@
   "json.schema.dependency": "Property {name} needs property {needs}",
   "json.schema.not": "The value matches a schema it must not match",
   "json.schema.one-of": "The value matches more than one of the allowed forms",
-  "json.schema.no-match": "The value matches none of the allowed forms"
+  "json.schema.no-match": "The value matches none of the allowed forms",
+  "template.file": "TOML File…"
 }

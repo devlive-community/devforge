@@ -35,5 +35,10 @@
   "error.csharp.environment-invalid": "{entry} is not a NAME=value",
   "error.csharp.test-not-found": "The test was not found in the project’s files",
   "error.csharp.install-failed": "{name} could not be installed: {reason}",
-  "error.csharp.io": ".NET could not be started: {reason}"
+  "error.csharp.io": ".NET could not be started: {reason}",
+  "template.class": "C# Class…",
+  "template.interface": "C# Interface…",
+  "template.enum": "C# Enum…",
+  "template.struct": "C# Struct…",
+  "template.record": "C# Record…"
 }

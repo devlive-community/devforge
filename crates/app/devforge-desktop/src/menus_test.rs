@@ -366,7 +366,7 @@ fn context_menus_show_what_fits_where_they_were_opened() {
     assert_eq!(
         shape(&menus.context_menu("project-1", super::PROJECT_VIEW_POPUP, &file)),
         format!(
-            "New[File… Folder…] - Cut Copy Paste Rename… Delete… - Refactor[Move…] - Open With… Compare With File… Compare With Clipboard Compare With Folder… {reveal} Copy Path"
+            "New[File… Folder… - Edit File Templates…] - Cut Copy Paste Rename… Delete… - Refactor[Move…] - Open With… Compare With File… Compare With Clipboard Compare With Folder… {reveal} Copy Path"
         )
     );
     // Nothing of a project's in the welcome window.
@@ -445,6 +445,7 @@ fn a_plugin_s_own_unregistered_commands_go_to_its_ui_modules() {
         role: None,
         when: None,
         keybinding: None,
+        icon: None,
         placements: vec![devforge_core::Placement::parse("Editor.Popup.Vcs").expect("group")],
     };
     menus.registry().add_action(action(

@@ -11,7 +11,7 @@ placeholder = "project.search"
 type = "tree"
 id = "files"
 source = { provider = "files" }
-item = { text = "name", icon = "icon" }
+item = { text = "name", icon = "icon", size = "size", modified = "modified" }
 onSelect = { command = "platform.editor.preview" }
 onActivate = { command = "platform.editor.open" }
 # A right click: what plugins (and the platform) offer for files and folders.
@@ -20,6 +20,15 @@ contextMenu = "ProjectView.Popup"
 onDrop = { command = "platform.files.drop" }
 # Select in Project View finds files by their path.
 reveal = "path"
+# The window's title bar: New, and the settings turned on and off there.
+create = "ProjectView.Popup.New"
+options = [
+  "project-view.showExcluded",
+  "project-view.fileDetails",
+  "project-view.compactPackages",
+  "project-view.foldersFirst",
+  "project-view.sortBy",
+]
 empty = "project.empty"
 # Several files at once, and the keys that act on them.
 multiple = true

@@ -196,3 +196,96 @@ description = "settings.projectTools.hint"
 # TypeScript's language server is downloaded the first time a file needs it.
 [permissions]
 network = ["registry.npmjs.org"]
+
+# What New in the project view makes.
+[[extensions."org.devlive.devforge.platform.actionGroup"]]
+id = "ProjectView.Popup.New.Javascript"
+text = "plugin.javascript.name"
+popup = true
+groups = ["ProjectView.Popup.New.Languages"]
+
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "js"
+text = "template.js"
+extension = "js"
+icon = "file-code"
+group = "ProjectView.Popup.New.Javascript"
+
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "ts"
+text = "template.ts"
+extension = "ts"
+icon = "file-code"
+group = "ProjectView.Popup.New.Javascript"
+
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "jsx"
+text = "template.jsx"
+extension = "jsx"
+icon = "file-code"
+group = "ProjectView.Popup.New.Javascript"
+
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "tsx"
+text = "template.tsx"
+extension = "tsx"
+icon = "file-code"
+group = "ProjectView.Popup.New.Javascript"
+body = "export function $NAME$() {\n  return <div>$END$</div>;\n}\n"
+
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "vue"
+text = "template.vue"
+extension = "vue"
+icon = "file-code"
+body = "<script setup lang=\"ts\">\n$END$\n</script>\n\n<template>\n  <div></div>\n</template>\n\n<style scoped>\n</style>\n"
+
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "html"
+text = "template.html"
+extension = "html"
+icon = "file-code"
+body = "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"UTF-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n  <title>$NAME$</title>\n</head>\n<body>\n$END$\n</body>\n</html>\n"
+
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "package-json"
+text = "template.package-json"
+file = "package.json"
+icon = "file-json"
+group = "ProjectView.Popup.New.Javascript"
+body = "{\n  \"name\": \"$FOLDER$\",\n  \"version\": \"1.0.0\",\n  \"private\": true,\n  \"type\": \"module\",\n  \"scripts\": {\n    $END$\n  }\n}\n"
+
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "tsconfig"
+text = "template.tsconfig"
+file = "tsconfig.json"
+icon = "file-json"
+group = "ProjectView.Popup.New.Javascript"
+body = "{\n  \"compilerOptions\": {\n    \"target\": \"ES2022\",\n    \"module\": \"NodeNext\",\n    \"moduleResolution\": \"NodeNext\",\n    \"strict\": true,\n    \"skipLibCheck\": true$END$\n  }\n}\n"
+
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "npmignore"
+text = "template.npmignore"
+file = ".npmignore"
+icon = "file-text"
+group = "ProjectView.Popup.New.Ignore"
+append = true
+body = "# Not published\nsrc/\ntest/\ncoverage/\n*.log\n.env\n"
+
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "prettierignore"
+text = "template.prettierignore"
+file = ".prettierignore"
+icon = "file-text"
+group = "ProjectView.Popup.New.Ignore"
+append = true
+body = "# Not formatted\ndist/\nbuild/\ncoverage/\npnpm-lock.yaml\npackage-lock.json\nyarn.lock\n"
+
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "eslintignore"
+text = "template.eslintignore"
+file = ".eslintignore"
+icon = "file-text"
+group = "ProjectView.Popup.New.Ignore"
+append = true
+body = "# Not checked\ndist/\nbuild/\ncoverage/\n"

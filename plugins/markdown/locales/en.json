@@ -9,5 +9,6 @@
   "finding.heading": "No heading is called “{name}”",
   "fix.table": "Align table",
   "fix.tocInsert": "Insert table of contents",
-  "fix.tocUpdate": "Update table of contents"
+  "fix.tocUpdate": "Update table of contents",
+  "template.file": "Markdown File…"
 }

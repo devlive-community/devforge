@@ -24,5 +24,7 @@
   "rename.invalid-text": "This cannot be written as a name without quotes",
   "rename.exists": "There is something named {name} here already",
   "rename.checks": "If rules of the repository require the check {name}, change them too",
-  "rename.callers": "Other repositories that give {name} have to be changed too"
+  "rename.callers": "Other repositories that give {name} have to be changed too",
+  "template.github": "GitHub Actions Workflow…",
+  "template.gitlab": ".gitlab-ci.yml"
 }

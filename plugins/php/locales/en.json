@@ -41,5 +41,8 @@
   "error.php.phpunit-missing": "PHPUnit was not found. Add it to the project with: composer require --dev phpunit/phpunit",
   "error.php.environment-invalid": "{entry} is not a NAME=value",
   "error.php.test-not-found": "The test was not found in the project’s files",
-  "error.php.io": "PHP could not be started: {reason}"
+  "error.php.io": "PHP could not be started: {reason}",
+  "template.file": "PHP File…",
+  "template.class": "PHP Class…",
+  "template.interface": "PHP Interface…"
 }

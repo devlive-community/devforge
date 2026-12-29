@@ -55,6 +55,13 @@ platform = ">=0.1.0"
         )
         .expect("template"),
     );
+    for template in [
+        serde_json::json!({ "id": "rust", "text": "t", "file": ".gitignore", "append": true, "body": "# Rust\ntarget/\n*.pdb\n" }),
+        serde_json::json!({ "id": "mac", "text": "t", "file": ".gitignore", "append": true, "body": "# System\n.DS_Store\n*.pdb\n" }),
+        serde_json::json!({ "id": "test", "text": "t", "file": "$NAME$_test.go", "body": "package $FOLDER$\n" }),
+    ] {
+        templates.add(template_def(&manifest, &template).expect("template"));
+    }
     let files = Files::new(
         Arc::new(projects(&shell)),
         Arc::clone(&documents),
@@ -262,6 +269,44 @@ fn templates_make_files_with_their_package_and_name() {
             .code(),
         "files.template-unknown"
     );
+}
+
+#[test]
+fn templates_name_their_files_and_add_to_lists_of_what_is_left_out() {
+    let f = fixture();
+    let make = |parent: &Path, name: &str, template: &str| {
+        let template = format!("com.example.java.fileTemplate.{template}");
+        let made = f
+            .files
+            .create_from_template(WINDOW, parent, name, &template);
+        made.map(|made| made.path)
+    };
+    let read = |path: &Path| fs::read_to_string(path).expect("read");
+    let app = f.root.join("src/app");
+    let test = make(&app, "cart", "test").expect("test");
+    assert_eq!(test, app.join("cart_test.go"));
+    assert_eq!(read(&test), "package app\n");
+    assert_eq!(
+        make(&app, "my/shop_test.go", "test").expect("test"),
+        app.join("my/shop_test.go")
+    );
+
+    let ignore = make(&f.root, "", "rust").expect("made");
+    assert_eq!(read(&ignore), "# Rust\ntarget/\n*.pdb\n");
+    make(&f.root, "", "mac").expect("added to");
+    let both = "# Rust\ntarget/\n*.pdb\n\n# System\n.DS_Store\n";
+    assert_eq!(read(&ignore), both);
+    // Nothing is missing any more.
+    make(&f.root, "", "mac").expect("left as it is");
+    assert_eq!(read(&ignore), both);
+
+    // What was typed there and is not saved yet stays.
+    let opened = f.documents.open(WINDOW, &ignore).expect("open");
+    f.documents
+        .replace_text(opened.id, opened.version, "mine/\n")
+        .expect("typed");
+    make(&f.root, "", "rust").expect("added to");
+    assert_eq!(read(&ignore), "mine/\n\n# Rust\ntarget/\n*.pdb\n");
 }
 
 #[test]

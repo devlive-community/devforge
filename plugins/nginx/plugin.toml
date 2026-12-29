@@ -34,3 +34,11 @@ impl = "nginx"
 extensions = [".conf", ".nginx", ".vhost"]
 capabilities = ["completion", "definition", "references", "hover"]
 triggers = ["$", "{", "@", "/"]
+
+# What New in the project view makes.
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "conf"
+text = "template.conf"
+extension = "conf"
+icon = "file-cog"
+body = "server {\n    listen 80;\n    server_name localhost;\n\n    location / {\n        $END$\n    }\n}\n"

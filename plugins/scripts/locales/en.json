@@ -41,5 +41,7 @@
   "error.scripts.environment-invalid": "“{entry}” is no environment variable; write NAME=value",
   "error.scripts.gone": "{name} is no longer in its file; refresh the list",
   "error.scripts.no-project": "No project is open",
-  "error.scripts.bad-request": "The request could not be understood: {reason}"
+  "error.scripts.bad-request": "The request could not be understood: {reason}",
+  "template.makefile": "Makefile",
+  "template.justfile": "justfile"
 }

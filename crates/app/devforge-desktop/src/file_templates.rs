@@ -10,12 +10,19 @@
 //! body = "#if ($PACKAGE$)package $PACKAGE$;\n\n#end public class $NAME$ {\n    $END$\n}\n"
 //! ```
 //!
+//! Instead of `extension`, `file` is the whole name: `Dockerfile` (made without asking for a
+//! name), or `$NAME$.module.css`. `icon` is a built-in icon's name, and `group` a menu group
+//! (`actionGroup`) to be in rather than New itself. With `append`, the lines a file of a fixed
+//! name does not have yet are added when it is there already: rules of a `.gitignore`.
+//!
+//! The user's own templates are the setting [`CUSTOM`], `[{title, file, body}]`.
+//!
 //! Each template is an entry of the project view's New menu. The user gives a name (with
 //! folders before it if they like: `util/Strings`); the file is `<name>.<extension>` and its
 //! text the body with `$NAME$` (the name without folders or extension), `$PACKAGE$` (the
 //! package of its folder: from the source roots of the project model and their package
 //! prefixes, else the folders after a `java`, `kotlin`, `scala` or `groovy` folder; empty in
-//! none), `$DATE$` (today, `YYYY-MM-DD`) and `$$` (a `$`) filled in. `$END$` is where the
+//! none), `$FOLDER$` (the name of its folder as code can use it), `$DATE$` (today, `YYYY-MM-DD`) and `$$` (a `$`) filled in. `$END$` is where the
 //! cursor goes. `#if ($VAR$)…#end` keeps what is between only when the variable is not
 //! empty.
 
@@ -24,7 +31,7 @@ use std::path::{Path, PathBuf};
 use std::sync::RwLock;
 
 use devforge_base::{Error, PluginId, Result};
-use devforge_core::{ActionDef, Placement, WhenExpr};
+use devforge_core::{ActionDef, MenuRegistry, Placement, WhenExpr};
 use devforge_plugin_manifest::Manifest;
 use devforge_workspace::Project;
 use serde::Deserialize;
@@ -43,18 +50,66 @@ pub struct FileTemplate {
     pub plugin: PluginId,
     /// A message of the plugin.
     pub text: String,
-    /// Without the dot: `java`.
-    pub extension: String,
+    /// The name of the file, with `$NAME$` where the name the user gives goes.
+    pub file: String,
+    /// Whether lines missing from the file are added when it is there.
+    pub append: bool,
+    pub icon: Option<String>,
+    /// The menu group it is in.
+    pub group: String,
     pub body: String,
 }
+
+impl FileTemplate {
+    /// The parts of the file's name around the one the user gives; `None` when it is fixed.
+    pub fn around_name(&self) -> Option<(&str, &str)> {
+        self.file.split_once(NAME)
+    }
+}
+
+const NAME: &str = "$NAME$";
+/// The group with the templates of plugins, and the one with the user's own.
+const NEW: &str = "ProjectView.Popup.New.Files";
+const NEW_OWN: &str = "ProjectView.Popup.New.Own";
+/// The setting with the user's own templates: `[{title, file, body}]`.
+pub const CUSTOM: &str = "templates.files";
+/// What the ids of the entries of the user's own templates start with.
+const OWN: &str = "platform.fileTemplate.";
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Payload {
     id: String,
     text: String,
-    extension: String,
+    #[serde(default)]
+    extension: Option<String>,
+    #[serde(default)]
+    file: Option<String>,
+    #[serde(default)]
+    icon: Option<String>,
+    #[serde(default)]
+    group: Option<String>,
+    #[serde(default)]
+    append: bool,
+    #[serde(default)]
     body: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct Own {
+    title: String,
+    file: String,
+    #[serde(default)]
+    body: String,
+}
+
+/// Whether `file` is one name, with at most one place for the user's.
+fn is_file_name(file: &str) -> bool {
+    !file.trim().is_empty()
+        && !file.contains(['/', '\\'])
+        && file != "."
+        && file != ".."
+        && !file.replacen(NAME, "", 1).contains('$')
 }
 
 /// A `fileTemplate` extension of `manifest`.
@@ -68,21 +123,72 @@ pub fn template_def(manifest: &Manifest, payload: &Value) -> Result<FileTemplate
     };
     let payload: Payload =
         serde_json::from_value(payload.clone()).map_err(|e| invalid(&e.to_string()))?;
-    let extension = payload.extension.trim_start_matches('.').to_string();
-    if extension.is_empty()
-        || extension.contains(['/', '\\', '.'])
-        || payload.id.is_empty()
-        || payload.id.contains(char::is_whitespace)
-    {
-        return Err(invalid("an id and an extension without dots or slashes"));
+    let file = match (&payload.extension, payload.file) {
+        (Some(extension), None) => {
+            let extension = extension.trim_start_matches('.');
+            if extension.is_empty() || extension.contains(['/', '\\', '.']) {
+                return Err(invalid("an extension without dots or slashes"));
+            }
+            format!("{NAME}.{extension}")
+        }
+        (None, Some(file)) if is_file_name(&file) => file,
+        _ => return Err(invalid("an extension, or the name of a file")),
+    };
+    if payload.id.is_empty() || payload.id.contains(char::is_whitespace) {
+        return Err(invalid("an id without spaces"));
+    }
+    if payload.append && file.contains(NAME) {
+        return Err(invalid("append needs a fixed file name"));
     }
     Ok(FileTemplate {
         id: format!("{plugin}.fileTemplate.{}", payload.id),
         plugin: plugin.clone(),
         text: payload.text,
-        extension,
+        file,
+        append: payload.append,
+        icon: payload.icon,
+        group: payload.group.unwrap_or_else(|| NEW.to_string()),
         body: payload.body,
     })
+}
+
+/// The user's own templates, from the setting's `value`; what is not one is left out.
+pub fn own_templates(value: &Value) -> Result<Vec<FileTemplate>> {
+    let plugin = PluginId::parse(crate::i18n::PLATFORM)?;
+    let own = value.as_array().into_iter().flatten().enumerate();
+    Ok(own
+        .filter_map(|(index, one)| Some((index, Own::deserialize(one).ok()?)))
+        .filter(|(_, own)| is_file_name(&own.file) && !own.title.trim().is_empty())
+        .map(|(index, own)| FileTemplate {
+            id: format!("{OWN}{index}"),
+            plugin: plugin.clone(),
+            text: own.title,
+            file: own.file,
+            append: false,
+            icon: Some("file".to_string()),
+            group: NEW_OWN.to_string(),
+            body: own.body,
+        })
+        .collect())
+}
+
+/// `text` with the lines of `added` it does not have yet, after an empty line.
+pub fn with_lines(text: &str, added: &str) -> String {
+    let have: std::collections::BTreeSet<&str> = text.lines().map(str::trim).collect();
+    let missing: Vec<&str> = added
+        .lines()
+        .filter(|line| !line.trim().is_empty() && !have.contains(line.trim()))
+        .collect();
+    if missing.iter().all(|line| line.starts_with('#')) {
+        return text.to_string();
+    }
+    let mut out = text.trim_end().to_string();
+    if !out.is_empty() {
+        out.push_str("\n\n");
+    }
+    out.push_str(&missing.join("\n"));
+    out.push('\n');
+    out
 }
 
 /// The entry of `template` under New in the project view.
@@ -95,7 +201,8 @@ pub fn action_of(template: &FileTemplate) -> Result<ActionDef> {
         role: None,
         when: Some(WhenExpr::parse("window.kind == 'project' && item.path")?),
         keybinding: None,
-        placements: vec![Placement::parse("ProjectView.Popup.New")?],
+        icon: template.icon.clone(),
+        placements: vec![Placement::parse(&template.group)?],
     })
 }
 
@@ -109,6 +216,18 @@ impl FileTemplates {
         let mut list = self.list.write().unwrap_or_else(|p| p.into_inner());
         list.retain(|t| t.id != template.id);
         list.push(template);
+    }
+
+    /// Takes the user's own templates from the setting's `value`, with their entries in `menus`.
+    pub fn use_own(&self, value: &Value, menus: &MenuRegistry) -> Result<()> {
+        let own = own_templates(value)?;
+        let plugin = PluginId::parse(crate::i18n::PLATFORM)?;
+        let actions = own.iter().map(action_of).collect::<Result<_>>()?;
+        menus.replace_actions(&plugin, OWN, actions);
+        let mut list = self.list.write().unwrap_or_else(|p| p.into_inner());
+        list.retain(|template| !template.id.starts_with(OWN));
+        list.extend(own);
+        Ok(())
     }
 
     pub fn remove_plugin(&self, plugin: &PluginId) {

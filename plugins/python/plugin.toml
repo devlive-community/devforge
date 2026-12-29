@@ -129,3 +129,32 @@ description = "settings.server.hint"
 # Pyright and debugpy are downloaded the first time they are needed.
 [permissions]
 network = ["registry.npmjs.org", "files.pythonhosted.org"]
+
+# What New in the project view makes.
+[[extensions."org.devlive.devforge.platform.actionGroup"]]
+id = "ProjectView.Popup.New.Python"
+text = "plugin.python.name"
+popup = true
+groups = ["ProjectView.Popup.New.Languages"]
+
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "file"
+text = "template.file"
+extension = "py"
+icon = "file-code"
+group = "ProjectView.Popup.New.Python"
+
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "test"
+text = "template.test"
+file = "test_$NAME$.py"
+icon = "file-code"
+group = "ProjectView.Popup.New.Python"
+body = "import unittest\n\n\nclass Test$END$(unittest.TestCase):\n    def test_something(self):\n        self.assertEqual(True, True)\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n"
+
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "package"
+text = "template.package"
+file = "__init__.py"
+icon = "file-code"
+group = "ProjectView.Popup.New.Python"

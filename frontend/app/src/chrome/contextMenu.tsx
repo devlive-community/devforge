@@ -1,7 +1,8 @@
 // Context menus: the core resolves a menu group (`Editor.Popup`, `ProjectView.Popup`, …) for
 // what it was opened on, and runs the chosen action with it (crates/app/devforge-desktop/src/menus.rs).
 
-import { ContextMenu as Menu, type MenuEntry, toast } from "@devforge/ui";
+import { ContextMenu as Menu, type MenuEntry, type MenuSearch, toast } from "@devforge/ui";
+import { ItemIcon } from "@devforge/plugin-ui";
 import { useCallback } from "react";
 import { create } from "zustand";
 
@@ -20,7 +21,7 @@ export interface ContextTarget {
 }
 
 interface State {
-  open: { at: { x: number; y: number }; entries: MenuEntry[]; keyboard: boolean } | null;
+  open: { at: { x: number; y: number }; entries: MenuEntry[]; keyboard: boolean; search?: MenuSearch | undefined } | null;
 }
 
 const useContextMenu = create<State>()(() => ({ open: null }));
@@ -29,7 +30,8 @@ const mac = boot().os === "macos";
 
 /**
  * Opens the context menu `menu` at `at` (where the pointer was) for `target`. Nothing opens
- * when no action fits there. The entries `more` are a group of their own after the first.
+ * when no action fits there. The entries `more` are a group of their own after the first. With
+ * `search`, a field above finds actions by their names.
  */
 export async function openContextMenu(
   menu: string,
@@ -37,6 +39,7 @@ export async function openContextMenu(
   target: ContextTarget = {},
   keyboard = false,
   more: Promise<MenuEntry[]> | null = null,
+  search?: MenuSearch,
 ): Promise<void> {
   const client = await core();
   if (!client) return;
@@ -48,8 +51,8 @@ export async function openContextMenu(
         .request("actions/run", { id, args: target.args ?? null, context })
         .catch((reason: unknown) => toast({ title: errorText(reason), tone: "danger" }));
     };
-    const shown = withGroup(entries(nodes, mac, run), added);
-    useContextMenu.setState({ open: shown.length > 0 ? { at, entries: shown, keyboard } : null });
+    const shown = withGroup(entries(nodes, mac, run, (name) => <ItemIcon name={name} plain />), added);
+    useContextMenu.setState({ open: shown.length > 0 ? { at, entries: shown, keyboard, search } : null });
   } catch (reason) {
     toast({ title: errorText(reason), tone: "danger" });
   }
@@ -75,5 +78,5 @@ export function ContextMenuHost() {
   const open = useContextMenu((state) => state.open);
   const close = useCallback(() => useContextMenu.setState({ open: null }), []);
   if (!open) return null;
-  return <Menu key={`${open.at.x},${open.at.y}`} entries={open.entries} at={open.at} keyboard={open.keyboard} onClose={close} />;
+  return <Menu key={`${open.at.x},${open.at.y}`} entries={open.entries} at={open.at} keyboard={open.keyboard} search={open.search} onClose={close} />;
 }

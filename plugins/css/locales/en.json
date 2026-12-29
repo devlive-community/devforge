@@ -1,5 +1,9 @@
 {
   "plugin.css.name": "CSS",
   "plugin.css.description": "Completion and checks for CSS, SCSS and Less",
-  "error.unknown": "Something went wrong ({code})"
+  "error.unknown": "Something went wrong ({code})",
+  "template.css": "Stylesheet…",
+  "template.scss": "SCSS File…",
+  "template.less": "Less File…",
+  "template.module": "CSS Module…"
 }

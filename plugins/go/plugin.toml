@@ -127,3 +127,34 @@ x-detect = "settings"
 default = ""
 title = "settings.delve"
 description = "settings.delve.hint"
+
+# What New in the project view makes.
+[[extensions."org.devlive.devforge.platform.actionGroup"]]
+id = "ProjectView.Popup.New.Go"
+text = "plugin.go.name"
+popup = true
+groups = ["ProjectView.Popup.New.Languages"]
+
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "file"
+text = "template.file"
+extension = "go"
+icon = "file-code"
+group = "ProjectView.Popup.New.Go"
+body = "package $FOLDER$\n\n$END$"
+
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "main"
+text = "template.main"
+extension = "go"
+icon = "file-code"
+group = "ProjectView.Popup.New.Go"
+body = "package main\n\nfunc main() {\n\t$END$\n}\n"
+
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "test"
+text = "template.test"
+file = "$NAME$_test.go"
+icon = "file-code"
+group = "ProjectView.Popup.New.Go"
+body = "package $FOLDER$\n\nimport \"testing\"\n\nfunc Test$END$(t *testing.T) {\n}\n"

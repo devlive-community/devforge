@@ -9,39 +9,46 @@ import i18n from "../i18n.ts";
 import { openToolWindow } from "./openToolWindow.ts";
 import { useWorkbench } from "./store.ts";
 
-/** Whether `node` has a tree that reveals files. */
-function reveals(node: ViewNode): boolean {
+type TreeNode = Extract<ViewNode, { type: "tree" }>;
+
+/** The tree of `node` that reveals files, if it has one. */
+function revealing(node: ViewNode): TreeNode | null {
+  const among = (nodes: ViewNode[]) => nodes.reduce<TreeNode | null>((found, one) => found ?? revealing(one), null);
   switch (node.type) {
     case "tree":
-      return Boolean(node.reveal);
+      return node.reveal ? node : null;
     case "column":
     case "row":
-      return node.children.some(reveals);
+      return among(node.children);
     case "tabs":
-      return node.tabs.some((tab) => reveals(tab.content));
+      return among(node.tabs.map((tab) => tab.content));
     default:
-      return false;
+      return null;
   }
 }
 
-/** Each tool window's view, once asked. */
-const views = new Map<string, ViewNode | null>();
+/** The tree of files each tool window has, once asked. */
+const trees = new Map<string, TreeNode | null>();
+
+/** The tree with the project's files in the tool window `window`, if it has one. */
+export async function fileTreeOf(window: string): Promise<TreeNode | null> {
+  const known = trees.get(window);
+  if (known !== undefined) return known;
+  const client = await core();
+  if (!client) return null;
+  const found = await client.request<{ root: ViewNode }>("views/get", { view: window }).then(
+    (info) => revealing(info.root),
+    () => null,
+  );
+  trees.set(window, found);
+  return found;
+}
 
 /** Shows the file at `path` in the tree that shows the project's files. */
 export async function selectInProject(path: string): Promise<void> {
-  const client = await core();
-  if (!client) return;
   const { toolWindows } = useWorkbench.getState();
   for (const window of toolWindows.filter((w) => w.hasView)) {
-    let root = views.get(window.id);
-    if (root === undefined) {
-      root = await client.request<{ root: ViewNode }>("views/get", { view: window.id }).then(
-        (info) => info.root,
-        () => null,
-      );
-      views.set(window.id, root);
-    }
-    if (!root || !reveals(root)) continue;
+    if (!(await fileTreeOf(window.id))) continue;
     openToolWindow((w) => w.id === window.id);
     revealPath(path);
     return;

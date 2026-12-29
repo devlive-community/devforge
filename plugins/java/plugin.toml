@@ -367,34 +367,50 @@ index = "java.members"
 kind = "symbol"
 
 # What New in the project view makes: the package comes from the folder.
+[[extensions."org.devlive.devforge.platform.actionGroup"]]
+id = "ProjectView.Popup.New.Java"
+text = "plugin.java.name"
+popup = true
+groups = ["ProjectView.Popup.New.Languages"]
+
 [[extensions."org.devlive.devforge.platform.fileTemplate"]]
 id = "class"
 text = "java.template.class"
 extension = "java"
+icon = "file-code"
+group = "ProjectView.Popup.New.Java"
 body = "#if ($PACKAGE$)package $PACKAGE$;\n\n#endpublic class $NAME$ {\n    $END$\n}\n"
 
 [[extensions."org.devlive.devforge.platform.fileTemplate"]]
 id = "interface"
 text = "java.template.interface"
 extension = "java"
+icon = "file-code"
+group = "ProjectView.Popup.New.Java"
 body = "#if ($PACKAGE$)package $PACKAGE$;\n\n#endpublic interface $NAME$ {\n    $END$\n}\n"
 
 [[extensions."org.devlive.devforge.platform.fileTemplate"]]
 id = "enum"
 text = "java.template.enum"
 extension = "java"
+icon = "file-code"
+group = "ProjectView.Popup.New.Java"
 body = "#if ($PACKAGE$)package $PACKAGE$;\n\n#endpublic enum $NAME$ {\n    $END$\n}\n"
 
 [[extensions."org.devlive.devforge.platform.fileTemplate"]]
 id = "record"
 text = "java.template.record"
 extension = "java"
+icon = "file-code"
+group = "ProjectView.Popup.New.Java"
 body = "#if ($PACKAGE$)package $PACKAGE$;\n\n#endpublic record $NAME$($END$) {\n}\n"
 
 [[extensions."org.devlive.devforge.platform.fileTemplate"]]
 id = "annotation"
 text = "java.template.annotation"
 extension = "java"
+icon = "file-code"
+group = "ProjectView.Popup.New.Java"
 body = "#if ($PACKAGE$)package $PACKAGE$;\n\n#endpublic @interface $NAME$ {\n    $END$\n}\n"
 
 [permissions]

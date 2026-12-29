@@ -22,5 +22,7 @@
   "error.shell.check-failed": "ShellCheck could not check the file: {reason}",
   "error.shell.environment-invalid": "{entry} is not a NAME=value",
   "error.shell.file-missing": "The script {file} could not be read",
-  "error.shell.program-missing": "{program} was not found on this computer. Install it and try again"
+  "error.shell.program-missing": "{program} was not found on this computer. Install it and try again",
+  "template.script": "Shell Script…",
+  "template.env": ".env File"
 }

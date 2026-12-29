@@ -124,6 +124,13 @@ pub enum ViewNode {
         /// Project View, opening the folders down to a file and selecting it.
         #[serde(default)]
         reveal: Option<String>,
+        /// With `reveal`: the menu group New in the window's title bar shows for the selected
+        /// item, such as `ProjectView.Popup.New`.
+        #[serde(default)]
+        create: Option<String>,
+        /// With `reveal`: settings of the plugin the window's title bar offers as options.
+        #[serde(default)]
+        options: Vec<String>,
         /// The menu group its items' context menu shows, such as `ProjectView.Popup`.
         #[serde(default)]
         context_menu: Option<String>,
@@ -204,6 +211,12 @@ pub struct ItemTemplate {
     pub description: Option<String>,
     #[serde(default)]
     pub icon: Option<String>,
+    /// The field with the size of a file in bytes.
+    #[serde(default)]
+    pub size: Option<String>,
+    /// The field with when a file changed, in milliseconds since 1970.
+    #[serde(default)]
+    pub modified: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

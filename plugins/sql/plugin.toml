@@ -146,3 +146,10 @@ maximum = 400
 default = 100
 title = "settings.format.lineWidth"
 description = "settings.format.lineWidth.hint"
+
+# What New in the project view makes.
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "file"
+text = "template.file"
+extension = "sql"
+icon = "file-code"

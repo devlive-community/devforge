@@ -56,7 +56,16 @@
     "leaveFocus": "Leave Focus Mode",
     "moreWindows": "More tool windows",
     "hideButton": "Hide Button",
-    "chooseButtons": "Choose Buttons…"
+    "chooseButtons": "Choose Buttons…",
+    "fileTree": {
+      "new": "New…",
+      "locate": "Select Opened File",
+      "expand": "Expand Selected",
+      "collapse": "Collapse All",
+      "options": "Options",
+      "findKind": "Find a kind of file",
+      "noKind": "No such kind of file"
+    }
   },
   "welcome": {
     "title": "Welcome to DevForge",
@@ -960,7 +969,8 @@
     "vcs": "VCS",
     "ai": "AI",
     "macros": "Macros",
-    "text": "Lines and Names"
+    "text": "Lines and Names",
+    "newIgnore": "Ignore File"
   },
   "action": {
     "openProject": "Open…",
@@ -1104,7 +1114,8 @@
     "focusMode": "Focus Mode",
     "zoomIn": "Zoom In",
     "zoomOut": "Zoom Out",
-    "zoomReset": "Reset Zoom"
+    "zoomReset": "Reset Zoom",
+    "editFileTemplates": "Edit File Templates…"
   },
   "appMenu": {
     "services": "Services",
@@ -1323,7 +1334,7 @@
     "pages": {
       "appearance": "Appearance",
       "editor": "Editor",
-      "templates": "Live Templates",
+      "templates": "Templates",
       "system": "System",
       "network": "Network",
       "languages": "Languages",
@@ -1349,6 +1360,18 @@
         "extensions": "Say which file types it is for",
         "body": "The template has no text",
         "fields": "A $ is not closed; write $$ for a dollar"
+      },
+      "files": "Your own kinds of files",
+      "filesHint": "Offered under New in the project view. The file name may contain $NAME$, which is then asked for; without it the file always has that name. In the text, $NAME$ is the name given, $PACKAGE$ the package, $FOLDER$ the folder’s name, $DATE$ today, $END$ where the cursor goes, and $$ a dollar.",
+      "addFile": "New kind of file",
+      "removeFile": "Remove kind of file",
+      "fileTitle": "Name in the menu",
+      "fileName": "File name, e.g. $NAME$.page.ts",
+      "fileBody": "Text of the file",
+      "saveFile": "Save File Template",
+      "fileProblem": {
+        "title": "Say what the menu calls it",
+        "file": "The file name takes no folders, and $NAME$ once at most"
       }
     },
     "appearance": {
@@ -1405,7 +1428,9 @@
       },
       "bracketColorsHint": "Both brackets of a pair have the same color; those in strings and comments stay plain",
       "todoWords": "Words marked as notes",
-      "todoWordsHint": "Listed in the TODO window and colored in the text. Found as whole words, with the same upper and lower case"
+      "todoWordsHint": "Listed in the TODO window and colored in the text. Found as whole words, with the same upper and lower case",
+      "selectOpened": "Always Select Opened File",
+      "selectOpenedHint": "The project view opens the folders down to the file of the active tab and selects it."
     },
     "title": "Settings",
     "pageList": "Settings pages",
@@ -2425,7 +2450,7 @@
     "moveHint": "To the folder, relative to the project; empty for the project folder",
     "moveApply": "Move",
     "newFromTemplate": "New",
-    "templateHint": "The name, without the extension; use / to put it in folders"
+    "templateFile": "Creates {file}"
   },
   "accounts": {
     "title": "Accounts",

@@ -25,6 +25,7 @@ import { CapabilityRoutes } from "./CapabilityRoutes.tsx";
 import { AgentHooks } from "./AgentHooks.tsx";
 import { ContextSizes } from "./ContextSizes.tsx";
 import { ModelPrices } from "./ModelPrices.tsx";
+import { FileTemplates } from "./FileTemplates.tsx";
 import { LiveTemplates } from "./LiveTemplates.tsx";
 import { NetworkCheck } from "./NetworkCheck.tsx";
 import { PathField } from "./PathField.tsx";
@@ -185,6 +186,9 @@ export function PropertyRow({ plugin, property, onSet }: { plugin: string; prope
       break;
     case "liveTemplates":
       field = <LiveTemplates value={property.value} disabled={disabled} onChange={(value) => onSet(property.key, value)} />;
+      break;
+    case "fileTemplates":
+      field = <FileTemplates value={property.value} disabled={disabled} onChange={(value) => onSet(property.key, value)} />;
       break;
     case "toolWindowButtons":
       field = <ToolWindowButtons value={property.value} disabled={disabled} onChange={(value) => onSet(property.key, value)} />;

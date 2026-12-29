@@ -52,5 +52,8 @@
   "error.python.node-missing": "Pyright, the Python language server, needs Node.js. Install it and open the file again",
   "error.python.server-missing": "The language server {path} does not exist",
   "error.python.download-broken": "The downloaded file could not be used: {reason}",
-  "error.python.io": "A file could not be written: {reason}"
+  "error.python.io": "A file could not be written: {reason}",
+  "template.file": "Python File…",
+  "template.test": "Python Test…",
+  "template.package": "Python Package File"
 }

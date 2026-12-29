@@ -1,6 +1,8 @@
 // Revealing a file in the trees that show files: a tree with `reveal` (the field of its items
 // that holds a file path) opens the folders down to the file and selects it.
 
+import type { Item } from "./types.ts";
+
 /** Whether `path` lies under the folder `folder`. */
 export function isWithin(path: string, folder: string): boolean {
   if (folder === "" || path.length <= folder.length || !path.startsWith(folder)) return false;
@@ -34,4 +36,27 @@ export function onReveal(reveal: Revealer): () => void {
     });
   }
   return () => revealers.delete(reveal);
+}
+
+/** What the title bar of the window can do with a tree that shows files. */
+export interface FileTree {
+  /** Opens the selected folder and those in it, or the first level when none is selected. */
+  expand(): void;
+  /** Closes every folder. */
+  collapse(): void;
+  /** The item selected, if any. */
+  selected(): Item | null;
+}
+
+let shown: FileTree | null = null;
+
+/** The tree that shows the project's files now, if one does. */
+export const fileTree = (): FileTree | null => shown;
+
+/** Says `tree` is on screen; returns how to take it back. */
+export function showTree(tree: FileTree): () => void {
+  shown = tree;
+  return () => {
+    if (shown === tree) shown = null;
+  };
 }

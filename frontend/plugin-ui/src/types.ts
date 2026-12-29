@@ -7,6 +7,9 @@ export interface ItemTemplate {
   text: string;
   description?: string | null;
   icon?: string | null;
+  /** The fields with a file's size in bytes and when it changed (milliseconds since 1970). */
+  size?: string | null;
+  modified?: string | null;
 }
 
 export interface ColumnSpec {
@@ -30,7 +33,7 @@ export type ViewNode =
   | { type: "toolbar"; items: ToolbarItem[] }
   | { type: "search"; target: string; placeholder?: string | null }
   | { type: "list"; id: string; source: Source; item: ItemTemplate; onSelect?: Invoke | null; onActivate?: Invoke | null; contextMenu?: string | null; empty?: string | null }
-  | { type: "tree"; id: string; source: Source; item: ItemTemplate; onSelect?: Invoke | null; onActivate?: Invoke | null; onDrop?: Invoke | null; multiple?: boolean; keys?: Record<string, Invoke>; contextMenu?: string | null; reveal?: string | null; empty?: string | null }
+  | { type: "tree"; id: string; source: Source; item: ItemTemplate; onSelect?: Invoke | null; onActivate?: Invoke | null; onDrop?: Invoke | null; multiple?: boolean; keys?: Record<string, Invoke>; contextMenu?: string | null; reveal?: string | null; create?: string | null; options?: string[]; empty?: string | null }
   | { type: "table"; id: string; source: Source; columns: ColumnSpec[]; onSelect?: Invoke | null; onActivate?: Invoke | null; contextMenu?: string | null; empty?: string | null }
   | { type: "empty"; title: string; description?: string | null; icon?: string | null; action?: string | null }
   | { type: "markdown"; text: string }
@@ -59,6 +62,8 @@ export interface ViewHost {
    * use it.
    */
   fileClass?(path: string): string;
+  /** What a tree says after a file's name: its size in bytes and when it changed. Optional. */
+  fileDetails?(size: number | null, modified: number | null): string;
   /** Calls `listener` whenever those marks change; returns a stop. Optional. */
   onFileMarks?(listener: () => void): () => void;
   /**

@@ -128,3 +128,10 @@ x-detect = "settings"
 default = ""
 title = "settings.lldb"
 description = "settings.lldb.hint"
+
+# What New in the project view makes.
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "file"
+text = "template.file"
+extension = "rs"
+icon = "file-code"

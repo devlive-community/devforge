@@ -12,6 +12,7 @@ import { boot } from "../boot.ts";
 import { core } from "../dfp.ts";
 import { openFile } from "../editor/store.ts";
 import { errorText } from "../errors.ts";
+import { openSettings } from "../settings/store.ts";
 import { moveThroughLanguage, renameThroughLanguage, type Outcome } from "./languageOps.ts";
 
 /** A file or folder of the project view, as its items carry it. */
@@ -25,7 +26,7 @@ type Asked =
   | { kind: "create"; folder: string; dir: boolean }
   | { kind: "rename"; item: FileItem }
   | { kind: "move"; item: FileItem }
-  | { kind: "template"; folder: string; template: string }
+  | { kind: "template"; folder: string; template: string; file: string }
   | { kind: "delete"; items: FileItem[] };
 
 const useDialogs = create<{ asked: Asked | null; busy: boolean }>()(() => ({ asked: null, busy: false }));
@@ -93,6 +94,21 @@ async function paste(at: FileItem): Promise<void> {
   if (first && items.length === 1 && items[0]?.kind !== "dir") void openFile(first);
 }
 
+/** Makes a file from `template` and opens it with the cursor where the template says. */
+async function makeFrom(template: string, parent: string, name: string): Promise<boolean> {
+  const made = await call<{ path: string; line: number; column: number }>("files/createFromTemplate", { parent, name, template });
+  if (made) void openFile(made.path, { reveal: { line: made.line, from: made.column, to: made.column } });
+  return made !== undefined;
+}
+
+/** Asks for the name of the file `template` makes in `folder`, unless it always has the same. */
+async function newFromTemplate(folder: string, template: string): Promise<void> {
+  const about = await call<{ file: string; fixed: string | null }>("files/template", { template });
+  if (!about) return;
+  if (about.fixed !== null) await makeFrom(template, folder, about.fixed);
+  else useDialogs.setState({ asked: { kind: "template", folder, template, file: about.file } });
+}
+
 /** Follows `files/command` from the core. */
 export async function connectFileDialogs(): Promise<void> {
   const client = await core();
@@ -105,6 +121,10 @@ export async function connectFileDialogs(): Promise<void> {
       if (args?.target && args.items) void dropInto(args.items, args.target);
       return;
     }
+    if (command === "editTemplates") {
+      openSettings("templates");
+      return;
+    }
     const item = args?.item;
     if (!item || typeof item.path !== "string") return;
     const dir = item.kind === "dir";
@@ -115,9 +135,7 @@ export async function connectFileDialogs(): Promise<void> {
         useDialogs.setState({ asked: { kind: "create", folder: dir ? item.path : folderOf(item.path), dir: command === "newFolder" } });
         break;
       case "newFromTemplate":
-        if (typeof args?.template === "string") {
-          useDialogs.setState({ asked: { kind: "template", folder: dir ? item.path : folderOf(item.path), template: args.template } });
-        }
+        if (typeof args?.template === "string") void newFromTemplate(dir ? item.path : folderOf(item.path), args.template);
         break;
       case "rename":
         useDialogs.setState({ asked: { kind: "rename", item } });
@@ -182,15 +200,9 @@ function NameDialog({ asked }: { asked: Extract<Asked, { kind: "create" | "renam
     if (!ready || busy) return;
     useDialogs.setState({ busy: true });
     if (asked.kind === "template") {
-      const made = await call<{ path: string; line: number; column: number }>("files/createFromTemplate", {
-        parent: asked.folder,
-        name: name.trim(),
-        template: asked.template,
-      });
+      const made = await makeFrom(asked.template, asked.folder, name.trim());
       useDialogs.setState({ busy: false });
-      if (!made) return;
-      close();
-      void openFile(made.path, { reveal: { line: made.line, from: made.column, to: made.column } });
+      if (made) close();
     } else if (asked.kind === "create") {
       const made = await call<{ path: string }>("files/create", { parent: asked.folder, name: name.trim(), kind: asked.dir ? "dir" : "file" });
       useDialogs.setState({ busy: false });
@@ -237,7 +249,7 @@ function NameDialog({ asked }: { asked: Extract<Asked, { kind: "create" | "renam
           : asked.kind === "move"
             ? t("files.moveHint")
             : asked.kind === "template"
-              ? t("files.templateHint")
+              ? t("files.templateFile", { file: asked.file.replace("$NAME$", name.trim() || "…") })
               : undefined
       }
       closeLabel={t("common.close")}

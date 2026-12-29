@@ -176,7 +176,7 @@ test("a template of one's own is typed, and code is surrounded", async () => {
 
     await choose(page, "File", "Settings…");
     const settings = page.getByRole("dialog", { name: "Settings" });
-    await settings.getByRole("button", { name: "Live Templates" }).click();
+    await settings.getByRole("button", { name: "Templates", exact: true }).click();
     await settings.getByLabel("Abbreviation").fill("logi");
     await settings.getByLabel("File types").fill("java");
     await settings.getByLabel("Template text").fill("log.info($MESSAGE);");

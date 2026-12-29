@@ -18,3 +18,10 @@ module = "ui/table/index.js"
 
 [permissions]
 ui = ["ui-module"]
+
+# What New in the project view makes.
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "csv"
+text = "template.csv"
+extension = "csv"
+icon = "file-text"

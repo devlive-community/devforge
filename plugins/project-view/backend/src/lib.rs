@@ -9,13 +9,15 @@
 mod files;
 mod watch;
 
-pub use files::{HIDDEN, list};
+pub use files::{HIDDEN, Options, SortBy, list};
 pub use watch::Watches;
 
 use devforge_base::{Error, Result};
 use std::sync::Arc;
 
-use devforge_process_sdk::{Cx, Host, PageRequest, Plugin, PluginMutex, UiCaller};
+use devforge_process_sdk::{
+    Cx, Host, PageRequest, Plugin, PluginMutex, SETTINGS_CHANGED, UiCaller,
+};
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -27,6 +29,8 @@ pub const FILES: &str = "files";
 pub struct ProjectViewPlugin {
     /// Made on first use; dropped when the plugin is deactivated.
     watches: PluginMutex<Option<Arc<Watches>>>,
+    /// What the settings said last, until they change.
+    options: PluginMutex<Option<Options>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -37,6 +41,18 @@ struct WindowEvent {
 impl ProjectViewPlugin {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    fn options(&self, host: &Host) -> Options {
+        if let Some(options) = self.options.lock().clone() {
+            return options;
+        }
+        let Ok(values) = host.settings(&[]) else {
+            return Options::default();
+        };
+        let options = Options::read(&values);
+        *self.options.lock() = Some(options.clone());
+        options
     }
 
     fn watches(&self, host: &Host) -> Arc<Watches> {
@@ -59,6 +75,12 @@ impl Plugin for ProjectViewPlugin {
     }
 
     fn event(&self, host: &Cx, topic: &str, event: Value) {
+        if topic == SETTINGS_CHANGED {
+            *self.options.lock() = None;
+            // The IDE went away; the process ends soon.
+            let _ = host.view_changed(FILES);
+            return;
+        }
         if topic == "platform.window.closed"
             && let Ok(event) = serde_json::from_value::<WindowEvent>(event)
         {
@@ -87,6 +109,9 @@ impl Plugin for ProjectViewPlugin {
             &request.query,
             request.offset,
             request.limit,
+            &self.options(host),
+            // Shown when the IDE cannot say.
+            &|folders| host.left_out(&root, folders).unwrap_or_default(),
         )?;
         Ok(serde_json::json!({ "items": page.items, "total": page.total }))
     }

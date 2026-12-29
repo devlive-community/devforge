@@ -28,7 +28,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::documents::{Documents, requested_path};
-use crate::file_templates::{FileTemplates, fill, package_of, today};
+use crate::file_templates::{FileTemplates, fill, package_of, today, with_lines};
 use crate::projects::Projects;
 use crate::sessions::{from_value, to_value};
 use crate::workspace::Workspaces;
@@ -187,18 +187,24 @@ impl Files {
             .templates
             .get(template)
             .ok_or_else(|| Error::new("files.template-unknown").with("template", template))?;
-        let suffix = format!(".{}", template.extension);
-        let file = if name.ends_with(&suffix) {
-            name.to_string()
-        } else {
-            format!("{name}{suffix}")
+        let (file, stem) = match template.around_name() {
+            // The user may give the whole name of the file.
+            Some((before, after)) => {
+                let (folders, last) = name.rsplit_once('/').map_or(("", name), |(f, l)| (f, l));
+                let stem = last.strip_suffix(after).unwrap_or(last);
+                let stem = stem.strip_prefix(before).unwrap_or(stem);
+                let slash = if folders.is_empty() { "" } else { "/" };
+                (
+                    format!("{folders}{slash}{before}{stem}{after}"),
+                    stem.to_string(),
+                )
+            }
+            None => {
+                let stem = Path::new(&template.file).file_stem().unwrap_or_default();
+                let stem = stem.to_string_lossy().into_owned();
+                (template.file.clone(), stem)
+            }
         };
-        let stem = file
-            .rsplit('/')
-            .next()
-            .and_then(|last| last.strip_suffix(&suffix))
-            .unwrap_or_default()
-            .to_string();
         if stem.is_empty() {
             return Err(Error::new("file.name-invalid").with("name", name));
         }
@@ -212,8 +218,24 @@ impl Files {
             ("NAME", stem),
             ("PACKAGE", package_of(&folder, project.as_deref())),
             ("DATE", today()),
+            ("FOLDER", identifier(&folder)),
         ]);
         let filled = fill(&template.body, &variables);
+        if template.append && path.is_file() {
+            // What is typed in the editor counts too, and is not to be lost.
+            if let Some((id, _, true)) = self.documents.open_state(&path) {
+                self.documents.save(id)?;
+            }
+            let text = fs::read_to_string(&path).map_err(|e| io("file.unreadable", &path, &e))?;
+            let text = with_lines(&text, &filled.text);
+            fs::write(&path, &text).map_err(|e| io("file.create-failed", &path, &e))?;
+            let line = text.matches('\n').count();
+            return Ok(Made {
+                path,
+                line,
+                column: 0,
+            });
+        }
         let made = self.create(window, &root, &relative(&root, &path), Kind::File)?;
         fs::write(&made, &filled.text).map_err(|e| io("file.create-failed", &made, &e))?;
         let before = &filled.text[..filled.cursor];
@@ -541,6 +563,20 @@ impl Files {
                 &params.template,
             )?)
         })?;
+        let this = Arc::clone(self);
+        router.request("files/template", move |params, _context| {
+            #[derive(Deserialize)]
+            struct Params {
+                template: String,
+            }
+            let Params { template } = from_value(params)?;
+            let found = this.templates.get(&template);
+            let found = found
+                .ok_or_else(|| Error::new("files.template-unknown").with("template", template))?;
+            // The name the file always has: none is asked for.
+            let fixed = found.around_name().is_none().then_some(&found.file);
+            Ok(json!({ "file": found.file, "fixed": fixed }))
+        })?;
         let (this, label) = (Arc::clone(self), window.to_string());
         router.request("files/rename", move |params, _context| {
             let params: RenameParams = from_value(params)?;
@@ -658,6 +694,21 @@ fn copy_tree(from: &Path, to: &Path) -> std::io::Result<()> {
 }
 
 /// `path` under `root` as `/`-separated segments.
+/// The name of `folder` as code can use it: its letters, digits and `_` alone.
+fn identifier(folder: &Path) -> String {
+    let name = folder.file_name().unwrap_or_default().to_string_lossy();
+    let name: String = name
+        .chars()
+        .filter(|c| c.is_alphanumeric() || *c == '_')
+        .collect();
+    let name = name.trim_start_matches(|c: char| c.is_ascii_digit());
+    if name.is_empty() {
+        "main".to_string()
+    } else {
+        name.to_lowercase()
+    }
+}
+
 fn relative(root: &Path, path: &Path) -> String {
     path.strip_prefix(root)
         .unwrap_or(path)

@@ -8,11 +8,12 @@ import {
   type Placement,
   type VirtualElement,
 } from "@floating-ui/react";
-import { ChevronRight } from "lucide-react";
+import { Check, ChevronRight, Search } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import { cn } from "../cn.ts";
 import { popupItem, popupMuted, popupPanel, popupSeparator } from "../popup.ts";
+import { matching } from "./menuSearch.ts";
 
 export type MenuEntry =
   | {
@@ -22,9 +23,12 @@ export type MenuEntry =
       /** Shown on the right, e.g. `Ctrl+O`. */
       shortcut?: string | undefined;
       disabled?: boolean | undefined;
+      /** Whether it is on, for one that is turned on and off or chosen among others. */
+      checked?: boolean | undefined;
+      icon?: ReactNode;
       onSelect(): void;
     }
-  | { kind: "submenu"; id: string; label: string; children: MenuEntry[] }
+  | { kind: "submenu"; id: string; label: string; icon?: ReactNode; children: MenuEntry[] }
   | { kind: "separator" };
 
 export interface TopMenu {
@@ -47,7 +51,7 @@ const itemClass = cn(popupItem, "gap-6 pr-1.5");
 
 function focusable(menu: HTMLElement | null): HTMLElement[] {
   if (!menu) return [];
-  return [...menu.querySelectorAll<HTMLElement>(":scope > [role=menuitem]:not([aria-disabled=true])")];
+  return [...menu.querySelectorAll<HTMLElement>(":scope > [data-menu-item]:not([aria-disabled=true])")];
 }
 
 /** Moves focus within a menu: `1` down, `-1` up, wrapping around. */
@@ -57,6 +61,17 @@ function moveFocus(menu: HTMLElement | null, step: 1 | -1) {
   const current = items.indexOf(document.activeElement as HTMLElement);
   const next = current < 0 ? (step === 1 ? 0 : items.length - 1) : (current + step + items.length) % items.length;
   items[next]?.focus();
+}
+
+/** What stands before the names of a list: a mark for what is on, and a picture. */
+function Lead({ marks, icons, checked, icon }: { marks: boolean; icons: boolean; checked?: boolean | undefined; icon?: ReactNode }) {
+  if (!marks && !icons) return null;
+  return (
+    <span className="-mr-4 flex shrink-0 items-center gap-1.5">
+      {marks && <span className="flex size-3.5 items-center justify-center">{checked && <Check size={13} />}</span>}
+      {icons && <span className="flex size-4 items-center justify-center">{icon}</span>}
+    </span>
+  );
 }
 
 interface ListProps {
@@ -76,9 +91,24 @@ interface ListProps {
   autoFocus: boolean;
   /** Without `autoFocus`, still take the keys once shown, no item chosen yet. */
   takeKeys?: boolean;
+  /** A field above the items finds some by their names, those of submenus too. */
+  search?: MenuSearch | undefined;
 }
 
-function MenuList({ entries, anchor, placement, onClose, onChoose, onLeft, onRight, autoFocus, takeKeys = false }: ListProps) {
+export interface MenuSearch {
+  /** Names the field and stands in it while it is empty. */
+  label: string;
+  /** Shown when no item has such a name. */
+  nothing: string;
+}
+
+function MenuList({ entries: all, anchor, placement, onClose, onChoose, onLeft, onRight, autoFocus, takeKeys = false, search }: ListProps) {
+  const [query, setQuery] = useState("");
+  const field = useRef<HTMLInputElement | null>(null);
+  const entries = useMemo(() => matching(all, query), [all, query]);
+  // Names line up when some have a mark or a picture before them.
+  const marks = entries.some((entry) => entry.kind === "item" && entry.checked !== undefined);
+  const icons = entries.some((entry) => entry.kind !== "separator" && entry.icon);
   // One opened at a point may cover it, so a tall one stays whole when neither side has room.
   const atPoint = !(anchor instanceof HTMLElement);
   const { refs, floatingStyles } = useFloating({
@@ -99,11 +129,28 @@ function MenuList({ entries, anchor, placement, onClose, onChoose, onLeft, onRig
 
   useEffect(() => {
     if (!shown) return;
-    if (autoFocus) focusable(list.current)[0]?.focus();
+    if (field.current) field.current.focus({ preventScroll: true });
+    else if (autoFocus) focusable(list.current)[0]?.focus();
     else if (takeKeys) list.current?.focus({ preventScroll: true });
   }, [shown, autoFocus, takeKeys]);
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.target === field.current) {
+      if (event.nativeEvent.isComposing) return;
+      if (event.key === "ArrowDown") moveFocus(list.current, 1);
+      else if (event.key === "ArrowUp") moveFocus(list.current, -1);
+      else if (event.key === "Enter") focusable(list.current)[0]?.click();
+      else if (event.key === "Escape") onClose();
+      else return;
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
+    // Letters typed on an item go on searching.
+    if (field.current && event.key.length === 1 && event.key !== " " && !event.metaKey && !event.ctrlKey && !event.altKey) {
+      field.current.focus();
+      return;
+    }
     // Keys belong to the innermost open list only.
     if (event.target instanceof HTMLElement && event.target !== list.current && event.target.parentElement !== list.current) return;
     switch (event.key) {
@@ -153,6 +200,24 @@ function MenuList({ entries, anchor, placement, onClose, onChoose, onLeft, onRig
         onKeyDown={onKeyDown}
         className={cn(popupPanel, "max-h-[calc(100vh-12px)] min-w-52 overflow-y-auto outline-none")}
       >
+        {search && (
+          <label className="mb-1 flex h-7 items-center gap-2 border-b border-border px-2 text-fg-muted">
+            <Search size={13} className="shrink-0" />
+            <input
+              ref={field}
+              value={query}
+              aria-label={search.label}
+              placeholder={search.label}
+              spellCheck={false}
+              className="min-w-0 flex-1 bg-transparent text-[13px] text-fg outline-none placeholder:text-fg-subtle"
+              onChange={(event) => {
+                setOpenSub(null);
+                setQuery(event.target.value);
+              }}
+            />
+          </label>
+        )}
+        {search && entries.length === 0 && <p className="px-2 py-1 text-xs text-fg-muted">{search.nothing}</p>}
         {entries.map((entry, index) => {
           if (entry.kind === "separator") {
             return <div key={`separator-${index}`} role="separator" className={popupSeparator} />;
@@ -166,6 +231,7 @@ function MenuList({ entries, anchor, placement, onClose, onChoose, onLeft, onRig
                 role="menuitem"
                 aria-haspopup="menu"
                 aria-expanded={open}
+                data-menu-item=""
                 data-submenu={entry.id}
                 data-open={open ? "" : undefined}
                 tabIndex={-1}
@@ -176,6 +242,7 @@ function MenuList({ entries, anchor, placement, onClose, onChoose, onLeft, onRig
                 }}
                 onClick={(event) => setOpenSub({ id: entry.id, element: event.currentTarget, keyboard: false })}
               >
+                <Lead marks={marks} icons={icons} icon={entry.icon} />
                 <span className="flex-1 truncate">{entry.label}</span>
                 <ChevronRight size={14} className={popupMuted} />
               </button>
@@ -185,7 +252,9 @@ function MenuList({ entries, anchor, placement, onClose, onChoose, onLeft, onRig
             <button
               key={entry.id}
               type="button"
-              role="menuitem"
+              role={entry.checked === undefined ? "menuitem" : "menuitemcheckbox"}
+              aria-checked={entry.checked}
+              data-menu-item=""
               aria-disabled={entry.disabled || undefined}
               tabIndex={-1}
               className={itemClass}
@@ -197,6 +266,7 @@ function MenuList({ entries, anchor, placement, onClose, onChoose, onLeft, onRig
                 if (!entry.disabled) onChoose(entry.onSelect);
               }}
             >
+              <Lead marks={marks} icons={icons} checked={entry.checked} icon={entry.icon} />
               <span className="flex-1 truncate">{entry.label}</span>
               {entry.shortcut && <span className={cn("text-xs", popupMuted)}>{entry.shortcut}</span>}
             </button>
@@ -234,6 +304,8 @@ export interface ContextMenuProps {
   at: { x: number; y: number };
   /** Opened from the keyboard: focus its first item. */
   keyboard?: boolean | undefined;
+  /** Finds items by their names, for a long menu. */
+  search?: MenuSearch | undefined;
   onClose(): void;
 }
 
@@ -243,7 +315,7 @@ export interface ContextMenuProps {
  * Escape or the window losing focus closes it; choosing an item closes it first, so the item
  * acts on what had focus.
  */
-export function ContextMenu({ entries, at, keyboard, onClose }: ContextMenuProps): ReactNode {
+export function ContextMenu({ entries, at, keyboard, search, onClose }: ContextMenuProps): ReactNode {
   const anchor = useMemo<VirtualElement>(
     () => ({
       getBoundingClientRect: () => ({ x: at.x, y: at.y, left: at.x, top: at.y, right: at.x, bottom: at.y, width: 0, height: 0 }),
@@ -290,6 +362,7 @@ export function ContextMenu({ entries, at, keyboard, onClose }: ContextMenuProps
       onRight={() => {}}
       autoFocus={keyboard ?? true}
       takeKeys
+      search={search}
     />
   );
 }

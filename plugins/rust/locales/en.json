@@ -44,5 +44,6 @@
   "error.native.program-not-found": "The program {path} does not exist",
   "error.native.environment-invalid": "{entry} is not a NAME=value",
   "error.native.lldb-missing": "Debugging needs LLDB’s program lldb-dap. Install Xcode or LLVM 18 or later, or choose the program in the settings",
-  "error.native.io": "A program could not be started: {reason}"
+  "error.native.io": "A program could not be started: {reason}",
+  "template.file": "Rust File…"
 }

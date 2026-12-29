@@ -23,5 +23,6 @@
   "rename.invalid-name": "A name holds only letters, digits and _, and does not begin with a digit",
   "rename.exists": "There is something named {name} here already",
   "rename.generated": "Code generated from {name} gets another name too, and so does its JSON: generate it again and change what uses it",
-  "rename.address": "{name} is part of the address calls go to: programs with the old name cannot call it any more"
+  "rename.address": "{name} is part of the address calls go to: programs with the old name cannot call it any more",
+  "template.file": "Protocol Buffers File…"
 }

@@ -37,3 +37,43 @@ filenames = ["Dockerfile", "Dockerfile.*", "Containerfile", "Containerfile.*"]
 extensions = [".dockerfile", ".containerfile"]
 capabilities = ["completion", "definition", "references", "hover"]
 triggers = ["$", "{", "=", "-"]
+
+# What New in the project view makes.
+[[extensions."org.devlive.devforge.platform.actionGroup"]]
+id = "ProjectView.Popup.New.Dockerfile"
+text = "template.group"
+popup = true
+groups = ["ProjectView.Popup.New.Languages"]
+
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "dockerfile"
+text = "template.dockerfile"
+file = "Dockerfile"
+icon = "package"
+group = "ProjectView.Popup.New.Dockerfile"
+body = "FROM $END$\n\nWORKDIR /app\nCOPY . .\n"
+
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "compose"
+text = "template.compose"
+file = "compose.yaml"
+icon = "package"
+group = "ProjectView.Popup.New.Dockerfile"
+body = "services:\n  app:\n    build: .\n    ports:\n      - \"8080:8080\"\n$END$"
+
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "devcontainer"
+text = "template.devcontainer"
+file = "devcontainer.json"
+icon = "package"
+group = "ProjectView.Popup.New.Dockerfile"
+body = "{\n  \"name\": \"$FOLDER$\",\n  \"image\": \"mcr.microsoft.com/devcontainers/base:ubuntu\"$END$\n}\n"
+
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "dockerignore"
+text = "template.dockerignore"
+file = ".dockerignore"
+icon = "file-text"
+group = "ProjectView.Popup.New.Ignore"
+append = true
+body = "# Not sent to the build\n.git\n.gitignore\nnode_modules/\ntarget/\nbuild/\ndist/\n.env\n*.log\n"

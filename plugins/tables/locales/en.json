@@ -32,5 +32,6 @@
   "table.least": "Min {value}",
   "table.most": "Max {value}",
   "table.filled": "{count, plural, one {# value} other {# values}}",
-  "menu.copyMarkdown": "Copy as Markdown"
+  "menu.copyMarkdown": "Copy as Markdown",
+  "template.csv": "CSV File…"
 }

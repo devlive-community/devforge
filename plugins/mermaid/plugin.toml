@@ -18,3 +18,11 @@ module = "ui/mermaid/index.js"
 
 [permissions]
 ui = ["ui-module"]
+
+# What New in the project view makes.
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "file"
+text = "template.file"
+extension = "mmd"
+icon = "file-text"
+body = "flowchart TD\n    A[Start] --> B[End]\n$END$"

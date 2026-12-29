@@ -35,6 +35,7 @@ import { Welcome } from "./welcome/Welcome.tsx";
 import { connectWorkbench } from "./workbench/store.ts";
 import { connectPluginCommands } from "./workbench/pluginCommands.ts";
 import "./styles.css";
+import { followOpened } from "./workbench/FileTreeTitle.tsx";
 
 /** How long the first frame waits for translations before it shows English. */
 const TRANSLATIONS_WAIT_MS = 500;
@@ -84,6 +85,7 @@ if (root) {
   dragInFrame();
   await translate();
   void connectSettings();
+  followOpened();
   void connectSettingsTransfer();
   void connectPluginsPage();
   void connectMovedPlugins();

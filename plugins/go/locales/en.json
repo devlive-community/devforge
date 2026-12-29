@@ -39,5 +39,8 @@
   "error.go.debug-one-package": "Choose one package to debug its tests: Delve debugs one at a time",
   "error.go.package-not-found": "The package {package} was not found",
   "error.go.test-not-found": "The test was not found in the project’s files",
-  "error.go.io": "A program could not be started: {reason}"
+  "error.go.io": "A program could not be started: {reason}",
+  "template.file": "Go File…",
+  "template.main": "Go Application…",
+  "template.test": "Go Test…"
 }

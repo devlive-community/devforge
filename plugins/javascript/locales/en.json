@@ -74,5 +74,16 @@
   "error.javascript.runner-missing": "{runner} is not installed in the project. Install its packages and try again",
   "error.javascript.test-not-found": "The test was not found in the project’s files",
   "error.javascript.debug-one-file": "Choose a test file to debug: Node.js debugs one file at a time",
-  "error.javascript.node-old": "Debugging needs Node.js 22 or later; this computer has {version}"
+  "error.javascript.node-old": "Debugging needs Node.js 22 or later; this computer has {version}",
+  "template.js": "JavaScript File…",
+  "template.ts": "TypeScript File…",
+  "template.jsx": "JSX File…",
+  "template.tsx": "React Component…",
+  "template.vue": "Vue Component…",
+  "template.html": "HTML File…",
+  "template.package-json": "package.json",
+  "template.tsconfig": "tsconfig.json",
+  "template.npmignore": ".npmignore",
+  "template.prettierignore": ".prettierignore",
+  "template.eslintignore": ".eslintignore"
 }

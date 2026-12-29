@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { controlFor, parseText, textOf, withChoice, withRole, extensionsOf, templateProblem, templatesOf, contextSizesOf, tokensOf } from "./schema.ts";
+import { controlFor, parseText, textOf, withChoice, withRole, extensionsOf, templateProblem, templatesOf, contextSizesOf, tokensOf, fileTemplateProblem, fileTemplatesOf } from "./schema.ts";
 
 test("picks a control for each kind of setting", () => {
   assert.deepEqual(controlFor({ type: "boolean" }), { kind: "switch" });
@@ -90,4 +90,13 @@ test("reads and checks the user's live templates", () => {
   assert.equal(templateProblem({ ...log, extensions: [] }, []), "extensions");
   assert.equal(templateProblem({ ...log, body: " " }, []), "body");
   for (const body of ["cost $5", "$A B$"]) assert.equal(templateProblem({ ...log, body }, []), "fields");
+});
+
+test("the user's own kinds of files name a file, once with what is asked for", () => {
+  const problem = (title: string, file: string) => fileTemplateProblem({ title, file, body: "" });
+  assert.equal(problem("Page", "$NAME$.page.ts"), null);
+  assert.equal(problem("Docker", "Dockerfile.dev"), null);
+  assert.equal(problem(" ", "a.txt"), "title");
+  for (const file of ["", "a/b.txt", "..", "$OTHER$.txt", "$NAME$$NAME$"]) assert.equal(problem("x", file), "file", file);
+  assert.deepEqual(fileTemplatesOf([{ title: "a", file: "b", body: "c" }, { title: "a" }, 1]), [{ title: "a", file: "b", body: "c" }]);
 });

@@ -40,3 +40,38 @@ impl = "css"
 extensions = [".css", ".scss", ".less", ".html", ".htm", ".vue"]
 capabilities = ["completion", "hover"]
 triggers = [":", "@", "$", "-"]
+
+# What New in the project view makes.
+[[extensions."org.devlive.devforge.platform.actionGroup"]]
+id = "ProjectView.Popup.New.Css"
+text = "plugin.css.name"
+popup = true
+groups = ["ProjectView.Popup.New.Languages"]
+
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "css"
+text = "template.css"
+extension = "css"
+icon = "file-code"
+group = "ProjectView.Popup.New.Css"
+
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "scss"
+text = "template.scss"
+extension = "scss"
+icon = "file-code"
+group = "ProjectView.Popup.New.Css"
+
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "less"
+text = "template.less"
+extension = "less"
+icon = "file-code"
+group = "ProjectView.Popup.New.Css"
+
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "module"
+text = "template.module"
+file = "$NAME$.module.css"
+icon = "file-code"
+group = "ProjectView.Popup.New.Css"

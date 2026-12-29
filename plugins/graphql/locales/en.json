@@ -28,5 +28,6 @@
   "rename.schema": "{name} is part of the schema: change the server’s code and the programs that use it too",
   "rename.fragment": "Code generated from the fragment {name} gets another name too: generate it again and change what uses it",
   "rename.variable-shared": "A fragment uses the variable {name} too: change it there and in every operation that uses the fragment",
-  "rename.declared-twice": "{name} is declared in more than one schema of the project: all of them are changed"
+  "rename.declared-twice": "{name} is declared in more than one schema of the project: all of them are changed",
+  "template.schema": "GraphQL File…"
 }

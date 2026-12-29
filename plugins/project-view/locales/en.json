@@ -3,5 +3,18 @@
   "plugin.project-view.description": "The project’s files as a tree",
   "toolwindow.project": "Project",
   "project.search": "Search files",
-  "project.empty": "No files"
+  "project.empty": "No files",
+  "settings.showExcluded": "Show Excluded Folders",
+  "settings.showExcluded.hint": "Folders of dependencies and build output, such as node_modules, target, and build.",
+  "settings.fileDetails": "Show File Details",
+  "settings.fileDetails.hint": "The size of each file and when it changed.",
+  "settings.compactPackages": "Compact Middle Packages",
+  "settings.compactPackages.hint": "Packages that only hold another package share a row with it, such as com.example.shop.",
+  "settings.foldersFirst": "Folders First",
+  "settings.foldersFirst.hint": "Folders come before files.",
+  "settings.sortBy": "Sort By",
+  "settings.sortBy.hint": "The order of the files in a folder.",
+  "settings.sortBy.name": "Name",
+  "settings.sortBy.type": "Type",
+  "settings.sortBy.modified": "Last Modified"
 }

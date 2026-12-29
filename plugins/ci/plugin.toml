@@ -29,3 +29,18 @@ adds = true
 id = "ci"
 extensions = [".yml", ".yaml"]
 impl = "ci"
+
+# What New in the project view makes.
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "github"
+text = "template.github"
+extension = "yml"
+icon = "file-cog"
+body = "name: $NAME$\n\non:\n  push:\n    branches: [main]\n  pull_request:\n\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      $END$\n"
+
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "gitlab"
+text = "template.gitlab"
+file = ".gitlab-ci.yml"
+icon = "file-cog"
+body = "stages:\n  - build\n\nbuild:\n  stage: build\n  script:\n    - $END$\n"

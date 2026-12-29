@@ -3,10 +3,11 @@
 //! Folders come before files, each sorted by name ignoring case. Version control metadata is
 //! left out. A search keeps the files whose name contains the text and the folders that do or
 //! that hold such a file somewhere below; finding those scans the tree within a budget, past
-//! which a folder is kept rather than guessed away.
+//! which a folder is kept rather than guessed away. [`Options`] change what is shown and how.
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
+use std::time::UNIX_EPOCH;
 
 use devforge_base::{Error, Result};
 use serde_json::{Value, json};
@@ -17,6 +18,73 @@ pub struct Page {
     pub items: Vec<Value>,
     pub total: usize,
 }
+
+/// What files are sorted by, after folders.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SortBy {
+    #[default]
+    Name,
+    /// The ending of the name.
+    Type,
+    /// What changed last comes first.
+    Modified,
+}
+
+/// How the tree shows the project, as the plugin's settings say.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Options {
+    /// Folders of dependencies and build output too.
+    pub excluded: bool,
+    /// The size of files and when they changed.
+    pub details: bool,
+    /// Packages that only hold another package in one row with it.
+    pub compact: bool,
+    pub sort: SortBy,
+    pub folders_first: bool,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Self {
+            excluded: true,
+            details: false,
+            compact: true,
+            sort: SortBy::Name,
+            folders_first: true,
+        }
+    }
+}
+
+impl Options {
+    /// The options the settings `values` say; the usual ones where they say nothing.
+    pub fn read(values: &serde_json::Map<String, Value>) -> Self {
+        let usual = Self::default();
+        let on = |key: &str, usual: bool| values.get(key).and_then(Value::as_bool).unwrap_or(usual);
+        Self {
+            excluded: on(SHOW_EXCLUDED, usual.excluded),
+            details: on(FILE_DETAILS, usual.details),
+            compact: on(COMPACT_PACKAGES, usual.compact),
+            folders_first: on(FOLDERS_FIRST, usual.folders_first),
+            sort: match values.get(SORT_BY).and_then(Value::as_str) {
+                Some("type") => SortBy::Type,
+                Some("modified") => SortBy::Modified,
+                _ => SortBy::Name,
+            },
+        }
+    }
+}
+
+const SHOW_EXCLUDED: &str = "project-view.showExcluded";
+const FILE_DETAILS: &str = "project-view.fileDetails";
+const COMPACT_PACKAGES: &str = "project-view.compactPackages";
+const FOLDERS_FIRST: &str = "project-view.foldersFirst";
+const SORT_BY: &str = "project-view.sortBy";
+
+/// Which of some folders are not the project's own: dependencies and build output.
+pub type LeftOut<'a> = &'a dyn Fn(&[PathBuf]) -> Vec<PathBuf>;
+
+/// Folders of sources whose folders are packages.
+const SOURCE_FOLDERS: [&str; 4] = ["java", "kotlin", "scala", "groovy"];
 
 /// Names never shown.
 pub const HIDDEN: &[&str] = &[".git", ".hg", ".svn", ".DS_Store"];
@@ -29,6 +97,81 @@ struct Entry {
     path: PathBuf,
     name: String,
     dir: bool,
+}
+
+impl Entry {
+    fn extension(&self) -> String {
+        if self.dir {
+            return String::new();
+        }
+        let ending = self.name.rsplit_once('.').map(|(_, ending)| ending);
+        ending.unwrap_or_default().to_lowercase()
+    }
+
+    /// When it changed, in milliseconds since 1970.
+    fn modified(&self) -> u64 {
+        let changed = fs::metadata(&self.path).and_then(|about| about.modified());
+        changed
+            .ok()
+            .and_then(|at| at.duration_since(UNIX_EPOCH).ok())
+            .and_then(|since| u64::try_from(since.as_millis()).ok())
+            .unwrap_or(0)
+    }
+}
+
+/// Puts `found` (by name, folders first) in the order `options` ask for.
+fn sort(found: &mut [Entry], options: &Options) {
+    let by_name = |a: &Entry, b: &Entry| a.name.to_lowercase().cmp(&b.name.to_lowercase());
+    match options.sort {
+        SortBy::Name if options.folders_first => return,
+        SortBy::Name => found.sort_by(by_name),
+        SortBy::Type => found.sort_by_cached_key(Entry::extension),
+        SortBy::Modified => found.sort_by_cached_key(|entry| u64::MAX - entry.modified()),
+    }
+    if options.folders_first {
+        found.sort_by_key(|entry| !entry.dir);
+    }
+}
+
+/// Whether the folder `dir` of the project at `root` holds packages: `src/main/java` and those
+/// below it.
+fn holds_packages(root: &Path, dir: &Path) -> bool {
+    let inside = dir.strip_prefix(root).unwrap_or(Path::new(""));
+    let names: Vec<_> = inside
+        .components()
+        .filter_map(|part| match part {
+            Component::Normal(name) => name.to_str(),
+            _ => None,
+        })
+        .collect();
+    names
+        .windows(3)
+        .any(|three| three[0] == "src" && SOURCE_FOLDERS.contains(&three[2]))
+}
+
+/// Whether a folder of that name can be a package.
+fn is_package(name: &str) -> bool {
+    name.chars().all(|c| c.is_alphanumeric() || c == '_')
+        && !name.starts_with(|c: char| c.is_ascii_digit())
+}
+
+/// The package `entry` with those it only leads to: `com.example.shop`.
+fn compacted(mut entry: Entry) -> Entry {
+    while entry.dir && is_package(&entry.name.replace('.', "_")) {
+        let Ok(inside) = entries(&entry.path) else {
+            break;
+        };
+        let [only] = inside.as_slice() else { break };
+        if !only.dir || !is_package(&only.name) {
+            break;
+        }
+        entry = Entry {
+            path: only.path.clone(),
+            name: format!("{}.{}", entry.name, only.name),
+            dir: true,
+        };
+    }
+    entry
 }
 
 fn entries(dir: &Path) -> Result<Vec<Entry>> {
@@ -85,7 +228,7 @@ fn contains_match(dir: &Path, query: &str, budget: &mut usize) -> Option<bool> {
     Some(false)
 }
 
-fn item(entry: &Entry) -> Value {
+fn item(entry: &Entry, options: &Options) -> Value {
     let has_children = entry.dir
         && fs::read_dir(&entry.path).is_ok_and(|mut listing| {
             listing.any(|e| {
@@ -93,7 +236,7 @@ fn item(entry: &Entry) -> Value {
             })
         });
     let path = entry.path.display().to_string();
-    json!({
+    let mut item = json!({
         "id": path,
         "name": entry.name,
         "path": path,
@@ -102,7 +245,12 @@ fn item(entry: &Entry) -> Value {
         "hasChildren": has_children,
         // Files dragged onto a folder move into it.
         "droppable": entry.dir,
-    })
+    });
+    if options.details && !entry.dir {
+        item["size"] = json!(fs::metadata(&entry.path).map_or(0, |about| about.len()));
+        item["modified"] = json!(entry.modified());
+    }
+    item
 }
 
 /// A built-in icon name for a file.
@@ -126,6 +274,8 @@ pub fn list(
     query: &str,
     offset: usize,
     limit: usize,
+    options: &Options,
+    left_out: LeftOut<'_>,
 ) -> Result<Page> {
     let dir = match parent {
         None => root.to_path_buf(),
@@ -144,7 +294,23 @@ pub fn list(
         }
     };
     let query = query.trim().to_lowercase();
-    let matching: Vec<Entry> = entries(&dir)?
+    let mut found = entries(&dir)?;
+    if !options.excluded {
+        let folders: Vec<PathBuf> = found
+            .iter()
+            .filter(|entry| entry.dir)
+            .map(|entry| entry.path.clone())
+            .collect();
+        let hidden = if folders.is_empty() {
+            Vec::new()
+        } else {
+            left_out(&folders)
+        };
+        found.retain(|entry| !hidden.contains(&entry.path));
+    }
+    sort(&mut found, options);
+    let compact = options.compact && query.is_empty() && holds_packages(root, &dir);
+    let matching: Vec<Entry> = found
         .into_iter()
         .filter(|entry| {
             if query.is_empty() || entry.name.to_lowercase().contains(&query) {
@@ -156,7 +322,13 @@ pub fn list(
         .collect();
     Ok(Page {
         total: matching.len(),
-        items: matching.iter().skip(offset).take(limit).map(item).collect(),
+        items: matching
+            .into_iter()
+            .skip(offset)
+            .take(limit)
+            .map(|entry| if compact { compacted(entry) } else { entry })
+            .map(|entry| item(&entry, options))
+            .collect(),
     })
 }
 

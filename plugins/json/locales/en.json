@@ -60,5 +60,6 @@
   "settings.indentSize": "Indent size",
   "settings.indentSize.hint": "How many spaces Reformat Code indents a level of JSON by.",
   "json.format.syntax-errors": "The file has syntax errors; fix them before formatting it",
-  "json.format.unsafe": "The file was not formatted, as formatting it would have changed what it says"
+  "json.format.unsafe": "The file was not formatted, as formatting it would have changed what it says",
+  "template.file": "JSON File…"
 }

@@ -25,3 +25,43 @@ order = -100
 title = "toolwindow.project"
 icon = "folder"
 view = "ui/views/project.toml"
+
+# Also offered in the title bar of the window (`options` of ui/views/project.toml).
+[settings]
+
+[[settings.properties]]
+key = "showExcluded"
+type = "boolean"
+default = true
+title = "settings.showExcluded"
+description = "settings.showExcluded.hint"
+
+[[settings.properties]]
+key = "fileDetails"
+type = "boolean"
+default = false
+title = "settings.fileDetails"
+description = "settings.fileDetails.hint"
+
+[[settings.properties]]
+key = "compactPackages"
+type = "boolean"
+default = true
+title = "settings.compactPackages"
+description = "settings.compactPackages.hint"
+
+[[settings.properties]]
+key = "foldersFirst"
+type = "boolean"
+default = true
+title = "settings.foldersFirst"
+description = "settings.foldersFirst.hint"
+
+[[settings.properties]]
+key = "sortBy"
+type = "string"
+enum = ["name", "type", "modified"]
+x-enumTitles = ["settings.sortBy.name", "settings.sortBy.type", "settings.sortBy.modified"]
+default = "name"
+title = "settings.sortBy"
+description = "settings.sortBy.hint"

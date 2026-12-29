@@ -152,7 +152,7 @@ const SAVE_UNSENT: &str = "saveUnsent";
 pub const FILE_COMMAND: &str = "files/command";
 
 /// Commands the window's file dialogs carry out: (command id, what the page is told).
-const FILE_COMMANDS: [(&str, &str); 10] = [
+const FILE_COMMANDS: [(&str, &str); 11] = [
     ("platform.files.newFile", "newFile"),
     ("platform.files.newFolder", "newFolder"),
     ("platform.files.rename", "rename"),
@@ -161,6 +161,7 @@ const FILE_COMMANDS: [(&str, &str); 10] = [
     ("platform.files.cut", "cut"),
     ("platform.files.copy", "copy"),
     ("platform.files.paste", "paste"),
+    ("platform.files.editTemplates", "editTemplates"),
     // Files dragged onto a folder: `{items, target}`.
     ("platform.files.drop", "drop"),
     ("platform.files.reveal", "reveal"),
@@ -1147,6 +1148,7 @@ fn translate(
                 role,
                 enabled,
                 keybinding,
+                icon,
             } => MenuNode::Action {
                 text: text(&plugin, &key),
                 // Role actions are the system's; their keys stay as declared.
@@ -1159,6 +1161,7 @@ fn translate(
                 plugin,
                 role,
                 enabled,
+                icon,
             },
             MenuNode::Submenu {
                 id,
@@ -1184,6 +1187,7 @@ struct Entry<'a> {
     when: Option<&'a str>,
     keybinding: Option<&'a str>,
     group: &'a str,
+    icon: Option<&'a str>,
     /// More places it shows: context menus.
     also: &'a [&'a str],
 }
@@ -1197,6 +1201,7 @@ const fn command(id: &'static str, text: &'static str, command: &'static str) ->
         when: None,
         keybinding: None,
         group: "",
+        icon: None,
         also: &[],
     }
 }
@@ -1210,11 +1215,17 @@ const fn role(id: &'static str, text: &'static str, role: &'static str) -> Entry
         when: None,
         keybinding: None,
         group: "",
+        icon: None,
         also: &[],
     }
 }
 
 impl<'a> Entry<'a> {
+    const fn icon(mut self, icon: &'a str) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+
     const fn keys(mut self, keybinding: &'a str) -> Self {
         self.keybinding = Some(keybinding);
         self
@@ -1238,7 +1249,7 @@ impl<'a> Entry<'a> {
 
 /// The platform's menus: `(id, text key, popup, placement)` for groups, then the actions.
 fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
-    let groups: [(&str, Option<&str>, bool, &str); 57] = [
+    let groups: [(&str, Option<&str>, bool, &str); 61] = [
         ("MainMenu.File", Some("menu.file"), true, "MainMenu"),
         ("MainMenu.Edit", Some("menu.edit"), true, "MainMenu"),
         (
@@ -1354,6 +1365,33 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
             Some("menu.new"),
             true,
             PROJECT_VIEW_POPUP,
+        ),
+        // The submenus of languages with several kinds of files, then single kinds of files.
+        (
+            "ProjectView.Popup.New.Languages",
+            None,
+            false,
+            "ProjectView.Popup.New",
+        ),
+        (
+            "ProjectView.Popup.New.Files",
+            None,
+            false,
+            "ProjectView.Popup.New",
+        ),
+        // What tools leave out: `.gitignore` and others.
+        (
+            "ProjectView.Popup.New.Ignore",
+            Some("menu.newIgnore"),
+            true,
+            "ProjectView.Popup.New@last",
+        ),
+        // The user's own templates.
+        (
+            "ProjectView.Popup.New.Own",
+            None,
+            false,
+            "ProjectView.Popup.New@last",
         ),
         ("ProjectView.Popup.Edit", None, false, PROJECT_VIEW_POPUP),
         (
@@ -2237,6 +2275,7 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
             "platform.files.newFile",
         )
         .when("window.kind == 'project' && item.path")
+        .icon("file")
         .in_group("ProjectView.Popup.New@first"),
         command(
             "platform.newFolder",
@@ -2244,7 +2283,15 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
             "platform.files.newFolder",
         )
         .when("window.kind == 'project' && item.path")
+        .icon("folder")
         .in_group("ProjectView.Popup.New@after:platform.newFile"),
+        command(
+            "platform.editFileTemplates",
+            "action.editFileTemplates",
+            "platform.files.editTemplates",
+        )
+        .when("window.kind == 'project' && item.path")
+        .in_group("ProjectView.Popup.New.Own@last"),
         command("platform.cutFile", "action.cut", "platform.files.cut")
             .when("window.kind == 'project' && item.path")
             .in_group("ProjectView.Popup.Edit"),
@@ -2355,6 +2402,7 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
             role: entry.role.map(ToString::to_string),
             when: entry.when.map(WhenExpr::parse).transpose()?,
             keybinding: entry.keybinding.map(ToString::to_string),
+            icon: entry.icon.map(ToString::to_string),
             placements: std::iter::once(entry.group)
                 .chain(entry.also.iter().copied())
                 .filter(|group| !group.is_empty())

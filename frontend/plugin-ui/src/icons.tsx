@@ -25,9 +25,10 @@ const ICONS: Record<string, LucideIcon> = {
   terminal: SquareTerminal,
 };
 
-/** The named icon of an item; an open folder shows open. Unknown names show nothing. */
-export function ItemIcon({ name, open = false }: { name: string; open?: boolean }) {
+/** The named icon of an item; an open folder shows open. Unknown names show nothing. `plain`: in
+ * the color of the text around it. */
+export function ItemIcon({ name, open = false, plain = false }: { name: string; open?: boolean; plain?: boolean }) {
   const Icon = name === "folder" && open ? FolderOpen : ICONS[name];
   if (!Icon) return null;
-  return <Icon aria-hidden size={14} strokeWidth={1.75} className={name === "folder" ? "shrink-0 text-primary" : "shrink-0 text-fg-muted"} />;
+  return <Icon aria-hidden size={14} strokeWidth={1.75} className={plain ? "shrink-0" : name === "folder" ? "shrink-0 text-primary" : "shrink-0 text-fg-muted"} />;
 }

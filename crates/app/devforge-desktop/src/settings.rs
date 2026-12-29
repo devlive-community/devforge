@@ -343,6 +343,11 @@ fn platform_pages() -> Vec<(&'static str, &'static str, Value)> {
                         ],
                         "title": "settings.editor.autoSave",
                         "description": "settings.editor.autoSaveHint", "x-order": 18
+                    },
+                    "selectOpened": {
+                        "type": "boolean", "default": false,
+                        "title": "settings.editor.selectOpened",
+                        "description": "settings.editor.selectOpenedHint", "x-order": 19
                     }
                 }
             }),
@@ -371,6 +376,24 @@ fn platform_pages() -> Vec<(&'static str, &'static str, Value)> {
                         "x-control": "liveTemplates",
                         "title": "settings.templates.custom",
                         "description": "settings.templates.customHint", "x-order": 1
+                    },
+                    // The user's own kinds of new files; see file_templates.rs.
+                    "files": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "title": { "type": "string", "minLength": 1 },
+                                "file": { "type": "string", "minLength": 1 },
+                                "body": { "type": "string" }
+                            },
+                            "required": ["title", "file", "body"],
+                            "additionalProperties": false
+                        },
+                        "default": [],
+                        "x-control": "fileTemplates",
+                        "title": "settings.templates.files",
+                        "description": "settings.templates.filesHint", "x-order": 2
                     }
                 }
             }),

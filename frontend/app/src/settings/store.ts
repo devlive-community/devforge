@@ -30,6 +30,7 @@ const WATCHED = [
   "editor.autoSave",
   "editor.fileTypes",
   "editor.previews",
+  "editor.selectOpened",
   "ai.agent",
   "ai.agentHistory",
   "ai.claudeProgram",

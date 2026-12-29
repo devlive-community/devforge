@@ -46,5 +46,6 @@
   "translations.change.rename": "Rename to {name}",
   "translations.unknown": "No language has the key {key}",
   "error.translations.unreadable": "{path} cannot be read. Mend it first.",
-  "error.translations.key-taken": "{key} holds something else in one of the files"
+  "error.translations.key-taken": "{key} holds something else in one of the files",
+  "template.file": "Properties File…"
 }

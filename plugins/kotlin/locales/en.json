@@ -50,5 +50,11 @@
   "error.kotlin.class-not-found": "No Kotlin source of the project declares {class}; name the module",
   "error.kotlin.source-not-found": "The source of this test was not found in the project",
   "error.kotlin.server-missing": "The Kotlin language server {path} does not exist",
-  "error.kotlin.debugger-missing": "The plugin’s debugger is missing; reinstall the plugin"
+  "error.kotlin.debugger-missing": "The plugin’s debugger is missing; reinstall the plugin",
+  "template.class": "Kotlin Class…",
+  "template.data": "Kotlin Data Class…",
+  "template.interface": "Kotlin Interface…",
+  "template.object": "Kotlin Object…",
+  "template.file": "Kotlin File…",
+  "template.script": "Kotlin Script…"
 }

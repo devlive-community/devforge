@@ -1,7 +1,10 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use super::{civil, fill, package_of};
+use devforge_core::MenuRegistry;
+use serde_json::json;
+
+use super::{FileTemplates, civil, fill, own_templates, package_of};
 
 const CLASS: &str =
     "#if ($PACKAGE$)package $PACKAGE$;\n\n#end public class $NAME$ {\n    $END$\n}\n";
@@ -45,4 +48,28 @@ fn a_folder_s_package_comes_from_its_source_root_or_its_layout() {
 fn days_count_from_the_epoch() {
     assert_eq!(civil(0), (1970, 1, 1));
     assert_eq!(civil(20_806), (2026, 12, 19));
+}
+
+#[test]
+fn the_user_s_own_templates_take_the_place_of_the_ones_before() {
+    let (templates, menus) = (FileTemplates::default(), MenuRegistry::new());
+    let own = json!([
+        { "title": "Page", "file": "$NAME$.page.ts", "body": "x" },
+        { "title": "Bad", "file": "a/b", "body": "" },
+        { "title": "Notes", "file": "NOTES.md", "body": "" },
+    ]);
+    templates.use_own(&own, &menus).expect("taken");
+    let texts = |menus: &MenuRegistry| -> Vec<String> {
+        menus.actions().into_iter().map(|a| a.text).collect()
+    };
+    assert_eq!(texts(&menus), ["Page", "Notes"]);
+    let page = templates.get("platform.fileTemplate.0").expect("page");
+    assert_eq!(page.around_name(), Some(("", ".page.ts")));
+    let notes = templates.get("platform.fileTemplate.2").expect("notes");
+    assert_eq!(notes.around_name(), None);
+
+    templates.use_own(&json!([]), &menus).expect("none");
+    assert_eq!(texts(&menus), Vec::<String>::new());
+    assert!(templates.get("platform.fileTemplate.0").is_none());
+    assert_eq!(own_templates(&json!("odd")).expect("nothing"), []);
 }

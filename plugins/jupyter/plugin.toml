@@ -38,3 +38,11 @@ description = "settings.python.hint"
 
 [permissions]
 ui = ["ui-module"]
+
+# What New in the project view makes.
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "notebook"
+text = "template.notebook"
+extension = "ipynb"
+icon = "file-code"
+body = "{\n \"cells\": [\n  {\n   \"cell_type\": \"code\",\n   \"execution_count\": null,\n   \"id\": \"first\",\n   \"metadata\": {},\n   \"outputs\": [],\n   \"source\": []\n  }\n ],\n \"metadata\": {},\n \"nbformat\": 4,\n \"nbformat_minor\": 5\n}\n"

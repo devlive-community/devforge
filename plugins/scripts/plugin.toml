@@ -93,3 +93,18 @@ environment = { type = "array", items = { type = "string" }, default = [], title
 
 [permissions]
 ui = ["toolwindow", "ui-module"]
+
+# What New in the project view makes.
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "makefile"
+text = "template.makefile"
+file = "Makefile"
+icon = "file-cog"
+body = ".PHONY: build\nbuild:\n\t$END$\n"
+
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "justfile"
+text = "template.justfile"
+file = "justfile"
+icon = "file-cog"
+body = "default:\n    @just --list\n$END$"

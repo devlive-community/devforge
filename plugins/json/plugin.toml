@@ -92,3 +92,11 @@ maximum = 16
 default = 2
 title = "settings.indentSize"
 description = "settings.indentSize.hint"
+
+# What New in the project view makes.
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "file"
+text = "template.file"
+extension = "json"
+icon = "file-json"
+body = "{\n  $END$\n}\n"

@@ -6,5 +6,10 @@
   "dockerfile.no-arguments": "{name} needs arguments",
   "dockerfile.before-stage": "{name} comes before the first FROM; only ARG may",
   "dockerfile.duplicate-stage": "Another stage is already called {name}",
-  "dockerfile.open-heredoc": "Nothing ends this text: a line with only {name} is missing"
+  "dockerfile.open-heredoc": "Nothing ends this text: a line with only {name} is missing",
+  "template.dockerfile": "Dockerfile",
+  "template.compose": "Docker Compose File",
+  "template.devcontainer": "Dev Container Configuration",
+  "template.dockerignore": ".dockerignore",
+  "template.group": "Docker"
 }

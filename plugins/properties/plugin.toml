@@ -114,3 +114,10 @@ extensions = [".java", ".kt", ".html", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".m
 
 [permissions]
 ui = ["toolwindow", "ui-module"]
+
+# What New in the project view makes.
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "file"
+text = "template.file"
+extension = "properties"
+icon = "file-cog"

@@ -137,3 +137,48 @@ x-detect = "settings"
 default = ""
 title = "settings.lldb"
 description = "settings.lldb.hint"
+
+# What New in the project view makes.
+[[extensions."org.devlive.devforge.platform.actionGroup"]]
+id = "ProjectView.Popup.New.Cpp"
+text = "plugin.cpp.name"
+popup = true
+groups = ["ProjectView.Popup.New.Languages"]
+
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "c"
+text = "template.c"
+extension = "c"
+icon = "file-code"
+group = "ProjectView.Popup.New.Cpp"
+
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "h"
+text = "template.h"
+extension = "h"
+icon = "file-code"
+group = "ProjectView.Popup.New.Cpp"
+body = "#pragma once\n\n$END$"
+
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "cpp"
+text = "template.cpp"
+extension = "cpp"
+icon = "file-code"
+group = "ProjectView.Popup.New.Cpp"
+
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "class"
+text = "template.class"
+extension = "hpp"
+icon = "file-code"
+group = "ProjectView.Popup.New.Cpp"
+body = "#pragma once\n\nclass $NAME$ {\npublic:\n    $NAME$() = default;\n    ~$NAME$() = default;\n$END$\nprivate:\n};\n"
+
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "cmake"
+text = "template.cmake"
+file = "CMakeLists.txt"
+icon = "file-cog"
+group = "ProjectView.Popup.New.Cpp"
+body = "cmake_minimum_required(VERSION 3.20)\nproject($FOLDER$)\n\nset(CMAKE_CXX_STANDARD 20)\nset(CMAKE_CXX_STANDARD_REQUIRED ON)\n\nadd_executable($FOLDER$ $END$main.cpp)\n"

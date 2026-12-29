@@ -38,5 +38,7 @@
   "error.ruby.program-not-found": "The program {path} does not exist",
   "error.ruby.environment-invalid": "{entry} is not a NAME=value",
   "error.ruby.test-not-found": "The test was not found in the project’s files",
-  "error.ruby.io": "Ruby could not be started: {reason}"
+  "error.ruby.io": "Ruby could not be started: {reason}",
+  "template.file": "Ruby File…",
+  "template.gemfile": "Gemfile"
 }

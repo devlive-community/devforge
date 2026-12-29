@@ -8,5 +8,6 @@
   "nginx.unexpected": "Nothing before this goes with {name}",
   "nginx.open-quote": "Nothing closes this {name}",
   "nginx.wrong-place": "{name} cannot be in {block}",
-  "nginx.meant": "There is no directive {name}; {meant} is probably meant"
+  "nginx.meant": "There is no directive {name}; {meant} is probably meant",
+  "template.conf": "Nginx Configuration…"
 }

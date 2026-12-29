@@ -38,6 +38,7 @@ export {
   MenuBar,
   type MenuBarProps,
   type MenuEntry,
+  type MenuSearch,
   type TopMenu,
 } from "./components/MenuBar.tsx";
 export { Modal, type ModalProps } from "./components/Modal.tsx";

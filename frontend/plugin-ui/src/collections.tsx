@@ -3,7 +3,7 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { ChevronDown, ChevronRight, CircleAlert } from "lucide-react";
 
 import { ItemIcon } from "./icons.tsx";
-import { isWithin, onReveal } from "./reveal.ts";
+import { isWithin, onReveal, showTree, type FileTree } from "./reveal.ts";
 import { openMatches } from "./searchTree.ts";
 import { NOTHING, pressed, range, toggled, type Selection } from "./selection.ts";
 import { keptTree } from "./treeState.ts";
@@ -542,6 +542,17 @@ export function TreeView({
     return out;
   }, [top.items, children, expanded, item.text]);
 
+  // The title bar of a window with the project's files opens and closes its folders.
+  const treeNow = useRef<FileTree | null>(null);
+  useEffect(() => {
+    if (!reveal) return undefined;
+    return showTree({
+      expand: () => treeNow.current?.expand(),
+      collapse: () => treeNow.current?.collapse(),
+      selected: () => treeNow.current?.selected() ?? null,
+    });
+  }, [reveal]);
+
   const activate = (index: number) => {
     const row = rows[index];
     if (!row) return;
@@ -556,6 +567,24 @@ export function TreeView({
   const isSelected = (index: number) => index === nav.active || selection.others.has(rows[index]?.key ?? "");
   const selectedItems = () => rows.filter((_, index) => isSelected(index)).map((row) => row.item);
   const names = () => rows.map((row) => row.key);
+  treeNow.current = {
+    selected: () => rows[nav.active]?.item ?? null,
+    collapse: () => {
+      // The selection goes to the folder of the first level it is in.
+      const row = rows.slice(0, nav.active + 1).reverse().find((one) => one.depth === 0);
+      setExpanded(new Set());
+      if (row) setSelectKey(row.key);
+    },
+    expand: () => {
+      const row = rows[nav.active];
+      const load = async (key: string) => (await host.page(id, key, query, 0, 500)).items;
+      const [from, limit] = row?.item.hasChildren ? [[row.item], undefined] : [top.items, top.items.filter((one) => one.hasChildren).length];
+      void openMatches(from, keyOf, load, () => true, limit).then((opened) => {
+        setChildren((known) => new Map([...known, ...opened]));
+        setExpanded((now) => new Set([...now, ...opened.keys()]));
+      });
+    },
+  };
   const extend = (to: number) => {
     const anchor = selection.anchor ?? rows[nav.active]?.key ?? null;
     setSelection({ others: range(names(), anchor, to), anchor });
@@ -663,6 +692,8 @@ export function TreeView({
         const row = rows[index] as TreeRow;
         const open = expanded.has(row.key);
         const parent = Boolean(row.item.hasChildren);
+        const [size, modified] = [item.size && row.item[item.size], item.modified && row.item[item.modified]];
+        const details = typeof size === "number" || typeof modified === "number" ? host.fileDetails?.(typeof size === "number" ? size : null, typeof modified === "number" ? modified : null) : "";
         return (
           <div
             role="treeitem"
@@ -737,6 +768,7 @@ export function TreeView({
             {item.icon && <ItemIcon name={field(row.item, item.icon)} open={open} />}
             <span className={cn("shrink-0 whitespace-nowrap", reveal && host.fileClass?.(field(row.item, reveal)))}>{field(row.item, item.text)}</span>
             {item.description && <span className="shrink-0 text-xs whitespace-nowrap text-fg-muted">{field(row.item, item.description)}</span>}
+            {details && <span className="shrink-0 pl-1 text-xs whitespace-nowrap text-fg-muted">{details}</span>}
           </div>
         );
       }}

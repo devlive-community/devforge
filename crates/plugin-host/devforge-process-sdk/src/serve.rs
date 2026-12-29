@@ -783,6 +783,19 @@ impl Host {
             .map_err(|e| Error::new("process.rpc.invalid-result").with("reason", e.to_string()))
     }
 
+    /// Which of `folders` in the project at `project` are not its own: dependencies, caches and
+    /// build output, which search and the indexes leave out.
+    pub fn left_out(
+        &self,
+        project: &std::path::Path,
+        folders: &[std::path::PathBuf],
+    ) -> Result<Vec<std::path::PathBuf>> {
+        let asked = json!({ "project": project, "paths": folders });
+        let answer = self.request("project/leftOut", asked)?;
+        serde_json::from_value(answer["paths"].clone())
+            .map_err(|e| Error::new("process.rpc.invalid-result").with("reason", e.to_string()))
+    }
+
     /// The lines of the file at `path` (its text `text`) that some plugin's run configurations
     /// can run: `[{line, name, type, …}]`, lines counted from 0.
     pub fn run_places(

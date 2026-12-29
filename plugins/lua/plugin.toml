@@ -130,3 +130,17 @@ x-detect = "settings"
 default = ""
 title = "settings.server"
 description = "settings.server.hint"
+
+# What New in the project view makes.
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "file"
+text = "template.file"
+extension = "lua"
+icon = "file-code"
+
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "module"
+text = "template.module"
+extension = "lua"
+icon = "file-code"
+body = "local M = {}\n\n$END$\n\nreturn M\n"

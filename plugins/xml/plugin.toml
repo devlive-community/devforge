@@ -73,3 +73,11 @@ maximum = 16
 default = 4
 title = "settings.indentSize"
 description = "settings.indentSize.hint"
+
+# What New in the project view makes.
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "file"
+text = "template.file"
+extension = "xml"
+icon = "file-cog"
+body = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n$END$"

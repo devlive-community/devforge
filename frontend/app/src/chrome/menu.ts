@@ -3,6 +3,7 @@
 import { performInEditor } from "@devforge/editor";
 import type { MenuEntry, TopMenu } from "@devforge/ui";
 import { toast } from "@devforge/ui";
+import type { ReactNode } from "react";
 import { create } from "zustand";
 
 import { core } from "../dfp.ts";
@@ -21,6 +22,7 @@ export type MenuNode =
       role: string | null;
       enabled: boolean;
       keybinding: string | null;
+      icon?: string;
     }
   | { kind: "submenu"; id: string; plugin: string; text: string; children: MenuNode[] }
   | { kind: "separator" };
@@ -95,14 +97,14 @@ async function run(id: string): Promise<void> {
   }
 }
 
-/** The menu bar's entries for `nodes`; `runAction` runs an action that is not a role. */
-export function entries(nodes: MenuNode[], mac: boolean, runAction: (id: string) => void = (id) => void run(id)): MenuEntry[] {
+/** The menu's entries for `nodes`; `runAction` runs an action that is not a role, `picture` draws a named icon. */
+export function entries(nodes: MenuNode[], mac: boolean, runAction: (id: string) => void = (id) => void run(id), picture?: (name: string) => ReactNode): MenuEntry[] {
   return nodes.map((node): MenuEntry => {
     switch (node.kind) {
       case "separator":
         return { kind: "separator" };
       case "submenu":
-        return { kind: "submenu", id: node.id, label: node.text, children: entries(node.children, mac, runAction) };
+        return { kind: "submenu", id: node.id, label: node.text, children: entries(node.children, mac, runAction, picture) };
       case "action": {
         const role = node.role;
         return {
@@ -111,6 +113,7 @@ export function entries(nodes: MenuNode[], mac: boolean, runAction: (id: string)
           label: node.text,
           shortcut: node.keybinding ? formatKeybinding(node.keybinding, mac) : undefined,
           disabled: !node.enabled,
+          icon: node.icon ? picture?.(node.icon) : undefined,
           onSelect: role ? () => performRole(role) : () => runAction(node.id),
         };
       }

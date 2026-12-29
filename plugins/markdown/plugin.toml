@@ -44,3 +44,11 @@ type = "boolean"
 default = true
 title = "settings.checkLinks"
 description = "settings.checkLinks.hint"
+
+# What New in the project view makes.
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "file"
+text = "template.file"
+extension = "md"
+icon = "file-text"
+body = "# $NAME$\n\n$END$"

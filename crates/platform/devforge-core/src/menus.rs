@@ -67,6 +67,8 @@ pub struct ActionDef {
     pub when: Option<WhenExpr>,
     /// Shown next to the text, e.g. `CmdOrCtrl+O`.
     pub keybinding: Option<String>,
+    /// A built-in icon shown before the text where menus have pictures, e.g. `file-code`.
+    pub icon: Option<String>,
     pub placements: Vec<Placement>,
 }
 
@@ -105,6 +107,8 @@ pub enum MenuNode {
         role: Option<String>,
         enabled: bool,
         keybinding: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        icon: Option<String>,
     },
     #[serde(rename_all = "camelCase")]
     Submenu {
@@ -149,6 +153,15 @@ impl MenuRegistry {
         let mut inner = self.inner.write().unwrap_or_else(|p| p.into_inner());
         inner.groups.retain(|g| g.id != group.id);
         inner.groups.push(group);
+    }
+
+    /// Puts `actions` in the place of those of `plugin` whose ids start with `prefix`.
+    pub fn replace_actions(&self, plugin: &PluginId, prefix: &str, actions: Vec<ActionDef>) {
+        let mut inner = self.inner.write().unwrap_or_else(|p| p.into_inner());
+        inner
+            .actions
+            .retain(|a| &a.plugin != plugin || !a.id.starts_with(prefix));
+        inner.actions.extend(actions);
     }
 
     /// Removes everything `plugin` contributed.
@@ -230,6 +243,7 @@ fn children<'a>(
                     role: action.role.clone(),
                     enabled,
                     keybinding: action.keybinding.clone(),
+                    icon: action.icon.clone(),
                 });
             }
             Item::Group(nested) => {

@@ -521,6 +521,16 @@ impl HostHandler for BackendEvents {
                 .collect();
             return Ok(serde_json::json!({ "paths": paths }));
         }
+        if method == "project/leftOut" {
+            #[derive(Deserialize)]
+            struct Args {
+                project: std::path::PathBuf,
+                paths: Vec<std::path::PathBuf>,
+            }
+            let Args { project, mut paths } = from_value(params)?;
+            paths.retain(|path| crate::own_files::is_left_out(&project, path));
+            return Ok(serde_json::json!({ "paths": paths }));
+        }
         if matches!(
             method,
             "run/start" | "run/running" | "run/places" | "run/here"

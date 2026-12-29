@@ -36,3 +36,11 @@ impl = "protobuf"
 extensions = [".proto"]
 capabilities = ["completion", "definition", "references", "hover", "rename"]
 triggers = [".", "\"", "(", "<", "/"]
+
+# What New in the project view makes.
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "file"
+text = "template.file"
+extension = "proto"
+icon = "file-code"
+body = "syntax = \"proto3\";\n\nmessage $END$ {\n}\n"

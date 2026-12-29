@@ -4,5 +4,6 @@
   "mermaid.unknown": "This kind of diagram is not known. A diagram begins with its kind, such as flowchart, sequenceDiagram or erDiagram.",
   "mermaid.wrongAt": "The diagram cannot be drawn, line {line}: {reason}",
   "mermaid.wrong": "The diagram cannot be drawn: {reason}",
-  "mermaid.large": "Diagrams of more than {count} characters are not drawn"
+  "mermaid.large": "Diagrams of more than {count} characters are not drawn",
+  "template.file": "Mermaid Diagram…"
 }

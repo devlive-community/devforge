@@ -27,6 +27,7 @@ fn action(id: &str, command: &str, groups: &[&str]) -> ActionDef {
         role: None,
         when: None,
         keybinding: None,
+        icon: None,
         placements: placements(groups),
     }
 }

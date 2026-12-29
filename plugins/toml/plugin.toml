@@ -62,3 +62,10 @@ type = "boolean"
 default = true
 title = "settings.schemaDownload"
 description = "settings.schemaDownload.hint"
+
+# What New in the project view makes.
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "file"
+text = "template.file"
+extension = "toml"
+icon = "file-cog"

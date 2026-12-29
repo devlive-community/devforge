@@ -1584,6 +1584,7 @@ pub fn action_def(plugin: &PluginId, action: &ActionDecl) -> Result<ActionDef> {
         role: None,
         when: when(plugin, action.when.as_deref())?,
         keybinding: action.keybinding.clone(),
+        icon: None,
         placements: placements(plugin, &action.groups)?,
     })
 }

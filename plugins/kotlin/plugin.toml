@@ -108,3 +108,57 @@ x-detect = "settings"
 default = ""
 title = "settings.server"
 description = "settings.server.hint"
+
+# What New in the project view makes.
+[[extensions."org.devlive.devforge.platform.actionGroup"]]
+id = "ProjectView.Popup.New.Kotlin"
+text = "plugin.kotlin.name"
+popup = true
+groups = ["ProjectView.Popup.New.Languages"]
+
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "class"
+text = "template.class"
+extension = "kt"
+icon = "file-code"
+group = "ProjectView.Popup.New.Kotlin"
+body = "#if ($PACKAGE$)package $PACKAGE$\n\n#endclass $NAME$ {\n    $END$\n}\n"
+
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "data"
+text = "template.data"
+extension = "kt"
+icon = "file-code"
+group = "ProjectView.Popup.New.Kotlin"
+body = "#if ($PACKAGE$)package $PACKAGE$\n\n#enddata class $NAME$($END$)\n"
+
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "interface"
+text = "template.interface"
+extension = "kt"
+icon = "file-code"
+group = "ProjectView.Popup.New.Kotlin"
+body = "#if ($PACKAGE$)package $PACKAGE$\n\n#endinterface $NAME$ {\n    $END$\n}\n"
+
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "object"
+text = "template.object"
+extension = "kt"
+icon = "file-code"
+group = "ProjectView.Popup.New.Kotlin"
+body = "#if ($PACKAGE$)package $PACKAGE$\n\n#endobject $NAME$ {\n    $END$\n}\n"
+
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "file"
+text = "template.file"
+extension = "kt"
+icon = "file-code"
+group = "ProjectView.Popup.New.Kotlin"
+body = "#if ($PACKAGE$)package $PACKAGE$\n\n#end$END$"
+
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "script"
+text = "template.script"
+extension = "kts"
+icon = "file-code"
+group = "ProjectView.Popup.New.Kotlin"

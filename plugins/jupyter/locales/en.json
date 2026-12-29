@@ -79,5 +79,6 @@
   "export.done": "Exported to {path}",
   "error.jupyter.look-failed": "The code could not be looked at: {reason}",
   "error.jupyter.jedi-missing": "Going to definitions needs the package jedi, which comes with ipykernel",
-  "error.jupyter.export-failed": "{path} could not be written: {reason}"
+  "error.jupyter.export-failed": "{path} could not be written: {reason}",
+  "template.notebook": "Jupyter Notebook…"
 }
