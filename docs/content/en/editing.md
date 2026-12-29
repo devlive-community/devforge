@@ -364,7 +364,9 @@ The list at the top of the Agent window has DevForge's own agent and those insta
 
 They are found by themselves. **Settings › AI › Tools and MCP** shows where, and lets you choose another program. Other agents that speak the Agent Client Protocol go under **Other agents** there. These agents read files by themselves, so the AI ignore list does not hold for them.
 
-**Read the agents' earlier conversations**, off at first, lists what you said with them in this project before, also outside DevForge. The clock button in the window then opens one, to go on with it.
+**Read the agents' earlier conversations**, off at first, lists what you said with them in this project before, also outside DevForge. The clock button in the window then opens one, to go on with it; type part of a title to find one.
+
+The button below the text box chooses the agent's model; it is kept for the next sessions with that agent, and the agent's own settings stay as they are. Add pictures with the button beside it, or paste or drop them. The line above shows the tokens the session took, how full its context is, and the cost, as far as the agent tells. With a subscription, that cost is not what you pay.
 
 ### Model and usage
 
