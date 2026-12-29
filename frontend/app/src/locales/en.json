@@ -2715,7 +2715,7 @@
         "rollbackTo": "Go back before this",
         "rollbackAll": "Take back the whole session",
         "sub": "Sub-agent",
-        "rollbackSub": "Take back only this sub-agent’s changes",
+        "rollbackSub": "Take back this sub-agent only",
         "rolledBack": "Taken back",
         "status": {
           "added": "Added",

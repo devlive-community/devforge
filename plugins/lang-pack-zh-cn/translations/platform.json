@@ -2715,7 +2715,7 @@
         "rollbackTo": "回到这一步之前",
         "rollbackAll": "撤回整个会话",
         "sub": "子 Agent",
-        "rollbackSub": "只撤回这个子 Agent 的改动",
+        "rollbackSub": "只撤回这个子 Agent",
         "rolledBack": "已撤回",
         "status": {
           "added": "新增",

@@ -733,9 +733,9 @@ test("a sub-agent that may changes files, each approved by name and taken back a
     await window.getByRole("button", { name: "Review changes" }).click();
     const review = page.getByRole("dialog", { name: "Changes of this session" });
     const step = review.getByRole("listitem").filter({ hasText: "Login page" });
-    await step.getByRole("button", { name: "Take back only this sub-agent’s changes" }).waitFor();
+    await step.getByRole("button", { name: "Take back this sub-agent only" }).waitFor();
     if (process.env.CLICK_SHOTS) await page.screenshot({ path: join(process.env.CLICK_SHOTS, "sub-review.png") });
-    await step.getByRole("button", { name: "Take back only this sub-agent’s changes" }).click();
+    await step.getByRole("button", { name: "Take back this sub-agent only" }).click();
     await page.getByRole("button", { name: "Take back", exact: true }).click();
     await step.getByText("Taken back").waitFor();
     assert.deepEqual([await read("a.txt"), await read("b.txt")], ["x\n", "new b.txt\n"]);

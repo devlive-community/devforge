@@ -136,7 +136,7 @@ export function AgentReview({ review }: { review: { files: FileReview[]; checkpo
                         {first ? (
                           <button
                             type="button"
-                            className="self-start rounded text-fg-muted hover:text-fg hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            className="self-start rounded text-left text-fg-muted hover:text-fg hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                             onClick={() => ask(checkpoint, true)}
                           >
                             {t("ai.agent.review.rollbackSub")}
