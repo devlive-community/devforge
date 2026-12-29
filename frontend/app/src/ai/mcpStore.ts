@@ -61,10 +61,13 @@ export async function restartMcp(name?: string): Promise<void> {
   useMcp.setState((state) => ({ busy: false, servers: state.servers === null ? null : (servers ?? state.servers) }));
 }
 
+let signIns = 0;
+
 /** Has the user sign in to `name` in their browser; the list shows what became of it. */
 export async function signIn(name: string): Promise<void> {
   const root = workspace();
   if (root === null) return;
+  const own = ++signIns;
   useMcp.setState({ signing: name });
   try {
     const servers = await call<McpServer[]>("aiMcp/signIn", {
@@ -77,7 +80,8 @@ export async function signIn(name: string): Promise<void> {
   } catch (reason) {
     if ((reason as DfpError).code !== "cancelled") toast({ title: errorText(reason), tone: "danger" });
   }
-  useMcp.setState((state) => (state.signing === name ? { signing: null } : {}));
+  // One that was stopped may end after the next has begun.
+  if (own === signIns) useMcp.setState({ signing: null });
 }
 
 export function stopSignIn(): void {
