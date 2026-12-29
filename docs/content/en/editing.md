@@ -286,7 +286,7 @@ What the AI Agent changes in your files is marked in the editor until you have l
 - For a longer task the agent keeps a list of its steps above the text box and marks each one as it goes.
 - Type into the text box and choose **Add** to give it more to consider while it works. It takes that along with its next step. If it ends before that, your text is put back into the box.
 
-- When several parts of a large project have to be understood, it can have up to four questions looked into at the same time, each by an agent of its own. These only read files; the call shows how each one is getting on. They count towards your use of the model. They use the one of the agent unless you choose another for **Sub-agents** under **Settings › AI › Models**, such as a faster or cheaper one.
+- When several parts of a large project have to be understood, it can have up to four questions looked into at the same time, each by an agent of its own. These only read files, except for agents of your own that you let change them; the call shows how each one is getting on. They count towards your use of the model. They use the one of the agent unless you choose another for **Sub-agents** under **Settings › AI › Models**, such as a faster or cheaper one.
 
 ### Commands that run along
 
@@ -442,9 +442,16 @@ Type `/` in the text box for what is asked often. Every project has `/explain`, 
 
 - A **command** is a file `commands/<name>.md` in the agent's folder. `/<name> words` stands for its text; `$ARGUMENTS` in it is replaced by the words. One in a folder has the folder in its name: `commands/git/commit.md` is `/git:commit`.
 - A **skill** is a file `skills/<name>/SKILL.md` there that explains how to do something, such as making a release. The agent is told what each skill is about and reads the one a task needs by itself; `/<name>` gives it one directly.
-- An **agent** is a file `agents/<name>.md` there that says how one kind of question is to be looked into, such as security or performance. The AI Agent has it answer such questions, several at the same time if need be, without your asking for it; `/<name> words` has it look into the words. It only reads. Files made for Claude Code work too: their `tools` and `model` lines are left aside.
+- An **agent** is a file `agents/<name>.md` there that says how one kind of question is to be looked into, such as security or performance. The AI Agent has it answer such questions, several at the same time if need be, without your asking for it; `/<name> words` has it look into the words. It only reads, until you let it change files; see below. Files made for Claude Code work too: their `tools` and `model` lines are left aside.
 
 All may begin with a line `description: …` between two lines of `---`. None can allow the agent more than the mode does.
+
+To let an agent of yours change files, click the pencil next to it under **Settings › AI › Agent › Skills, agents and commands**. The AI Agent can then give it a part of a change, and several of them parts in different files at the same time:
+
+- It can edit files and make new ones, and cannot delete, move, or run commands.
+- The mode decides on each change as it does for the AI Agent. Where you are asked, the card names the sub-agent, and you approve its changes one by one: “Approve all” for the AI Agent does not count for it.
+- While they work, a file belongs to the first of them that changes it. None can change a file it has not read, or one that changed since it read it.
+- **Review changes** names the sub-agent of each step and can take back only what that one changed, as long as nothing else changed those files since.
 
 ### Pictures and the web
 
