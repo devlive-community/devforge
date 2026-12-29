@@ -491,6 +491,8 @@
       "dirty": "文档有未保存的修改",
       "exists": "{path} 已经打开",
       "unknown": "该文档已不再打开",
+      "unknown-kind": "不知道如何打开 {path}",
+      "outside": "{path} 会用其他程序打开",
       "version-conflict": "文档在此期间已被修改，请重试"
     },
     "vfs": {
@@ -567,6 +569,7 @@
       "timeout": "读取 {path} 的文字超时"
     },
     "file": {
+      "runs": "{path} 是程序或脚本，打开会直接运行它。如确有需要，请在文件管理器中打开",
       "exists": "{path} 已存在",
       "name-invalid": "“{name}”不能作为文件名",
       "not-found": "找不到 {path}",
@@ -1036,6 +1039,7 @@
     "closeTabsToRight": "关闭右侧标签页",
     "reopenClosedTab": "重新打开关闭的标签页",
     "closeAllTabs": "关闭所有标签页",
+    "openWith": "打开方式…",
     "copyPath": "复制路径",
     "newFile": "文件…",
     "newFolder": "文件夹…",
@@ -1356,6 +1360,8 @@
       "indentGuides": "显示缩进参考线",
       "indentGuidesHint": "沿每个缩进的代码块画一条竖线，光标所在的代码块加深",
       "bracketColors": "按层级给括号着色",
+      "fileTypes": "文件类型",
+      "fileTypesHint": "按扩展名指定打开方式。遇到无法识别的类型时，打开文件会询问您。",
       "bracketColorsHint": "同一对括号颜色相同；字符串和注释中的括号不着色",
       "todoWords": "待办标记词",
       "todoWordsHint": "在 TODO 窗口中列出，并在编辑器中着色。按整词查找，区分大小写"
@@ -1978,6 +1984,25 @@
     "step": "当前步骤",
     "log": "日志",
     "noLog": "暂无日志"
+  },
+  "openWith": {
+    "title": "打开 {name}",
+    "hint": "以后 {kind} 文件都会这样打开。可以用文件右键菜单中的“打开方式”，或在编辑器设置中修改。",
+    "ways": "打开方式",
+    "text": "文本",
+    "textHint": "按纯文本打开",
+    "like": "其他类型",
+    "likeHint": "使用该类文件的着色和辅助功能",
+    "bytes": "字节",
+    "bytesHint": "逐字节查看，不能修改",
+    "system": "其他程序",
+    "systemHint": "用系统中打开此类文件的程序",
+    "kind": "文件类型",
+    "noKind": "没有这种类型；也可以直接输入扩展名，如 .json",
+    "change": "{kind} 文件的打开方式",
+    "remove": "打开 {kind} 文件时重新询问",
+    "add": "添加文件类型",
+    "open": "打开"
   },
   "quit": {
     "title": "退出 {app}？",
