@@ -8,14 +8,23 @@ import { ShareHandle } from "../editor/ShareHandle.tsx";
 import type { PreviewLayout } from "./layoutModel.ts";
 import { setPreviewShare, usePreviewShare } from "./layouts.ts";
 
-export function PreviewPanel({ path, layout, focus, children }: { path: string; layout: PreviewLayout; focus: boolean; children: ReactNode }) {
+interface Props {
+  path: string;
+  layout: PreviewLayout;
+  focus: boolean;
+  /** Asked when it would take the focus. */
+  mayFocus: () => boolean;
+  children: ReactNode;
+}
+
+export function PreviewPanel({ path, layout, focus, mayFocus, children }: Props) {
   const { t } = useTranslation();
   const share = usePreviewShare(path);
   const panel = useRef<HTMLDivElement>(null);
   const alone = layout === "only";
   // Without the text the keys scroll the preview.
   useEffect(() => {
-    if (alone && focus) (panel.current?.querySelector<HTMLElement>('[tabindex="0"]') ?? panel.current)?.focus({ preventScroll: true });
+    if (alone && focus && mayFocus()) (panel.current?.querySelector<HTMLElement>('[tabindex="0"]') ?? panel.current)?.focus({ preventScroll: true });
   }, [alone, focus]);
   return (
     <>

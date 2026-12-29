@@ -116,3 +116,28 @@ test("several files are selected, copied, cut, pasted and deleted together", asy
     await app.close();
   }
 });
+
+test("a file shown by a single click leaves the keys to the tree", async () => {
+  const app = await open({ "a.txt": "a\n", "b.txt": "b\n", "c.txt": "c\n" });
+  const { page } = app;
+  const row = (name: string) => page.getByRole("treeitem", { name, exact: true });
+  const chosen = () => page.getByRole("tree").locator('[aria-selected="true"]').allTextContents();
+  try {
+    await row("a.txt").waitFor({ timeout: 30_000 });
+    // Another editor had the focus before.
+    await row("a.txt").dblclick();
+    await page.locator(".cm-editor.cm-focused").waitFor();
+    await row("b.txt").click();
+    await page.locator(".cm-line:visible", { hasText: /^b$/ }).waitFor();
+    // Long enough for an editor to take it.
+    await page.waitForTimeout(500);
+    await page.keyboard.press("Shift+ArrowDown");
+    await page.getByRole("treeitem", { selected: true }).nth(1).waitFor();
+    assert.deepEqual(await chosen(), ["b.txt", "c.txt"]);
+    // Opened for good, it takes the keys.
+    await row("c.txt").dblclick();
+    await page.locator(".cm-editor.cm-focused .cm-line", { hasText: /^c$/ }).waitFor();
+  } finally {
+    await app.close();
+  }
+});

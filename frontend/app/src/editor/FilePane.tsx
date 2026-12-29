@@ -11,6 +11,7 @@ import { errorText } from "../errors.ts";
 import { PluginModule } from "../workbench/PluginModule.tsx";
 import type { FileEditorInfo } from "./fileEditorFor.ts";
 import { FILE_COMMAND, OWN_UNDO } from "./filePanes.ts";
+import { mayTakeFocus } from "./focus.ts";
 import { allTabs, type Tab } from "./layout.ts";
 import { whileSaving } from "./saving.ts";
 import { attachCommands, attachEditor, documentCall, editorSource, useEditor } from "./store.ts";
@@ -135,8 +136,8 @@ export function FilePane({ tab, editor, visible, focus }: { tab: Tab; editor: Fi
     };
   }, [start]);
   useEffect(() => {
-    if (visible && focus && !box.current?.contains(document.activeElement)) box.current?.focus();
-  }, [visible, focus]);
+    if (visible && focus && mayTakeFocus(tab) && !box.current?.contains(document.activeElement)) box.current?.focus();
+  }, [visible, focus, tab.preview]);
   useEffect(() => {
     const at = box.current;
     if (!at) return undefined;

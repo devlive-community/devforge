@@ -41,6 +41,7 @@ import { loadNamespaces, pluginText } from "../i18n.ts";
 import { Breadcrumbs } from "./Breadcrumbs.tsx";
 import { kindOf } from "./fileKinds.ts";
 import { showCodePicture } from "../codePicture/CodePicture.tsx";
+import { mayTakeFocus } from "./focus.ts";
 import { grammarFor } from "./grammars.ts";
 import type { Tab } from "./layout.ts";
 import { whileSaving } from "./saving.ts";
@@ -1434,8 +1435,8 @@ export function EditorPane({
   }, [tab.key]);
 
   useEffect(() => {
-    if (visible && focus && !alone) editor.current?.view.focus();
-  }, [visible, focus, alone]);
+    if (visible && focus && !alone && mayTakeFocus(tab)) editor.current?.view.focus();
+  }, [visible, focus, alone, tab.preview]);
 
   // Shown again: a place it was asked to show while hidden.
   useEffect(() => {
@@ -1460,7 +1461,7 @@ export function EditorPane({
         {/* Not taken away while only the preview shows: it keeps its place, which the preview follows. */}
         <div ref={host} className={cn(alone ? "invisible absolute inset-0" : "min-h-0 min-w-0 flex-1", "overflow-hidden")} />
         {layout !== "editor" && shownEditor && (
-          <PreviewPanel path={tab.document.path} layout={layout} focus={visible && focus}>
+          <PreviewPanel path={tab.document.path} layout={layout} focus={visible && focus} mayFocus={() => mayTakeFocus(tab)}>
             {kind === "markdown" && <MarkdownPreview path={tab.document.path} editor={shownEditor} />}
             {kind === "table" && <TablePreview editor={shownEditor} />}
             {kind === "block" && <BlockPreview path={tab.document.path} name={tab.document.name} editor={shownEditor} />}

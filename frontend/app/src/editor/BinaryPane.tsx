@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 import { PluginModule } from "../workbench/PluginModule.tsx";
 import { binaryFile } from "./binaryFile.ts";
 import { useFileEditor } from "./fileEditors.ts";
+import { mayTakeFocus } from "./focus.ts";
 import { useFreshSize } from "./freshSize.ts";
 import type { Tab } from "./layout.ts";
 import { openAsText } from "./store.ts";
@@ -20,8 +21,8 @@ export function BinaryPane({ group, tab, visible, focus }: { group: string; tab:
   // Another one once the file has changed on disk, so that the viewer reads it anew.
   const given = useMemo(() => ({ file: binaryFile(tab.document.path, tab.document.name, size) }), [tab.document.path, size, turn]);
   useEffect(() => {
-    if (visible && focus && !box.current?.contains(document.activeElement)) box.current?.focus();
-  }, [visible, focus]);
+    if (visible && focus && mayTakeFocus(tab) && !box.current?.contains(document.activeElement)) box.current?.focus();
+  }, [visible, focus, tab.preview]);
   return (
     <div ref={box} tabIndex={-1} className={cn("flex min-h-0 min-w-0 flex-1 flex-col outline-none", !visible && "hidden")}>
       {editor ? (
