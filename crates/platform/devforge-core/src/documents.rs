@@ -70,6 +70,8 @@ struct Document {
     text: TextBuffer,
     version: u64,
     saved_version: u64,
+    /// The text the file had when it was last read or written here.
+    saved_text: TextBuffer,
     format: TextFormat,
     lossy: bool,
     open_count: usize,
@@ -174,6 +176,7 @@ impl DocumentManager {
         let id = DocumentId(state.next_id);
         let document = Document {
             path: path.clone(),
+            saved_text: TextBuffer::new(&decoded.text),
             text: TextBuffer::new(&decoded.text),
             version: 0,
             saved_version: 0,
@@ -278,14 +281,15 @@ impl DocumentManager {
             let document = state.documents.get(&id).ok_or_else(|| unknown(id))?;
             (
                 document.path.clone(),
-                document.text.to_string(),
+                document.text.clone(),
                 document.format.clone(),
                 document.version,
             )
         };
-        self.vfs.save_text(&path, &text, &format)?;
+        self.vfs.save_text(&path, &text.to_string(), &format)?;
         if let Some(document) = self.lock().documents.get_mut(&id) {
             document.saved_version = version;
+            document.saved_text = text;
             document.lossy = false;
         }
         Ok(())
@@ -308,11 +312,21 @@ impl DocumentManager {
         let (version, _) = self.apply(id, None, &[edit], EditOrigin::Reload)?;
         if let Some(document) = self.lock().documents.get_mut(&id) {
             document.saved_version = version;
+            document.saved_text = document.text.clone();
             document.format = decoded.format;
             document.lossy = decoded.lossy;
         }
         self.undo.clear(&id.to_string());
         Ok(version)
+    }
+
+    /// Whether the file on disk still has the text it was last read or written with here, so
+    /// that saving takes nothing away that something else wrote. Fails when it cannot be read.
+    pub fn untouched_on_disk(&self, id: DocumentId, fallback_encoding: &str) -> Result<bool> {
+        let on_disk = self.on_disk(id, fallback_encoding)?;
+        let state = self.lock();
+        let document = state.documents.get(&id).ok_or_else(|| unknown(id))?;
+        Ok(document.saved_text.to_string() == on_disk.text)
     }
 
     /// The text and format of the file on disk, read as [`reload`](Self::reload) would.

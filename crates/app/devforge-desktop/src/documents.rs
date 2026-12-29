@@ -106,6 +106,13 @@ struct IdParams {
 }
 
 #[derive(Debug, Deserialize)]
+struct UnaskedParams {
+    /// All of the window's documents when missing.
+    #[serde(default)]
+    ids: Option<Vec<DocumentId>>,
+}
+
+#[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct EditParams {
     id: DocumentId,
@@ -174,6 +181,9 @@ type Discarded = Box<dyn Fn(&str, &str) + Send + Sync>;
 struct Recovery {
     restorer: std::sync::OnceLock<Restorer>,
     discarded: std::sync::OnceLock<Discarded>,
+    /// Documents whose text is from an earlier run and was not saved since: their file may have
+    /// changed in between.
+    restored: Mutex<std::collections::HashSet<DocumentId>>,
 }
 
 impl std::fmt::Debug for Recovery {
@@ -548,6 +558,7 @@ impl Documents {
                 EditOrigin::Reload,
                 None,
             )?;
+            lock(&self.recovery.restored).insert(snapshot.id);
             return self.get(snapshot.id);
         }
         Ok(document)
@@ -831,6 +842,7 @@ impl Documents {
 
     pub fn save(&self, id: DocumentId) -> Result<()> {
         self.manager.save(id)?;
+        lock(&self.recovery.restored).remove(&id);
         let version = self.manager.snapshot(id).map_or(0, |s| s.version);
         self.listeners
             .notify(SAVED, json!({ "id": id, "version": version }));
@@ -930,6 +942,36 @@ impl Documents {
         Ok(dirty.len())
     }
 
+    /// Saves, without the user having asked, the documents `window` shows that have unsaved
+    /// changes; only those in `ids` when given. A document stays unsaved where saving could
+    /// lose something: its file changed on disk or is gone, some of its bytes could not be
+    /// read as text, or its text is from an earlier run. Returns the files that changed on disk.
+    pub fn save_unasked(&self, window: &str, ids: Option<&[DocumentId]>) -> Result<Vec<String>> {
+        let shown = lock(&self.shadows)
+            .opened
+            .get(window)
+            .cloned()
+            .unwrap_or_default();
+        let mut changed = Vec::new();
+        for id in self.manager.dirty_documents() {
+            if !shown.contains(&id) || ids.is_some_and(|ids| !ids.contains(&id)) {
+                continue;
+            }
+            let Some(snapshot) = self.manager.snapshot(id) else {
+                continue;
+            };
+            if snapshot.lossy || lock(&self.recovery.restored).contains(&id) {
+                continue;
+            }
+            match self.manager.untouched_on_disk(id, FALLBACK_ENCODING) {
+                Ok(true) => self.save(id)?,
+                Ok(false) => changed.push(info(&snapshot).path),
+                Err(error) => tracing::debug!(code = error.code(), "a document was not saved"),
+            }
+        }
+        Ok(changed)
+    }
+
     /// Saves the documents under `folder` with unsaved changes.
     pub fn save_under(&self, folder: &Path) -> Result<()> {
         for id in self.manager.dirty_documents() {
@@ -1004,6 +1046,7 @@ impl Documents {
             return Ok(false);
         }
         lock(&self.shadows).texts.remove(&id);
+        lock(&self.recovery.restored).remove(&id);
         for hook in lock(&self.closed.0).iter() {
             hook(id);
         }
@@ -1086,6 +1129,12 @@ impl Documents {
             let params: IdParams = from_value(params)?;
             this.save(params.id)?;
             Ok(Value::Null)
+        })?;
+        let (this, label) = (Arc::clone(self), window.to_string());
+        router.request("documents/saveUnasked", move |params, _context| {
+            let params: UnaskedParams = from_value(params)?;
+            let changed = this.save_unasked(&label, params.ids.as_deref())?;
+            Ok(json!({ "changedOnDisk": changed }))
         })?;
         let (this, label) = (Arc::clone(self), window.to_string());
         router.request("document/close", move |params, _context| {

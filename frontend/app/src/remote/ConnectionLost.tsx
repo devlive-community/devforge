@@ -19,6 +19,9 @@ interface Lost {
 
 const useLost = create<{ lost: Lost | null }>()(() => ({ lost: null }));
 
+/** Whether the core cannot be reached now. */
+export const connectionLost = () => useLost.getState().lost !== null;
+
 export async function connectRemote(): Promise<void> {
   const client = await core();
   client?.subscribe("remote/lost", (params) => useLost.setState({ lost: params as Lost }));

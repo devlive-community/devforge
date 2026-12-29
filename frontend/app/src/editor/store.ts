@@ -19,6 +19,7 @@ import i18n, { hasPluginText, pluginText } from "../i18n.ts";
 import { isPicture } from "../preview/kinds.ts";
 import { useWorkbench } from "../workbench/store.ts";
 import { selectInProject } from "../workbench/selectIn.ts";
+import { changed, saveLeft, watchLeaving } from "./autosave.ts";
 import { remember, takeLast, type ClosedFile } from "./closed.ts";
 import { showFileStructure } from "./FileStructure.tsx";
 import { useSettings } from "../settings/store.ts";
@@ -381,10 +382,21 @@ export async function reopenClosed(): Promise<void> {
   }
 }
 
+/** Saves the documents of tabs about to close where that is done without asking; gives the tabs of `typed` that may still be unsaved. */
+async function saveClosing(groupId: string, keys: readonly string[], typed: Set<string>): Promise<Set<string>> {
+  const { layout, dirty } = useEditor.getState();
+  const unsaved = (layout.groups[groupId]?.tabs ?? []).filter((tab) => keys.includes(tab.key) && (dirty[tab.document.id] || typed.has(tab.key)));
+  if (unsaved.length === 0) return typed;
+  await saveLeft(() => Promise.resolve(), unsaved.map((tab) => tab.document.id));
+  const now = useEditor.getState().dirty;
+  return new Set(unsaved.filter((tab) => typed.has(tab.key) && now[tab.document.id] !== false).map((tab) => tab.key));
+}
+
 /** Closes a tab, first asking what to do with unsaved changes it would take along. */
 export async function closeTab(groupId: string, key: string): Promise<void> {
   await saved();
-  const typed = await sendTyping([key]);
+  let typed = await sendTyping([key]);
+  typed = await saveClosing(groupId, [key], typed);
   const state = useEditor.getState();
   const tab = state.layout.groups[groupId]?.tabs.find((t) => t.key === key);
   if (!tab) return;
@@ -401,7 +413,8 @@ export async function closeTab(groupId: string, key: string): Promise<void> {
  */
 export async function closeTabs(groupId: string, keys: string[]): Promise<void> {
   await saved();
-  const typed = await sendTyping(keys);
+  let typed = await sendTyping(keys);
+  typed = await saveClosing(groupId, keys, typed);
   let asked = false;
   for (const key of keys) {
     const state = useEditor.getState();
@@ -615,6 +628,7 @@ export async function connectEditor(): Promise<void> {
   client.subscribe("document/changed", (params) => {
     const change = params as ChangedParams;
     for (const receiver of receivers.get(change.id) ?? []) receiver.sync.remote(change);
+    if (change.dirty) changed(sendTyping);
     useEditor.setState((state) => ({
       dirty: { ...state.dirty, [change.id]: change.dirty },
       // Editing a preview keeps it.
@@ -658,7 +672,11 @@ export async function connectEditor(): Promise<void> {
     if (FILE_TYPES in before && values[FILE_TYPES] !== before[FILE_TYPES]) void followFileTypes(before[FILE_TYPES], values[FILE_TYPES]);
   });
   useEditor.subscribe((state, previous) => {
-    if (state.layout !== previous.layout) scheduleSave();
+    if (state.layout === previous.layout) return;
+    scheduleSave();
+    const [left, now] = [activeTab(previous.layout), activeTab(state.layout)];
+    if (left && left.document.id !== now?.document.id && state.dirty[left.document.id]) void saveLeft(sendTyping, [left.document.id]);
   });
+  watchLeaving(sendTyping);
   await restoreSession();
 }

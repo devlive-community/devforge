@@ -9,7 +9,7 @@ import { open, openFile } from "./app.ts";
 const patient = { timeout: 60_000 };
 
 test("a file is read as another encoding and converted from the status bar", async () => {
-  const app = await open({ "names.txt": "placeholder\n", "plain.txt": "a\nb\n" });
+  const app = await open({ "names.txt": "placeholder\n", "plain.txt": "a\nb\n" }, { settings: { "editor.autoSave": "off" } });
   const { page } = app;
   const path = join(app.project, "names.txt");
   // "中文" in GBK.

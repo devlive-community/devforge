@@ -1178,6 +1178,8 @@
     "modified": "Modified",
     "group": "Editor group",
     "closeTab": "Close {name}",
+    "notAutoSaved": "{name} was not saved automatically",
+    "notAutoSavedHint": "The file was changed by something else. Save it yourself to keep your text.",
     "unsavedTitle": "Save changes to {name}?",
     "unsavedHint": "Your changes are lost if you close without saving.",
     "discard": "Don't Save",
@@ -1390,6 +1392,13 @@
       "previewsHint": "How files with a preview open. The layout you choose for a file is remembered for that file.",
       "fileTypes": "File types",
       "fileTypesHint": "How files are opened by the ending of their names. Kinds nothing knows are asked about when you open one.",
+      "autoSave": "Save automatically",
+      "autoSaveHint": "Files are written without being asked for, except those that something else changed meanwhile",
+      "autoSaves": {
+        "off": "Off",
+        "leave": "When leaving the editor or the window",
+        "pause": "Also after a pause in typing"
+      },
       "bracketColorsHint": "Both brackets of a pair have the same color; those in strings and comments stay plain",
       "todoWords": "Words marked as notes",
       "todoWordsHint": "Listed in the TODO window and colored in the text. Found as whole words, with the same upper and lower case"

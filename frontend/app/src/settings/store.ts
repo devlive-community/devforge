@@ -26,6 +26,7 @@ const WATCHED = [
   "editor.bracketColors",
   "editor.inlineNotes",
   "editor.todoWords",
+  "editor.autoSave",
   "editor.fileTypes",
   "editor.previews",
   "ai.agent",

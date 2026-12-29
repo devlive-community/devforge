@@ -84,8 +84,8 @@ test("closing a tab right after saving what was typed does not ask", async () =>
   }
 });
 
-test("closing a tab right after typing asks about the change", async () => {
-  const app = await open({ "notes.txt": "one\n" });
+test("closing a tab right after typing asks about the change if nothing is saved by itself", async () => {
+  const app = await open({ "notes.txt": "one\n" }, { settings: { "editor.autoSave": "off" } });
   const { page } = app;
   try {
     await openFile(page, "notes.txt");

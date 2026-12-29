@@ -326,6 +326,15 @@ fn platform_pages() -> Vec<(&'static str, &'static str, Value)> {
                         "default": ["TODO", "FIXME"],
                         "title": "settings.editor.todoWords",
                         "description": "settings.editor.todoWordsHint", "x-order": 14
+                    },
+                    "autoSave": {
+                        "type": "string", "enum": ["off", "leave", "pause"], "default": "leave",
+                        "x-enumTitles": [
+                            "settings.editor.autoSaves.off", "settings.editor.autoSaves.leave",
+                            "settings.editor.autoSaves.pause"
+                        ],
+                        "title": "settings.editor.autoSave",
+                        "description": "settings.editor.autoSaveHint", "x-order": 17
                     }
                 }
             }),
