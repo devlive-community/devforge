@@ -551,6 +551,7 @@
     },
     "shell": {
       "save-failed": "无法保存 {path}：{reason}",
+      "picture-invalid": "无法生成图片",
       "url-invalid": "{url} 不是网页地址",
       "open-failed": "无法打开浏览器：{reason}",
       "reveal-failed": "无法打开文件管理器：{reason}"
@@ -1057,6 +1058,7 @@
     "closeAllTabs": "关闭所有标签页",
     "openWith": "打开方式…",
     "copyPath": "复制路径",
+    "codePicture": "复制为图片…",
     "newFile": "文件…",
     "newFolder": "文件夹…",
     "renameFile": "重命名…",
@@ -1385,6 +1387,8 @@
       "colorsHint": "在样式表的颜色值和其他代码里写成颜色的字符串前显示色块，点击可以选择其他颜色",
       "overview": "在滚动条旁标出位置",
       "overviewHint": "显示文件中的问题、未提交的改动、TODO 等标记和查找结果在哪里",
+      "minimap": "显示文件缩略图",
+      "minimapHint": "在右侧显示整个文件的形状，点击可跳到对应位置，拖动可滚动",
       "indentGuides": "显示缩进参考线",
       "indentGuidesHint": "沿每个缩进的代码块画一条竖线，光标所在的代码块加深",
       "bracketColors": "按层级给括号着色",
@@ -2893,6 +2897,17 @@
       "reconnect": "重新连接",
       "closeWindow": "关闭窗口"
     }
+  },
+  "codePicture": {
+    "title": "代码图片",
+    "name": "文件名",
+    "numbers": "行号",
+    "framed": "背景",
+    "copy": "复制图片",
+    "save": "保存…",
+    "copied": "图片已复制",
+    "saved": "已保存到 {path}",
+    "left": "图片最多显示 {most} 行，有 {count, plural, other {# 行}}未显示"
   },
   "macros": {
     "title": "宏",
