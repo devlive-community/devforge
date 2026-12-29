@@ -88,6 +88,63 @@ fn a_confined_command_writes_only_where_it_may() {
     assert!(run(Sandbox::Offline, refused));
 }
 
+/// A home folder beside the project with a key, a password file and something harmless.
+#[cfg(unix)]
+fn home(beside: &Path) -> Places {
+    for folder in [".ssh", ".config"] {
+        std::fs::create_dir_all(beside.join(folder)).expect("folder");
+    }
+    for file in [".ssh/id", ".netrc", ".config/plain"] {
+        std::fs::write(beside.join(file), "secret\n").expect("file");
+    }
+    let root = beside.parent().expect("base").join("a \"b\"");
+    Places::new(&root, &[], Some(beside))
+}
+
+#[cfg(unix)]
+#[test]
+fn bubblewrap_hides_keys_and_passwords() {
+    let (_temp, _root, beside) = project();
+    let told = home(&beside).wrapping(Sandbox::Project).join("\n");
+    let beside = beside.display().to_string();
+    assert!(told.contains(&format!("--tmpfs\n{beside}/.ssh")), "{told}");
+    assert!(told.contains(&format!("--ro-bind\n/dev/null\n{beside}/.netrc")));
+    assert!(!told.contains("plain") && !told.contains(".aws"));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_project_in_a_folder_of_keys_stays_open() {
+    let (_temp, _root, beside) = project();
+    let inside = beside.join(".ssh/project");
+    std::fs::create_dir_all(&inside).expect("inside");
+    assert_eq!(
+        Places::new(&inside, &[], Some(&beside)).secret,
+        Vec::<PathBuf>::new()
+    );
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn a_confined_command_reads_no_keys() {
+    let (_temp, root, beside) = project();
+    let profile = home(&beside).profile(Sandbox::Project);
+    std::os::unix::fs::symlink(beside.join(".ssh"), root.join("link")).expect("link");
+    let reads = |path: PathBuf| {
+        std::process::Command::new("/usr/bin/sandbox-exec")
+            .args(["-p", &profile, "/bin/cat"])
+            .arg(path)
+            .output()
+            .expect("run")
+            .status
+            .success()
+    };
+    assert!(reads(beside.join(".config/plain")));
+    assert!(!reads(beside.join(".ssh/id")));
+    assert!(!reads(beside.join(".netrc")));
+    assert!(!reads(root.join("link/id")), "nor through a link");
+}
+
 #[test]
 fn a_console_shows_the_command_without_what_confines_it() {
     let words = |text: &str| text.split(' ').map(String::from).collect::<Vec<_>>();

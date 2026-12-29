@@ -3,6 +3,9 @@
 //! nothing but this computer. macOS confines them with Seatbelt, Linux with bubblewrap; where
 //! there is neither, a command that should be confined does not run at all.
 //!
+//! Nor do they read the keys and passwords kept in the home folder ([`SECRETS`]): what a command
+//! reads, the model may be told.
+//!
 //! What runs outside of the sandbox later must not come from inside of it: the repository's
 //! hooks and configuration stay as they are, and Docker is out of reach, which would write
 //! anywhere.
@@ -22,12 +25,14 @@ pub fn note(sandbox: Sandbox) -> &'static str {
         Sandbox::Off => "",
         Sandbox::Project => {
             "\nCommands are confined: they can write only in the project (not to .git/hooks and \
-             .git/config), and cannot use Docker. If this failed because of that, tell the user, \
+             .git/config), and cannot use Docker or read \
+             keys and passwords in the home folder. If this failed because of that, tell the user, \
              who can change it in the settings; do not work around it."
         }
         Sandbox::Offline => {
             "\nCommands are confined: they can write only in the project (not to .git/hooks and \
-             .git/config), and cannot use the network or Docker. If this failed because of that, \
+             .git/config), and cannot use the network or \
+             Docker or read keys and passwords in the home folder. If this failed because of that, \
              tell the user, who can change it in the settings; do not work around it."
         }
     }
@@ -41,7 +46,37 @@ struct Places {
     kept: Vec<PathBuf>,
     /// The sockets of container engines.
     engines: Vec<PathBuf>,
+    /// What may not even be read.
+    secret: Vec<PathBuf>,
 }
+
+/// Keys and passwords below the home folder. Not those the build tools need for their own
+/// downloads (`.npmrc`, `.m2/settings.xml`), without which a build would fail.
+const SECRETS: &[&str] = &[
+    ".ssh",
+    ".gnupg",
+    ".aws",
+    ".azure",
+    ".config/gcloud",
+    ".config/gh",
+    ".config/op",
+    ".kube",
+    ".docker/config.json",
+    ".netrc",
+    ".git-credentials",
+    ".config/git/credentials",
+    ".pypirc",
+    ".pgpass",
+    ".my.cnf",
+    ".password-store",
+    ".local/share/keyrings",
+    ".cargo/credentials",
+    ".cargo/credentials.toml",
+    ".gem/credentials",
+    ".vault-token",
+    ".terraform.d/credentials.tfrc.json",
+    "Library/Keychains",
+];
 
 /// The build tools' caches below the home folder, none of which holds programs that others run.
 const CACHES: &[&str] = &[
@@ -112,6 +147,14 @@ impl Places {
                 .writable
                 .extend(below(CACHES).iter().filter_map(|p| real(p)));
             engines.extend(below(ENGINES));
+            // What a link leads to: that is what is opened. Never the project itself, which
+            // may lie in such a folder.
+            let project = places.writable[0].clone();
+            places.secret = below(SECRETS)
+                .iter()
+                .filter_map(|p| real(p))
+                .filter(|p| !project.starts_with(p))
+                .collect();
         }
         // A link and what it leads to: either may be asked for.
         for engine in engines {
@@ -194,6 +237,12 @@ impl Places {
                 each(&self.engines, "literal")
             ));
         }
+        if !self.secret.is_empty() {
+            lines.push(format!(
+                "(deny file-read* file-write*{})",
+                each(&self.secret, "subpath")
+            ));
+        }
         lines.join("\n")
     }
 
@@ -219,6 +268,16 @@ impl Places {
         let there = |path: &&PathBuf| std::fs::canonicalize(path).is_ok_and(|real| real == **path);
         for path in self.engines.iter().filter(there) {
             bind("--ro-bind-try", Path::new("/dev/null"), path);
+        }
+        for path in &self.secret {
+            if path.is_dir() {
+                arguments.push("--tmpfs".into());
+                arguments.push(path.display().to_string());
+            } else {
+                arguments.push("--ro-bind".into());
+                arguments.push("/dev/null".into());
+                arguments.push(path.display().to_string());
+            }
         }
         if sandbox == Sandbox::Offline {
             arguments.push("--unshare-net".into());
@@ -267,6 +326,11 @@ fn bubblewrap_works(wrapping: &[String]) -> bool {
     };
     tried.insert(wrapping.to_vec(), works);
     works
+}
+
+/// Whether commands in the project at `root` can be confined on this system.
+pub fn works(root: &Path) -> bool {
+    command(root, "true", Sandbox::Project).is_ok()
 }
 
 /// The program and arguments that run the shell's command line `line` in the project at `root`,

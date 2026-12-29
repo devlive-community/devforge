@@ -277,7 +277,7 @@ impl Scout {
         let (root, ignore, token) = (&asker.workspace, &asker.ignore, &asker.token);
         let ran = asker
             .agents
-            .run_tool(root, ignore, token, call, &|_| {})
+            .run_tool(root, ignore, token, asker.mode, call, &|_| {})
             .map(|mut answer| {
                 let Some(undo) = answer.undo.take().filter(|undo| !undo.is_empty()) else {
                     return (answer, Vec::new());
@@ -444,7 +444,9 @@ impl Host for Scout {
             let asker = &self.asker;
             let look = &|call: &Call| {
                 let (root, ignore, token) = (&asker.workspace, &asker.ignore, &asker.token);
-                asker.agents.run_tool(root, ignore, token, call, &|_| {})
+                asker
+                    .agents
+                    .run_tool(root, ignore, token, asker.mode, call, &|_| {})
             };
             let ran: Vec<Result<ToolAnswer>> = std::thread::scope(|scope| {
                 let runs: Vec<_> = some

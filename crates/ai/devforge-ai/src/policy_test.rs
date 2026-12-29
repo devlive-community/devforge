@@ -131,14 +131,26 @@ fn commands_are_confined_as_the_strictest_layer_says() {
         ..Layer::default()
     };
     let of = |layers: &[(Source, Layer)]| Policy::resolve(layers, true);
-    assert_eq!(of(&[]).sandbox, Sandbox::Off);
+    assert_eq!(of(&[]).sandbox, None);
     let user = (Source::User, with(Sandbox::Offline));
     let project = (Source::Project, with(Sandbox::Off));
-    assert_eq!(of(&[user, project]).sandbox, Sandbox::Offline);
+    assert_eq!(of(&[user, project]).sandbox, Some(Sandbox::Offline));
     let organization = of(&[
         (Source::Organization, with(Sandbox::Project)),
         (Source::User, with(Sandbox::Off)),
     ]);
-    assert_eq!(organization.sandbox, Sandbox::Project);
+    assert_eq!(organization.sandbox, Some(Sandbox::Project));
     assert!(organization.locked.contains("sandbox"));
+}
+
+#[test]
+fn an_agent_left_to_itself_is_confined_unless_the_user_chose() {
+    let mut policy = Policy::default();
+    assert_eq!(policy.confined(AgentMode::Auto, || true), Sandbox::Project);
+    assert_eq!(policy.confined(AgentMode::Auto, || false), Sandbox::Off);
+    assert_eq!(policy.confined(AgentMode::Edit, || true), Sandbox::Off);
+    policy.sandbox = Some(Sandbox::Off);
+    assert_eq!(policy.confined(AgentMode::Auto, || true), Sandbox::Off);
+    policy.sandbox = Some(Sandbox::Offline);
+    assert_eq!(policy.confined(AgentMode::Ask, || false), Sandbox::Offline);
 }

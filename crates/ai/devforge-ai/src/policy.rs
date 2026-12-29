@@ -94,8 +94,9 @@ pub struct Policy {
     pub web: bool,
     pub terminal: Vec<String>,
     pub agent_mode: AgentMode,
+    /// `None`: nobody chose, see [`Policy::confined`].
     #[serde(default)]
-    pub sandbox: Sandbox,
+    pub sandbox: Option<Sandbox>,
     pub roles: BTreeMap<String, Route>,
     /// What the organization set, which the user cannot change.
     pub locked: BTreeSet<String>,
@@ -110,7 +111,7 @@ impl Default for Policy {
             web: false,
             terminal: Vec::new(),
             agent_mode: AgentMode::Edit,
-            sandbox: Sandbox::Off,
+            sandbox: None,
             roles: BTreeMap::new(),
             locked: BTreeSet::new(),
         }
@@ -168,7 +169,7 @@ impl Policy {
             }
             if let Some(sandbox) = layer.sandbox {
                 set("sandbox".into());
-                policy.sandbox = policy.sandbox.max(sandbox);
+                policy.sandbox = policy.sandbox.max(Some(sandbox));
             }
             if let Some(commands) = &layer.terminal {
                 set("terminal".into());
@@ -187,6 +188,16 @@ impl Policy {
         policy.terminal.sort();
         policy.terminal.dedup();
         policy
+    }
+
+    /// How the commands of an agent in `mode` are confined where that `works`. Left to itself,
+    /// an agent whose commands nobody looks at writes only in the project.
+    pub fn confined(&self, mode: AgentMode, works: impl FnOnce() -> bool) -> Sandbox {
+        match self.sandbox {
+            Some(chosen) => chosen,
+            None if mode == AgentMode::Auto && works() => Sandbox::Project,
+            None => Sandbox::Off,
+        }
     }
 
     /// Whether requests may go to `provider`. Errors: `ai.disabled`, `ai.provider-not-allowed`

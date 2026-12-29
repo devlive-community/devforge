@@ -1703,8 +1703,9 @@
       "mcpServers": "MCP servers",
       "mcpServersHint": "Servers whose tools the agent may call, each under its name: a program with command, args and env, or a server over HTTP with url and headers. Write $'{env:NAME}' for a value kept in an environment variable.",
       "sandbox": "Confine the agent’s commands",
-      "sandboxHint": "Commands the agent runs write only in the project, temporary folders, and build caches, and cannot use Docker. On macOS, and on Linux with bubblewrap installed; elsewhere they do not run while this is on. A project or your organization can only make it stricter.",
+      "sandboxHint": "Confined commands write only in the project, temporary folders, and build caches, cannot use Docker, and cannot read keys and passwords in your home folder, such as ~/.ssh. On macOS, and on Linux with bubblewrap installed; elsewhere they do not run if you chose to confine them. A project or your organization can only make it stricter.",
       "sandboxes": {
+        "auto": "In auto mode, write only in the project",
         "off": "Off",
         "project": "Write only in the project",
         "offline": "Also without network"

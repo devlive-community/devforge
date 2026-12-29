@@ -692,8 +692,8 @@ fn platform_pages() -> Vec<(&'static str, &'static str, Value)> {
                     },
                     // See ai_sandbox.rs.
                     "sandbox": {
-                        "type": "string", "enum": ["off", "project", "offline"], "default": "off",
-                        "x-enumTitles": ["settings.ai.sandboxes.off", "settings.ai.sandboxes.project", "settings.ai.sandboxes.offline"],
+                        "type": "string", "enum": ["auto", "off", "project", "offline"], "default": "auto",
+                        "x-enumTitles": ["settings.ai.sandboxes.auto", "settings.ai.sandboxes.off", "settings.ai.sandboxes.project", "settings.ai.sandboxes.offline"],
                         "x-group": "agent",
                         "title": "settings.ai.sandbox",
                         "description": "settings.ai.sandboxHint", "x-order": 6

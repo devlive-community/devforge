@@ -720,7 +720,8 @@ impl Agents {
             token,
             open_text,
             tell: &|_| {},
-            sandbox: self.sandbox(workspace),
+            // Nothing runs here: only what reads gets this far.
+            sandbox: self.sandbox(workspace, AgentMode::Ask),
         };
         let mut answer = tool.run(&cx, input)?;
         answer.undo = None;
@@ -1209,6 +1210,7 @@ impl Agents {
         workspace: &Path,
         ignore: &Ignore,
         token: &CancellationToken,
+        mode: AgentMode,
         call: &Call,
         tell: &dyn Fn(&[Progress]),
     ) -> Result<crate::ai_tools::ToolAnswer> {
@@ -1217,24 +1219,28 @@ impl Agents {
             .into_iter()
             .find(|tool| tool.spec().def.name == call.name)
             .ok_or_else(|| Error::new("ai.tool-unknown").with("tool", call.name.as_str()))?;
-        self.with_tools(workspace, ignore, token, tell, |cx| {
+        self.with_tools(workspace, ignore, token, mode, tell, |cx| {
             tool.run(cx, &call.input)
         })
     }
 
-    /// What tools are given, for as long as `act` takes.
-    /// How the commands run in `workspace` are confined: most, when its policy cannot be read.
-    fn sandbox(&self, workspace: &Path) -> devforge_ai::Sandbox {
+    /// How the commands an agent in `mode` runs in `workspace` are confined: most, when its
+    /// policy cannot be read.
+    fn sandbox(&self, workspace: &Path, mode: AgentMode) -> devforge_ai::Sandbox {
         self.egress
             .policy(Some(workspace))
-            .map_or(devforge_ai::Sandbox::Offline, |policy| policy.sandbox)
+            .map_or(devforge_ai::Sandbox::Offline, |policy| {
+                policy.confined(mode, || crate::ai_sandbox::works(workspace))
+            })
     }
 
+    /// What tools are given, for as long as `act` takes.
     fn with_tools<T>(
         &self,
         workspace: &Path,
         ignore: &Ignore,
         token: &CancellationToken,
+        mode: AgentMode,
         tell: &dyn Fn(&[Progress]),
         act: impl FnOnce(&ToolCx<'_>) -> T,
     ) -> T {
@@ -1249,7 +1255,7 @@ impl Agents {
             token,
             open_text,
             tell,
-            sandbox: self.sandbox(workspace),
+            sandbox: self.sandbox(workspace, mode),
         })
     }
 
@@ -2314,10 +2320,14 @@ impl By<'_> {
                 .iter()
                 .map(|change| change.path.clone())
                 .collect();
-            let mut errors =
-                agents.with_tools(self.workspace, self.ignore, self.token, &|_| {}, |cx| {
-                    crate::ai_code_tools::errors_in(code, cx, &files)
-                });
+            let mut errors = agents.with_tools(
+                self.workspace,
+                self.ignore,
+                self.token,
+                AgentMode::Ask,
+                &|_| {},
+                |cx| crate::ai_code_tools::errors_in(code, cx, &files),
+            );
             if !errors.is_empty() {
                 errors.truncate(ERRORS_TOLD);
                 told.push_str(&format!("\n{ERRORS}\n{}", errors.join("\n")));
@@ -2421,9 +2431,14 @@ fn carry(asker: &crate::ai_subagents::Asker, call: &Call) -> Ran {
         }
         *told = parts.to_vec();
     };
-    let ran = asker
-        .agents
-        .run_tool(&asker.workspace, &asker.ignore, &asker.token, call, &tell);
+    let ran = asker.agents.run_tool(
+        &asker.workspace,
+        &asker.ignore,
+        &asker.token,
+        asker.mode,
+        call,
+        &tell,
+    );
     if ran.is_err() {
         // What was still going on ended with the call.
         let parts: Vec<Progress> = told.borrow().clone();
