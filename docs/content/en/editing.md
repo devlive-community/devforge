@@ -268,7 +268,7 @@ What the AI Agent changes in your files is marked in the editor until you have l
 - For a longer task the agent keeps a list of its steps above the text box and marks each one as it goes.
 - Type into the text box and choose **Add** to give it more to consider while it works. It takes that along with its next step. If it ends before that, your text is put back into the box.
 
-- When several parts of a large project have to be understood, it can have up to four questions looked into at the same time, each by an agent of its own. These only read files; the call shows how each one is getting on. They use the same model and count towards your use of it.
+- When several parts of a large project have to be understood, it can have up to four questions looked into at the same time, each by an agent of its own. These only read files; the call shows how each one is getting on. They count towards your use of the model. They use the one of the agent unless you choose another for **Sub-agents** under **Settings › AI › Models**, such as a faster or cheaper one.
 
 ### Commands that run along
 
@@ -359,9 +359,15 @@ Commands, skills, rules, and memory lie in a folder of the project, `.devforge` 
 
 The files cannot allow what the mode or you do not: changes and commands need the same approval as before. Files listed in `.devforge/aiignore` are not read.
 
+### Manage skills, agents and commands
+
+**Settings › AI › Agent › Skills, agents and commands** lists what the agent finds now, in the open project or for all your projects: skills, agents, commands, rules and memory. Click one to edit it, or remove it, which moves it to the trash. **New…** asks for a name and what it is for, and opens the file for you to write. The button beside it copies a skill from a folder that holds a `SKILL.md`.
+
+If the project keeps skills in another folder, such as `.claude`, that the agent does not look at, the list says so and offers to use that folder.
+
 ### Your own folder for all projects
 
-What should count everywhere, such as how you like answers or commits, goes into a folder of your own. **Settings › AI › Your folder for all projects** shows what is in it: rules (`AGENTS.md`), commands, skills, and memory. Click an entry to open it, or remove it, which moves it to the trash. The folder is DevForge's own unless you choose another, such as `~/.claude` or `~/.codex`.
+What should count everywhere, such as how you like answers or commits, goes into a folder of your own. **Settings › AI › Agent › Your folder for all projects** names it. The folder is DevForge's own unless you choose another, such as `~/.claude` or `~/.codex`.
 
 - Where a project has a command or skill of the same name, or other rules, the project counts.
 - Ask the agent to remember something for all projects and it does so once you approve. It always asks for this, in auto mode too, because what is remembered reaches every project.
@@ -379,7 +385,7 @@ Type `/` in the text box for what is asked often. Every project has `/explain`, 
 
 - A **command** is a file `commands/<name>.md` in the agent's folder. `/<name> words` stands for its text; `$ARGUMENTS` in it is replaced by the words.
 - A **skill** is a file `skills/<name>/SKILL.md` there that explains how to do something, such as making a release. The agent is told what each skill is about and reads the one a task needs by itself; `/<name>` gives it one directly.
-- An **agent** is a file `agents/<name>.md` there that says how one kind of question is to be looked into, such as security or performance. The AI Agent has it answer such questions, several at the same time if need be, without your asking for it; `/<name> words` has it look into the words. It only reads, and uses the model of the session. Files made for Claude Code work too: their `tools` and `model` lines are left aside.
+- An **agent** is a file `agents/<name>.md` there that says how one kind of question is to be looked into, such as security or performance. The AI Agent has it answer such questions, several at the same time if need be, without your asking for it; `/<name> words` has it look into the words. It only reads. Files made for Claude Code work too: their `tools` and `model` lines are left aside.
 
 All may begin with a line `description: …` between two lines of `---`. None can allow the agent more than the mode does.
 
