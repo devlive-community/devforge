@@ -75,6 +75,12 @@ A swatch stands before each color: values in style sheets, `style` attributes, a
 
 A file that is not text says so when you open it, and “Open as text” shows it anyway. With the **Hex Viewer** plugin from the marketplace it opens as its bytes instead, however large it is: go to an offset, search for text or bytes, and select bytes to read them as numbers or copy them. The viewer does not change the file.
 
+### Office documents
+
+With the **Office Viewer** plugin from the marketplace, `.docx`, `.xlsx`, and `.pptx` files open for reading. Word documents and slides show their text, lists, tables, and pictures, not their exact layout; slides also show their notes. Workbooks show their sheets as a grid with the values saved in the file; the line above the grid shows the formula of the selected cell. Search with `⌘F` / `Ctrl+F` in the viewer, and copy text or cells.
+
+The AI reads these documents too: mention one with `@file`, or use **Ask the Agent** in the viewer for the selection or the whole document. Documents with a password and the formats from before 2007 (`.doc`, `.xls`, `.ppt`) cannot be shown.
+
 ### PDF documents
 
 With the **PDF Viewer** plugin from the marketplace, PDF documents open as their pages. Go to a page, zoom, search with `⌘F` / `Ctrl+F` in the viewer, follow links and the document's contents, and select text to copy it. A search also finds words that go over the end of a line. A document with a password asks for it; the password is not kept after the tab is closed. When the file changes on disk, such as after building it anew, the viewer reads it again and stays at the same place.
