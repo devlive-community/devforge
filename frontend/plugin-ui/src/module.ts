@@ -126,8 +126,9 @@ export interface PluginUiSdk {
    * commit message for a diff with the model of the commit role; it rejects with the IDE's AI
    * error codes (`ai.not-configured` when no model is chosen). `toAgent` shows the Agent with
    * `files` (pictures, and texts of up to 256 KiB) attached to the next message and the file at
-   * `path` mentioned in it; the user sends it. It returns false, with nothing done, when there is
-   * no Agent or `path` is not in the project; hosts from 0.3.0. Absent on hosts without AI.
+   * `path` mentioned in it; the user sends it. Of a document outside the project the text is
+   * attached, as its `textModule` gives it. It returns false, with nothing done, when there is
+   * no Agent or no text of a file outside the project; hosts from 0.3.0. Absent on hosts without AI.
    */
   ai?: {
     commitMessage(diff: string, root?: string): Promise<string>;
@@ -180,7 +181,10 @@ export interface FileEditorFile {
   onCommand(handler: (command: string) => boolean): () => void;
 }
 
-/** A file that is not text, for the component of a `fileEditor` module with `binary = true`. */
+/**
+ * A file that is not text, for the component of a `fileEditor` module with `binary = true`. The
+ * component gets another one when the file changed on disk.
+ */
 export interface BinaryFile {
   path: string;
   name: string;
