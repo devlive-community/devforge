@@ -6,7 +6,7 @@ import { Minus, Plus } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { agentHooksOf, type AgentHook } from "./schema.ts";
+import { HOOK_TIMES, agentHooksOf, type AgentHook } from "./schema.ts";
 
 const EMPTY: AgentHook = { when: "changed", command: "", files: "" };
 
@@ -24,7 +24,7 @@ export function AgentHooks({ value, disabled, onChange }: { value: unknown; disa
   const untouched = JSON.stringify(draft) === JSON.stringify(hooks[chosen] ?? EMPTY);
   const save = () => {
     const next = [...hooks];
-    next[chosen] = { when: draft.when, command: draft.command.trim(), files: draft.files.trim() };
+    next[chosen] = { when: draft.when, command: draft.command.trim(), files: draft.files.trim(), ...(draft.when === "before" ? { tools: draft.tools?.trim() ?? "" } : {}) };
     setDraft(next[chosen]);
     onChange(next);
   };
@@ -71,7 +71,7 @@ export function AgentHooks({ value, disabled, onChange }: { value: unknown; disa
           aria-label={t("settings.ai.hook.when")}
           value={draft.when}
           onValueChange={(when) => setDraft((now) => ({ ...now, when: when as AgentHook["when"] }))}
-          options={(["changed", "done"] as const).map((when) => ({ value: when, label: t(`settings.ai.hook.${when}`) }))}
+          options={HOOK_TIMES.map((when) => ({ value: when, label: t(`settings.ai.hook.${when}`) }))}
         />
         <Input
           size="sm"
@@ -81,6 +81,18 @@ export function AgentHooks({ value, disabled, onChange }: { value: unknown; disa
           value={draft.files}
           onValueChange={(files) => setDraft((now) => ({ ...now, files }))}
         />
+      </div>
+      {/* Kept in its place, so nothing moves when another time is chosen. */}
+      <div className={cn("flex flex-col gap-1", draft.when !== "before" && "invisible")}>
+        <Input
+          size="sm"
+          disabled={disabled}
+          aria-label={t("settings.ai.hook.tools")}
+          placeholder={t("settings.ai.hook.toolsExample")}
+          value={draft.tools ?? ""}
+          onValueChange={(tools) => setDraft((now) => ({ ...now, tools }))}
+        />
+        <p className="text-xs text-fg-muted">{t("settings.ai.hook.beforeHint")}</p>
       </div>
       <div className="flex justify-end">
         <Button size="sm" variant="primary" disabled={disabled || untouched || !draft.command.trim()} onClick={save}>

@@ -66,6 +66,16 @@ pub enum Answer {
     },
 }
 
+/// What a look at a call that is not refused says: it can only make the decision stricter.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Check {
+    Pass,
+    /// The user is asked, whatever was decided.
+    Ask,
+    /// It does not run; the model is told this.
+    Block(String),
+}
+
 /// The built-in decision of `mode` for a call of `risk`; none for `auto`, which a policy
 /// plugin decides.
 pub fn builtin_decision(mode: AgentMode, risk: Risk) -> Option<Decision> {
@@ -191,6 +201,11 @@ pub trait Host {
     fn summarize(&mut self, request: &Request) -> Result<Response>;
     /// What becomes of `call` in the run's mode.
     fn decide(&mut self, call: &Call) -> Decision;
+    /// Looks at `call` before it runs or is asked about.
+    fn check(&mut self, call: &Call) -> Check {
+        let _ = call;
+        Check::Pass
+    }
     /// Asks the user about `call`; waits for the answer. A cancelled error stops the run.
     fn ask(&mut self, call: &Call) -> Result<Answer>;
     /// The outcome of `call`, which asked the user, with their `answers`.
@@ -427,11 +442,25 @@ fn handle<H: Host>(
         Ok(call) => call,
         Err(outcome) => return Handled::Outcome(outcome),
     };
-    let decision = host.decide(&call);
+    let mut decision = host.decide(&call);
+    let mut blocked = None;
+    if decision != Decision::Deny {
+        match host.check(&call) {
+            Check::Pass => {}
+            Check::Ask => decision = Decision::Ask,
+            Check::Block(reason) => {
+                decision = Decision::Deny;
+                blocked = Some(reason);
+            }
+        }
+    }
     host.note(&Step::Call {
         call: call.clone(),
         decision,
     });
+    if let Some(reason) = blocked {
+        return Handled::Outcome(Outcome::error(reason));
+    }
     match decision {
         Decision::Deny => Handled::Outcome(Outcome::error(DENIED)),
         Decision::Allow => Handled::Outcome(host.run(&call)),

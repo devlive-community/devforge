@@ -1633,16 +1633,20 @@
         "offline": "Also without network"
       },
       "hooks": "Commands that run along",
-      "hooksHint": "Run by themselves in the project’s folder while the agent works, such as a formatter or the tests. '{files}' stands for the files it changed. When one fails, the agent is told what it said and puts it right.",
+      "hooksHint": "Run by themselves in the project’s folder while the agent works, such as a formatter or the tests, or before it calls a tool, to check the call. '{files}' stands for the files it changed. When one fails, the agent is told what it said and puts it right.",
       "hook": {
         "add": "New command",
         "remove": "Remove command",
         "command": "Command",
         "commandExample": "Command, e.g. prettier --write '{files}'",
         "when": "When it runs",
+        "before": "Before a tool runs",
         "changed": "After files changed",
         "done": "At the end of a task",
         "files": "Files it is for",
+        "tools": "Tools it looks at",
+        "toolsExample": "Tools, e.g. terminal_command mcp__* (all that do more than read when empty)",
+        "beforeHint": "It reads the call as JSON. Exit code 0 lets it go on, 2 blocks it with what the command said, anything else asks you.",
         "filesExample": "Files, e.g. *.ts web/ (all when empty)"
       },
       "claudeProgram": "Claude Code",
@@ -2674,6 +2678,9 @@
       "call": {
         "waiting": "Waiting for you",
         "notAllowed": "Not allowed in this mode",
+        "blocked": "Blocked by your check",
+        "heldBlocked": "Blocked by",
+        "heldAsked": "You are asked because of",
         "declined": "Declined",
         "notRun": "Not run",
         "stopped": "Stopped",

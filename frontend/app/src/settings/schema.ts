@@ -211,18 +211,23 @@ export function tokensOf(text: string): number | null {
 }
 
 export interface AgentHook {
-  when: "changed" | "done";
+  when: "before" | "changed" | "done";
   command: string;
   /** Patterns of the files it is for, separated by spaces; all when empty. */
   files: string;
+  /** The tools one that runs before them looks at; all that do more than read when empty. */
+  tools?: string;
 }
+
+export const HOOK_TIMES = ["before", "changed", "done"] as const;
 
 export function agentHooksOf(value: unknown): AgentHook[] {
   if (!Array.isArray(value)) return [];
   return value.flatMap((one: unknown): AgentHook[] => {
     const hook = one as Partial<AgentHook> | null;
-    if (typeof hook?.command !== "string" || (hook.when !== "changed" && hook.when !== "done")) return [];
-    return [{ when: hook.when, command: hook.command, files: hook.files ?? "" }];
+    if (typeof hook?.command !== "string" || !HOOK_TIMES.includes(hook.when as AgentHook["when"])) return [];
+    const when = hook.when as AgentHook["when"];
+    return [{ when, command: hook.command, files: hook.files ?? "", ...(when === "before" ? { tools: hook.tools ?? "" } : {}) }];
   });
 }
 

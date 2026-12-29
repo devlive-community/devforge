@@ -625,9 +625,10 @@ fn platform_pages() -> Vec<(&'static str, &'static str, Value)> {
                         "items": {
                             "type": "object",
                             "properties": {
-                                "when": { "type": "string", "enum": ["changed", "done"] },
+                                "when": { "type": "string", "enum": ["before", "changed", "done"] },
                                 "command": { "type": "string", "minLength": 1 },
-                                "files": { "type": "string" }
+                                "files": { "type": "string" },
+                                "tools": { "type": "string" }
                             },
                             "required": ["when", "command"],
                             "additionalProperties": false

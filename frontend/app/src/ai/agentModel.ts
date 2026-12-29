@@ -68,9 +68,17 @@ type StepKind =
   | { kind: "said"; text: string }
   | ({ kind: "sub"; id: string; index: number } & Sub)
   | ({ kind: "hook" } & HookRun)
+  | ({ kind: "held"; id: string } & Held)
   | { kind: "wrapUp" }
   | { kind: "compacting" }
   | { kind: "compacted"; ok: boolean };
+
+/** Why a check of the user's (`ai.hooks`) blocked a call or had them asked about it. */
+export interface Held {
+  command: string;
+  blocked: boolean;
+  reason: string;
+}
 
 /** A call as far as it went. */
 export interface CallState {
@@ -78,6 +86,7 @@ export interface CallState {
   decision: Decision;
   answer?: Answer;
   outcome?: Outcome;
+  held?: Held;
   /** The agents it has at work, when it has any. */
   subs?: Sub[];
   /** When it began (once the user approved it) and ended. */
@@ -91,8 +100,13 @@ const timed = (name: "from" | "to", at: number | undefined) => (at === undefined
 export function callsOf(steps: readonly Step[]): CallState[] {
   const calls: CallState[] = [];
   const find = (id: string) => calls.find((c) => c.call.id === id);
+  // Told before the call is.
+  const held = new Map(steps.flatMap((step) => (step.kind === "held" ? [[step.id, { command: step.command, blocked: step.blocked, reason: step.reason }]] : [])));
   for (const step of steps) {
-    if (step.kind === "call") calls.push({ call: step.call, decision: step.decision, ...timed("from", step.at) });
+    if (step.kind === "call") {
+      const why = held.get(step.call.id);
+      calls.push({ call: step.call, decision: step.decision, ...(why ? { held: why } : {}), ...timed("from", step.at) });
+    }
     else if (step.kind === "answered") {
       const found = find(step.id);
       if (found) Object.assign(found, { answer: step.answer }, timed("from", step.at));

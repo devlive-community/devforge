@@ -938,6 +938,10 @@ pub struct Ran {
 
 impl Ran {
     /// What the model is told of it; `limit` and `token` are those it ran with.
+    pub fn output(&self) -> &str {
+        self.output.trim()
+    }
+
     pub fn told(&self, limit: Duration, token: &CancellationToken) -> String {
         let mut head = match self.status {
             Some(status) => match status.code() {
@@ -968,6 +972,18 @@ pub fn run_line(
     limit: Duration,
     token: &CancellationToken,
 ) -> Result<Ran> {
+    run_given(root, line, None, sandbox, limit, token)
+}
+
+/// [`run_line`] with `input` to read.
+pub fn run_given(
+    root: &Path,
+    line: &str,
+    input: Option<String>,
+    sandbox: devforge_ai::Sandbox,
+    limit: Duration,
+    token: &CancellationToken,
+) -> Result<Ran> {
     let failed =
         |e: std::io::Error| Error::new("ai.tool-command-failed").with("reason", e.to_string());
     let (program, arguments) = crate::ai_sandbox::command(
@@ -986,11 +1002,19 @@ pub fn run_line(
     std::os::unix::process::CommandExt::process_group(&mut shell, 0);
     let mut child = devforge_base::programs::on_search_path(&mut shell)
         .current_dir(root)
-        .stdin(Stdio::null())
+        .stdin(if input.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
         .map_err(failed)?;
+    if let (Some(input), Some(mut stdin)) = (input, child.stdin.take()) {
+        // One that does not read it is not waited for.
+        std::thread::spawn(move || std::io::Write::write_all(&mut stdin, input.as_bytes()));
+    }
     let written = Arc::new(Mutex::new(Vec::new()));
     let (read, ended) = std::sync::mpsc::channel::<()>();
     // Where the shell can, the line writes its errors to its output, in their order; then only

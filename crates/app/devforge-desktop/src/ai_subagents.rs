@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use devforge_ai::agent::{
-    Answer, Budget, Call, Decision, Finish, Host, Outcome, Risk, Step, ToolSpec,
+    Answer, Budget, Call, Check, Decision, Finish, Host, Outcome, Risk, Step, ToolSpec,
 };
 use devforge_ai::model::{Block, Message, Options, Request, Response, Role, SystemPart, ToolDef};
 use devforge_ai::{Ignore, Route};
@@ -141,6 +141,7 @@ struct Scout {
     /// The files it read, for the agent that asked.
     read: BTreeSet<String>,
     seen: crate::ai_seen::Seen,
+    hooks: Vec<crate::ai_hooks::Hook>,
 }
 
 impl Scout {
@@ -203,6 +204,19 @@ impl Host for Scout {
         } else {
             Decision::Deny
         }
+    }
+
+    fn check(&mut self, call: &Call) -> Check {
+        let (root, token) = (&self.asker.workspace, &self.asker.token);
+        match crate::ai_hooks::check(&self.hooks, root, call, token, &|_| {}) {
+            // No one is there to ask.
+            Check::Ask => Check::Block("Not run: the user wants to be asked first.".into()),
+            other => other,
+        }
+    }
+
+    fn together(&self, call: &Call) -> bool {
+        !crate::ai_hooks::looked_at(&self.hooks, &self.asker.workspace, call)
     }
 
     fn ask(&mut self, _call: &Call) -> Result<Answer> {
@@ -322,6 +336,7 @@ fn look_into(asker: Asker, index: usize, asked: Question) -> (bool, String) {
             ..Options::default()
         },
     };
+    let hooks = asker.agents.egress().hooks();
     let mut scout = Scout {
         asker,
         index,
@@ -329,6 +344,7 @@ fn look_into(asker: Asker, index: usize, asked: Question) -> (bool, String) {
         files: told.into_iter().collect(),
         read: BTreeSet::new(),
         seen: crate::ai_seen::Seen::default(),
+        hooks,
     };
     scout.tell(ProgressState::Running, None);
     let run = devforge_ai::agent::run(&mut scout, request, &tools, BUDGET);

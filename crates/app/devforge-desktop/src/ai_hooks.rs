@@ -2,17 +2,24 @@
 //! changed files, such as a formatter, and once it is done with a task that changed some, such
 //! as the tests. What one that fails says goes to the agent, which can then put it right.
 //!
+//! Others look at a call before it runs. They read it as JSON (`{tool, risk, input, files,
+//! workspace}`) and answer with how they end: 0 lets it go on as it would without them, 2 keeps
+//! it from running, anything else has the user asked. One that cannot be run or takes too long
+//! asks too: a check that does not work must not let everything pass.
+//!
 //! Only the user's own settings name them: a project cannot have the IDE run something.
 
 use std::path::Path;
 use std::time::Duration;
 
+use devforge_ai::agent::{Call, Check, Risk};
 use devforge_ai::{Ignore, Sandbox};
 use devforge_base::CancellationToken;
 use serde::Deserialize;
-use serde_json::Value;
+use serde_json::{Value, json};
 
-use crate::ai_ide_tools::{Ran, run_line};
+use crate::ai_ide_tools::{Ran, run_given, run_line};
+use crate::ai_paths::{Place, place};
 
 /// The setting that lists them.
 pub const SETTING: &str = "ai.hooks";
@@ -22,12 +29,23 @@ const FILES: &str = "{files}";
 /// (`isNote` in frontend/app/src/ai/agentModel.ts).
 pub const FAILED: &str = "A command the user has run after your work failed. Put right what your \
 changes caused; if something else did, say so.";
+const BLOCKED: &str = "Not run: a check the user has set up blocks this call. Do not try to get \
+around it; if the task cannot go on without it, say so. What the check says:";
 const CHANGED_LIMIT: Duration = Duration::from_secs(60);
+const BEFORE_LIMIT: Duration = Duration::from_secs(30);
+/// How one says that a call must not run.
+const BLOCKS: i32 = 2;
+/// The most characters of a reason.
+const REASON: usize = 2000;
+/// The fields of a tool's input that name files.
+const PATHS: [&str; 7] = ["path", "paths", "file", "files", "folder", "from", "to"];
 const DONE_LIMIT: Duration = Duration::from_secs(600);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum When {
+    /// The agent is about to call a tool.
+    Before,
     /// The agent changed files.
     Changed,
     /// It is done with a task.
@@ -42,6 +60,10 @@ pub struct Hook {
     /// all when empty.
     #[serde(default)]
     pub files: String,
+    /// The tools it looks at before they run, separated by spaces (`terminal_command`, `mcp__*`);
+    /// all that do more than read when empty.
+    #[serde(default)]
+    pub tools: String,
 }
 
 /// The hooks in `setting`; one that cannot be read is left out.
@@ -62,7 +84,9 @@ fn quoted(file: &str) -> Option<String> {
         let hard = |c: char| matches!(c, '"' | '%' | '\r' | '\n');
         return (!file.contains(hard)).then(|| format!("\".\\{}\"", file.replace('/', "\\")));
     }
-    Some(format!("'./{}'", file.replace('\'', r"'\''")))
+    // A whole path is no option by itself.
+    let here = if file.starts_with('/') { "" } else { "./" };
+    Some(format!("'{here}{}'", file.replace('\'', r"'\''")))
 }
 
 impl Hook {
@@ -86,6 +110,7 @@ impl Hook {
     /// stopped did not fail.
     pub fn run(&self, root: &Path, files: &[&String], token: &CancellationToken) -> Option<String> {
         let limit = match self.when {
+            When::Before => BEFORE_LIMIT,
             When::Changed => CHANGED_LIMIT,
             When::Done => DONE_LIMIT,
         };
@@ -100,6 +125,128 @@ impl Hook {
             Err(error) => Some(format!("{}\n{error}", self.command.trim())),
         }
     }
+
+    /// Whether it looks at `call`, which names `files`, before it runs.
+    fn looks_at(&self, call: &Call, files: &[String]) -> bool {
+        let tools = Ignore::new(self.tools.split_whitespace());
+        let named = if self.tools.trim().is_empty() {
+            call.risk != Risk::Read
+        } else {
+            tools.ignores(&call.name)
+        };
+        self.when == When::Before
+            && named
+            && (self.files.trim().is_empty() || !self.of(files).is_empty())
+    }
+
+    /// What it says to `call`; with the reason unless it lets it go on.
+    fn look(&self, root: &Path, call: &Call, files: &[String], token: &CancellationToken) -> Look {
+        let input = json!({
+            "tool": call.name,
+            "risk": call.risk,
+            "input": call.input,
+            "files": files,
+            "workspace": root,
+        });
+        let line = self.line(&files.iter().collect::<Vec<_>>());
+        let input = Some(format!("{input}\n"));
+        let ran = run_given(root, &line, input, Sandbox::Off, BEFORE_LIMIT, token);
+        let short = |text: &str| text.chars().take(REASON).collect::<String>();
+        match ran {
+            Ok(ran) => match ran.status.and_then(|status| status.code()) {
+                Some(0) => Look::Pass,
+                Some(BLOCKS) => Look::Block(short(ran.output())),
+                _ => Look::Ask(short(&ran.told(BEFORE_LIMIT, token))),
+            },
+            Err(error) => Look::Ask(error.to_string()),
+        }
+    }
+}
+
+enum Look {
+    Pass,
+    Ask(String),
+    Block(String),
+}
+
+/// The files `call` names, relative to `root`: as written, and where they really are.
+fn files_of(root: &Path, call: &Call) -> Vec<String> {
+    fn collect(value: &Value, named: bool, found: &mut Vec<String>) {
+        match value {
+            Value::String(text) if named => found.push(text.clone()),
+            Value::Array(all) => all.iter().for_each(|one| collect(one, named, found)),
+            Value::Object(fields) => {
+                for (name, field) in fields {
+                    collect(field, PATHS.contains(&name.as_str()), found);
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut written = Vec::new();
+    collect(&call.input, false, &mut written);
+    let mut files: Vec<String> = Vec::new();
+    for name in written {
+        let real = match place(root, &root.join(&name)) {
+            Place::Inside(real) => real,
+            Place::Outside(real) => real.to_string_lossy().into_owned(),
+        };
+        for one in [real, name] {
+            if !one.is_empty() && !files.contains(&one) {
+                files.push(one);
+            }
+        }
+    }
+    files
+}
+
+/// Whether any of `hooks` looks at `call` before it runs.
+pub fn looked_at(hooks: &[Hook], root: &Path, call: &Call) -> bool {
+    let before = hooks.iter().any(|hook| hook.when == When::Before);
+    before && {
+        let files = files_of(root, call);
+        hooks.iter().any(|hook| hook.looks_at(call, &files))
+    }
+}
+
+/// Has those of `hooks` that are for `call` look at it: one that blocks it decides, then one
+/// that wants the user asked. `tell` is given the step that shows why it was held up.
+pub fn check(
+    hooks: &[Hook],
+    root: &Path,
+    call: &Call,
+    token: &CancellationToken,
+    tell: &dyn Fn(&Value),
+) -> Check {
+    if !looked_at(hooks, root, call) {
+        return Check::Pass;
+    }
+    let files = files_of(root, call);
+    let held = |hook: &Hook, blocked: bool, reason: &str| {
+        tell(&json!({
+            "kind": "held", "id": call.id, "command": hook.command.trim(),
+            "blocked": blocked, "reason": reason,
+        }));
+    };
+    let mut result = Check::Pass;
+    for hook in hooks.iter().filter(|hook| hook.looks_at(call, &files)) {
+        match hook.look(root, call, &files, token) {
+            Look::Pass => {}
+            // Nobody is asked about a task that was stopped.
+            Look::Ask(_) if token.is_cancelled() => return Check::Ask,
+            Look::Ask(reason) => {
+                if result == Check::Pass {
+                    held(hook, false, &reason);
+                }
+                result = Check::Ask;
+            }
+            Look::Block(reason) => {
+                held(hook, true, &reason);
+                return Check::Block(format!("{BLOCKED}\n{reason}"));
+            }
+        }
+    }
+    result
 }
 
 #[cfg(test)]

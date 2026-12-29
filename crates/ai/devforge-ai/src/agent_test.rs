@@ -75,6 +75,8 @@ struct Script {
     stopped: bool,
     /// The path whose calls fail.
     failing: Option<&'static str>,
+    /// What a look at calls of a tool says.
+    looks: Vec<(&'static str, Check)>,
     /// How many calls ran at the same time, each time.
     together: Vec<usize>,
 }
@@ -99,6 +101,11 @@ impl Host for Script {
 
     fn decide(&mut self, call: &Call) -> Decision {
         builtin_decision(self.mode.unwrap_or(AgentMode::Edit), call.risk).unwrap_or(Decision::Ask)
+    }
+
+    fn check(&mut self, call: &Call) -> Check {
+        let found = self.looks.iter().find(|(name, _)| *name == call.name);
+        found.map_or(Check::Pass, |(_, check)| check.clone())
     }
 
     fn ask(&mut self, _call: &Call) -> Result<Answer> {
@@ -591,4 +598,41 @@ fn properties_given_as_null_count_as_left_out() {
     let schema = json!({ "required": ["path"] });
     let input = json!({ "path": null, "line": null, "deep": 1 });
     assert_eq!(given(&schema, &input), json!({ "path": null, "deep": 1 }));
+}
+
+#[test]
+fn a_look_at_a_call_only_makes_it_stricter() {
+    let tools = [
+        tool("read", Risk::Read),
+        tool("edit", Risk::Edit),
+        tool("shell", Risk::Execute),
+    ];
+    let path = json!({ "path": "a" });
+    let mut host = Script {
+        answers: VecDeque::from([Ok(calls(&[
+            ("1", "read", path.clone()),
+            ("2", "edit", path.clone()),
+            ("3", "shell", path),
+        ]))]),
+        looks: vec![
+            ("read", Check::Ask),
+            ("edit", Check::Block("not that file".into())),
+        ],
+        user: VecDeque::from([Ok(Answer::Deny { reason: None }), Ok(Answer::Approve)]),
+        ..Script::default()
+    };
+    let run = run(&mut host, task(), &tools, BUDGET);
+    assert_eq!(host.ran, ["shell"]);
+    let told = results(&run.messages[2]);
+    assert!(told[0].1 && told[1].1 && !told[2].1, "{told:?}");
+    assert_eq!(told[1].0, "not that file");
+    let decided: Vec<Decision> = host
+        .steps
+        .iter()
+        .filter_map(|step| match step {
+            Step::Call { decision, .. } => Some(*decision),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(decided, [Decision::Ask, Decision::Deny, Decision::Ask]);
 }

@@ -18,6 +18,7 @@ use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use devforge_ai::agent::Check;
 use devforge_ai::{
     AgentMode, Ai, Answer, Block, Budget, Call, ContextItem, Decision, Delta, Host, Ignore,
     Message, ModelInfo, Options, Outcome, Picture, Request, Response, Risk, Role, Route, Step,
@@ -2426,6 +2427,14 @@ impl Host for RunHost {
         }
     }
 
+    fn check(&mut self, call: &Call) -> Check {
+        if call.name == crate::ai_questions::TOOL {
+            return Check::Pass;
+        }
+        let tell = |step: &Value| self.agents.record(self.session, step);
+        crate::ai_hooks::check(&self.hooks, &self.workspace, call, &self.token, &tell)
+    }
+
     fn ask(&mut self, call: &Call) -> Result<Answer> {
         let (sender, receiver) = mpsc::channel();
         match lock(&self.agents.live).get_mut(&self.session) {
@@ -2465,6 +2474,7 @@ impl Host for RunHost {
     fn together(&self, call: &Call) -> bool {
         // The last list of a turn is the one that counts.
         call.name != crate::ai_task_list::TOOL
+            && !crate::ai_hooks::looked_at(&self.hooks, &self.workspace, call)
     }
 
     fn passes(&self, outcome: &Outcome) -> bool {

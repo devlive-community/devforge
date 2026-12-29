@@ -728,6 +728,55 @@ test("a command of the user's runs after the agent changed a file and tells it w
   }
 });
 
+test("a check of the user's blocks a call before it runs, or has them asked", async () => {
+  let told = "";
+  const paths = ["db/a.sql", "a.txt"];
+  const { server, url } = await model((request) => {
+    const results = request.messages.filter((message) => message.role === "tool");
+    told = JSON.stringify(results);
+    const path = paths[results.length];
+    if (!path) return { delta: { role: "assistant", content: "Only one was changed." }, finish: "stop" };
+    const input = JSON.stringify({ path, oldText: "x", newText: "y" });
+    return { delta: { role: "assistant", tool_calls: [{ index: 0, id: `c${results.length}`, type: "function", function: { name: "edit_file", arguments: input } }] }, finish: "tool_calls" };
+  });
+  const app = await open({ "a.txt": "x\n", "db/a.sql": "x\n" }, { settings: { ...settings(url), "ai.hooks": [{ when: "before", command: "echo look twice; exit 1", files: "*.txt" }] } });
+  const { page } = app;
+  try {
+    await choose(page, "File", "Settings…");
+    const dialog = page.getByRole("dialog", { name: "Settings" });
+    await dialog.getByRole("button", { name: "AI", exact: true }).click();
+    await dialog.getByRole("tab", { name: "Agent", exact: true }).click();
+    await dialog.getByRole("button", { name: "New command" }).click();
+    await dialog.getByRole("textbox", { name: "Command", exact: true }).fill("echo the database is off limits; exit 2");
+    await dialog.getByRole("combobox", { name: "When it runs" }).click();
+    await page.getByRole("option", { name: "Before a tool runs", exact: true }).click();
+    await dialog.getByRole("textbox", { name: "Files it is for" }).fill("db/");
+    await dialog.getByRole("textbox", { name: "Tools it looks at" }).fill("edit_* write_*");
+    if (process.env.CLICK_SHOTS) await page.screenshot({ path: join(process.env.CLICK_SHOTS, "hook-before.png") });
+    await dialog.getByRole("button", { name: "Save", exact: true }).click();
+    await dialog.getByRole("option", { name: /off limits/ }).waitFor();
+    await dialog.getByRole("button", { name: "Close" }).click();
+    await dialog.waitFor({ state: "hidden" });
+    await page.getByRole("button", { name: "AI Agent", exact: true }).click();
+    const window = page.getByRole("region", { name: "AI Agent", exact: true });
+    const box = window.getByRole("textbox", { name: "Task" });
+    await box.fill("Change both");
+    await box.press("Enter");
+    // The first never asked; the second says why it does.
+    await window.getByText("Blocked by your check").waitFor({ timeout: 30_000 });
+    await window.getByText("look twice").last().waitFor({ timeout: 30_000 });
+    if (process.env.CLICK_SHOTS) await page.screenshot({ path: join(process.env.CLICK_SHOTS, "hook-held.png") });
+    await window.getByRole("button", { name: "Approve", exact: true }).click();
+    await window.getByText("Only one was changed.").waitFor({ timeout: 30_000 });
+    assert.match(told, /the database is off limits/);
+    assert.equal(await readFile(join(app.project, "db/a.sql"), "utf8"), "x\n");
+    assert.equal(await readFile(join(app.project, "a.txt"), "utf8"), "y\n");
+  } finally {
+    await app.close();
+    server.close();
+  }
+});
+
 test("the agent's commands write only in the project when they are confined", { skip: process.platform !== "darwin" }, async () => {
   const results: string[] = [];
   const outside = join(homedir(), `.devforge-click-${process.pid}`);

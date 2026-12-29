@@ -157,7 +157,7 @@ function ToolCall({ state, onAnswer }: { state: CallState; onAnswer?: boolean })
   ) : decision === "deny" ? (
     <span className="flex items-center gap-1 text-fg-muted">
       <CircleSlash size={12} />
-      {t("ai.agent.call.notAllowed")}
+      {t(state.held?.blocked ? "ai.agent.call.blocked" : "ai.agent.call.notAllowed")}
     </span>
   ) : given?.answer === "deny" ? (
     <span className="flex items-center gap-1 text-fg-muted">
@@ -211,6 +211,12 @@ function ToolCall({ state, onAnswer }: { state: CallState; onAnswer?: boolean })
         {waiting ? null : <Elapsed from={onAnswer || state.to !== undefined ? state.from : undefined} to={state.to} />}
         {status}
       </div>
+      {state.held && (waiting || state.held.blocked) ? (
+        <div className="border-t border-border px-2 py-1.5 text-fg-muted">
+          {t(state.held.blocked ? "ai.agent.call.heldBlocked" : "ai.agent.call.heldAsked")} <span className="font-mono text-fg">{state.held.command}</span>
+          {state.held.reason ? <pre className="mt-1 max-h-32 overflow-auto whitespace-pre-wrap text-fg">{state.held.reason}</pre> : null}
+        </div>
+      ) : null}
       {edit && (waiting || !outcome?.isError) ? (
         <div className="grid grid-cols-2 gap-px border-t border-border bg-border font-mono text-[11px]">
           <pre className="max-h-40 overflow-auto bg-danger-soft p-2 whitespace-pre-wrap text-fg">{edit.before}</pre>
