@@ -83,6 +83,7 @@ mod find_history;
 mod find_in_files;
 mod folder_compare;
 mod formatters;
+mod full_names;
 mod fuzzy;
 mod generators;
 mod grammars;

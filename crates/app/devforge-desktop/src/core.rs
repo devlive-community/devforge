@@ -1736,7 +1736,7 @@ impl Core {
         self.project_files.serve(window, &mut router)?;
         self.file_decorations
             .serve(window, Arc::clone(self.projects.shell()), &mut router)?;
-        self.language_servers.serve(&mut router)?;
+        self.language_servers.serve(window, &mut router)?;
         self.executions.serve(window, &mut router)?;
         self.debugger.serve(window, &mut router)?;
         self.visited.serve(window, &mut router)?;

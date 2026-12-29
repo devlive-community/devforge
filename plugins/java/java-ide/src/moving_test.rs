@@ -213,3 +213,36 @@ fn a_folder_names_its_package_in_the_file_s_source_root() {
         Err("java.move.outside-sources")
     );
 }
+
+#[test]
+fn a_folder_that_moves_takes_its_package_along() {
+    let project = project();
+    let square = file("/src/geo/Square.java", SQUARE);
+    let path = |path: &str| PathBuf::from(path);
+    let moved = project
+        .move_folder(&square, &path("/src/geo"), &path("/src/app/shapes"))
+        .expect("move")
+        .expect("changes");
+    assert_eq!(
+        shown(&project, &moved),
+        [
+            "Use.java:2:geo->app.shapes",
+            "Use.java:3:geo->app.shapes",
+            "Use.java:5:geo->app.shapes",
+            "Near.java:1:geo->app.shapes",
+            "Shape.java:1:geo->app.shapes",
+            "Square.java:1:geo->app.shapes",
+        ]
+    );
+    assert_eq!(moved.folders, [(path("/src/geo"), path("/src/app/shapes"))]);
+    assert_eq!(moved.names, [("geo".into(), "app.shapes".into())]);
+
+    // The source root holds packages and is none, and elsewhere there is no package.
+    let none = |from: &str, to: &str| project.move_folder(&square, &path(from), &path(to));
+    assert_eq!(none("/src", "/sources"), Ok(None));
+    assert_eq!(none("/src/geo", "/docs/geo"), Ok(None));
+    assert_eq!(
+        none("/src/geo", "/src/my-shapes"),
+        Err("java.move.invalid-package")
+    );
+}

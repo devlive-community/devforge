@@ -21,6 +21,12 @@ interface Opened {
 type Problem = { problem: string; plugin: string | null };
 type Answer = { changeSet: ChangeSet; plugin: string | null } | Problem | null;
 
+/** How a change is made: comments and strings too, and shown before it is applied. */
+export interface How {
+  mentions?: boolean;
+  preview?: boolean;
+}
+
 /** What happened: done through the language, or left to a plain file operation. */
 export type Outcome = "done" | "cancelled" | "plain";
 
@@ -48,7 +54,7 @@ async function asking<T>(client: DfpClient, path: string, ask: (document: Opened
  * class), when its language can: `plain` when it cannot, or the file is not named after
  * anything.
  */
-export async function renameThroughLanguage(path: string, name: string): Promise<Outcome> {
+export async function renameThroughLanguage(path: string, name: string, { mentions = false, preview = false }: How = {}): Promise<Outcome> {
   const client = await core();
   const old = path.split(/[\\/]/).pop() ?? path;
   if (!client || extensionOf(old) !== extensionOf(name) || stemOf(old) === stemOf(name)) return "plain";
@@ -64,14 +70,33 @@ export async function renameThroughLanguage(path: string, name: string): Promise
     const at = { id: document.id, version: document.version, offset };
     const prepared = await client.request<{ name?: string } | null>("language/prepareRename", at);
     if (prepared?.name !== stem) return "plain";
-    return client.request<Answer>("language/rename", { ...at, newName: stemOf(name), textOccurrences: false });
+    return client.request<Answer>("language/rename", { ...at, newName: stemOf(name), textOccurrences: mentions });
   });
   if (answer === "plain" || answer === null) return "plain";
   if ("problem" in answer) {
     await say(client, answer);
     return "cancelled";
   }
-  await refactor(answer.changeSet, answer.plugin, false);
+  await refactor(answer.changeSet, answer.plugin, preview);
+  return "done";
+}
+
+/**
+ * Makes the file or folder at `path` into `to`, the code and configurations that name it or
+ * what is in it changed with it (a package's imports, the paths other files import it by).
+ * `plain` when nothing names it.
+ */
+export async function moveWithCode(path: string, to: string, { mentions = false, preview = false }: How = {}): Promise<Outcome> {
+  const client = await core();
+  if (!client) return "plain";
+  const answer = await client.request<Answer>("language/moveFiles", { path, to, mentions });
+  if (answer === null) return "plain";
+  if ("problem" in answer) {
+    await say(client, answer);
+    return "cancelled";
+  }
+  if (answer.plugin) await loadNamespaces(client, [answer.plugin]);
+  await refactor(answer.changeSet, answer.plugin, preview);
   return "done";
 }
 

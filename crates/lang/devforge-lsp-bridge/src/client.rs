@@ -142,6 +142,7 @@ pub fn client_capabilities() -> Value {
             "configuration": true,
             "workspaceFolders": true,
             "applyEdit": false,
+            "fileOperations": { "willRename": true, "dynamicRegistration": false },
         },
         "textDocument": {
             "synchronization": { "didSave": true, "dynamicRegistration": false },

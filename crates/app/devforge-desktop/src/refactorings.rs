@@ -41,6 +41,10 @@ impl Files for EditorFiles<'_> {
         self.0.text_of(path).or_else(|| self.0.disk_text(path))
     }
 
+    fn exists(&self, path: &Path) -> bool {
+        self.0.open_state(path).is_some() || path.symlink_metadata().is_ok()
+    }
+
     fn write(&mut self, path: &Path, text: &str) -> Result<()> {
         if let Some((id, version, _)) = self.0.open_state(path) {
             return self.0.replace_text(id, version, text).map(|_| ());
@@ -60,14 +64,20 @@ impl Files for EditorFiles<'_> {
         }
         // An open file takes what the change set wrote in its editor along (it had no other
         // unsaved changes: see `unsaved`), and its editor follows it.
-        let open = self.0.open_state(from);
-        if let Some((id, _, true)) = open {
-            self.0.save(id)?;
+        let open = open_under(self.0, from);
+        for file in &open {
+            if let Some((id, _, true)) = self.0.open_state(file) {
+                self.0.save(id)?;
+            }
         }
         std::fs::rename(from, to).map_err(|e| io_error("refactor.move-failed", from, &e))?;
         self.0.file_moved(from, to);
-        if open.is_some() {
-            self.0.moved(from, to)?;
+        for file in &open {
+            let there = match file.strip_prefix(from) {
+                Ok(rest) if !rest.as_os_str().is_empty() => to.join(rest),
+                _ => to.to_path_buf(),
+            };
+            self.0.moved(file, &there)?;
         }
         Ok(())
     }
@@ -78,18 +88,29 @@ impl Files for EditorFiles<'_> {
     }
 }
 
+/// The open files at `path`: the file itself, or those in the folder.
+fn open_under(documents: &Documents, path: &Path) -> Vec<PathBuf> {
+    documents
+        .open_documents()
+        .into_iter()
+        .map(|open| PathBuf::from(open.path))
+        .filter(|file| file.starts_with(path))
+        .collect()
+}
+
 /// Open files with unsaved changes that `set` would move or delete: their changes would be
 /// lost with the file.
 fn unsaved(set: &ChangeSet, documents: &Documents) -> Vec<Conflict> {
     set.changes
         .iter()
         .filter(|change| matches!(change.operation, Operation::Move { .. } | Operation::Delete))
-        .filter(|change| {
+        .flat_map(|change| open_under(documents, &change.path))
+        .filter(|file| {
             documents
-                .open_state(&change.path)
+                .open_state(file)
                 .is_some_and(|(_, _, dirty)| dirty)
         })
-        .map(|change| Conflict::error("refactor.unsaved", &change.path))
+        .map(|file| Conflict::error("refactor.unsaved", &file))
         .collect()
 }
 
@@ -143,7 +164,8 @@ impl Refactorings {
     pub fn preview(&self, documents: &Documents, mut set: ChangeSet) -> Preview {
         set.name_changes();
         let files = EditorFiles(documents);
-        let mut shown = devforge_refactor::preview(&set, &|path| files.read(path));
+        let mut shown =
+            devforge_refactor::preview(&set, &|path| files.read(path), &|path| files.exists(path));
         shown.conflicts.extend(unsaved(&set, documents));
         shown
     }

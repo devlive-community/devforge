@@ -169,7 +169,11 @@ impl ChangeSet {
 /// - `refactor.exists`: a file to make, or a move's target, is there already (or is made or
 ///   moved to twice);
 /// - `refactor.edited-deleted`: a file both edited and deleted.
-pub fn check(set: &ChangeSet, text: &dyn Fn(&std::path::Path) -> Option<String>) -> Vec<Conflict> {
+pub fn check(
+    set: &ChangeSet,
+    text: &dyn Fn(&std::path::Path) -> Option<String>,
+    there: &dyn Fn(&std::path::Path) -> bool,
+) -> Vec<Conflict> {
     let mut found = Vec::new();
     let mut targets: BTreeSet<PathBuf> = BTreeSet::new();
     let mut deleted: BTreeSet<&PathBuf> = BTreeSet::new();
@@ -223,21 +227,21 @@ pub fn check(set: &ChangeSet, text: &dyn Fn(&std::path::Path) -> Option<String>)
                 }
             }
             Operation::Create { .. } => {
-                if read(path).is_some() || !targets.insert(path.clone()) {
+                if there(path) || !targets.insert(path.clone()) {
                     found.push(Conflict::error("refactor.exists", path));
                 }
             }
             Operation::Move { to } => {
-                if read(path).is_none() {
+                if !there(path) {
                     found.push(Conflict::error("refactor.file-missing", path));
                 }
-                let taken = to != path && read(to).is_some();
+                let taken = to != path && there(to);
                 if taken || !targets.insert(to.clone()) {
                     found.push(Conflict::error("refactor.exists", to));
                 }
             }
             Operation::Delete => {
-                if read(path).is_none() {
+                if !there(path) {
                     found.push(Conflict::error("refactor.file-missing", path));
                 }
                 deleted.insert(path);

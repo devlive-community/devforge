@@ -211,6 +211,10 @@ impl Reach {
             !matches!(&answer, Err(error) if error.code() == "language.outdated")
         });
         let mut answer = answer?;
+        // The names a change set changes, where no language says so: in configurations.
+        if let Some(set) = answer.get_mut("changeSet").filter(|set| set.is_object()) {
+            self.servers.name_elsewhere(root, set, false);
+        }
         // A plugin says why not with a key of its own words; the model gets the words.
         let plugin = answer["plugin"]
             .as_str()

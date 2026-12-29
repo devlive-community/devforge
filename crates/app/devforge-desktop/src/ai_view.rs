@@ -486,10 +486,26 @@ struct Input {
     steps: Vec<Step>,
 }
 
+/// The encoding a page was read in, null when it is UTF-8 or the page is all ASCII, where it makes
+/// no difference.
+const ENCODING: &str = r"document.characterSet === 'UTF-8' || !/[^\x00-\x7f]/.test(document.documentElement?.textContent ?? '') ? null : document.characterSet";
+
+/// What the model is told of a page the browser did not read as UTF-8.
+fn misread(encoding: &str) -> String {
+    format!(
+        "\nThe browser read the page as {encoding}, not UTF-8. If the file is UTF-8, its text is \
+         garbled for everyone: nothing told the browser. Check that <head> is well formed \
+         (a missing \">\" hides what follows) and that <meta charset=\"utf-8\"> comes first in it, \
+         then look again."
+    )
+}
+
 /// What came of looking at a page.
 struct Look {
     picture: String,
     console: Vec<String>,
+    /// How the browser read the page's bytes, where that shows in its text and is not UTF-8.
+    encoding: Option<String>,
     /// What came of the steps.
     told: Vec<String>,
     /// What can be acted on, and how much more there is.
@@ -570,6 +586,9 @@ impl AgentTool for ViewPage {
             if let Some(more @ 1..) = look.list["more"].as_u64() {
                 text.push_str(&format!("\n({more} more)"));
             }
+        }
+        if let Some(encoding) = &look.encoding {
+            text.push_str(&misread(encoding));
         }
         if said.is_empty() {
             text.push_str("\nIt wrote nothing to the console.");
@@ -652,7 +671,9 @@ fn draw(
         browser.open(url, size, wait, &watch)?;
         let told = browser.act(steps, &watch)?;
         let address = browser.evaluate("location.href", &watch)?;
+        let encoding = browser.evaluate(ENCODING, &watch)?;
         Ok(Look {
+            encoding: encoding.as_str().map(str::to_string),
             list: browser.page("list", &[], &watch)?,
             picture: browser.picture(&watch)?,
             told,

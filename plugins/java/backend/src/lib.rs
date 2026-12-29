@@ -229,6 +229,9 @@ impl Plugin for JavaPlugin {
             ("java", "move") => self
                 .navigation
                 .move_to(args, &HostSources(host.host().clone())),
+            ("java", "moveFolder") => self
+                .navigation
+                .move_folder(args, &HostSources(host.host().clone())),
             ("java", "prepareExtract") => self
                 .navigation
                 .prepare_extract(args, &HostSources(host.host().clone())),

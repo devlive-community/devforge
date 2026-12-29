@@ -987,9 +987,8 @@ impl Extraction<'_> {
         }
         Rename {
             edits: merged,
-            moved: Vec::new(),
-            deleted: Vec::new(),
             conflicts: self.conflicts,
+            ..Rename::default()
         }
     }
 }

@@ -2403,6 +2403,10 @@
     "changes": "Changes",
     "choose": "Choose a file to compare it",
     "moves": "{from} moves to {to}",
+    "files": {
+      "renames": "Rename {name} to {to}",
+      "moves": "Move {name} to {to}"
+    },
     "summary": "{count, plural, one {Changes # file} other {Changes # files}}",
     "errors": "{count, plural, one {# problem stops the refactoring} other {# problems stop the refactoring}}",
     "warnings": "{count, plural, one {# thing to look at} other {# things to look at}}",
@@ -2449,6 +2453,10 @@
     "move": "Move {name}",
     "moveHint": "To the folder, relative to the project; empty for the project folder",
     "moveApply": "Move",
+    "preview": "Preview",
+    "references": "Update the code that uses it",
+    "referencesHint": "Packages, imports, and full names in configurations, so the project still builds",
+    "mentions": "Also in comments, strings and documents",
     "newFromTemplate": "New",
     "templateFile": "Creates {file}"
   },

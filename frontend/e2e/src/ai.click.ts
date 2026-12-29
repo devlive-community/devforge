@@ -442,7 +442,10 @@ test("the agent and the chat tell how fast the model answers and what came from 
     await task.press("Enter");
     await agent.getByText(/^about [\d.]+ tokens\/s$/).waitFor({ timeout: 20_000 });
     // 30 tokens in the three seconds after the first.
-    await agent.getByText(/^(9|10|8)(\.\d)? tokens\/s · first token after [\d.]+ s · 50% from cache$/).waitFor({ timeout: 20_000 });
+    const line = agent.getByText(/ · (9|10|8)(\.\d)? tokens\/s · first token after [\d.]+ s · 50% from cache/);
+    await line.waitFor({ timeout: 20_000 });
+    // All of it in one line, however narrow the window is.
+    assert.ok(((await line.boundingBox())?.height ?? 99) < 24);
     await agent.getByRole("button", { name: "Trace" }).click();
     const trace = page.getByRole("dialog", { name: "Trace" });
     await trace.getByRole("listitem").getByText("50%", { exact: true }).waitFor({ timeout: 20_000 });
@@ -1005,7 +1008,7 @@ test("the agent looks at a page this computer serves, and is told of its errors"
   const site = createServer((request, response) => {
     if (request.url !== "/") return;
     response.setHeader("content-type", "text/html");
-    response.end(`<body style="background:#0a7;color:#fff;font:48px sans-serif"><p id="p">wait</p>
+    response.end(`<body style="background:#0a7;color:#fff;font:48px sans-serif"><p id="p">wait</p><p>价</p>
       <script>setTimeout(() => { p.textContent = "Shop " + innerWidth; console.error("no prices"); }, 500); fetch("/never");</script>`);
   });
   await new Promise<void>((done) => site.listen(0, "127.0.0.1", done));
@@ -1041,6 +1044,8 @@ test("the agent looks at a page this computer serves, and is told of its errors"
     assert.deepEqual(drawn, { width: 480, height: 320, corner: [0, 170, 119, 255] });
     const told = JSON.stringify(seen?.messages);
     assert.match(told, /error: no prices/);
+    // Nothing said how it is written: the browser guessed, and the model hears of it.
+    assert.match(told, /The browser read the page as .+, not UTF-8/);
     assert.match(told, /data:image\/png;base64,/);
     // It is kept with the session.
     await app.reload();

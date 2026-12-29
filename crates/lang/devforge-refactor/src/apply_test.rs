@@ -134,3 +134,54 @@ fn undos_join_and_tell_each_files_net_change() {
     assert_eq!(files.files, start().files);
     assert!(Undo::default().is_empty());
 }
+
+#[test]
+fn a_folder_moves_with_everything_in_it_and_comes_back() {
+    let before = MemoryFiles::with(&[
+        ("/old/A.java", "package old;"),
+        ("/old/deep/B.java", "package old.deep;"),
+        ("/old/a.png", ""),
+        ("/older/C.java", "import old.A;"),
+    ]);
+    let mut set: ChangeSet = serde_json::from_value(json!({ "changes": [
+        { "path": "/old/A.java", "kind": "edit", "edits": [{ "start": 8, "end": 11, "old": "old", "text": "new" }] },
+        { "path": "/older/C.java", "kind": "edit", "edits": [{ "start": 7, "end": 10, "old": "old", "text": "new" }] },
+        { "path": "/old", "kind": "move", "to": "/new" }
+    ] }))
+    .expect("set");
+    set.name_changes();
+    let mut files = before.clone();
+    let undo = apply(&set, &mut files).expect("apply");
+    let after = MemoryFiles::with(&[
+        ("/new/A.java", "package new;"),
+        ("/new/deep/B.java", "package old.deep;"),
+        ("/new/a.png", ""),
+        ("/older/C.java", "import new.A;"),
+    ]);
+    assert_eq!(files.files, after.files);
+    let net: Vec<_> = undo.net().into_iter().map(|n| n.path).collect();
+    assert_eq!(net[0], PathBuf::from("/new/A.java"));
+
+    // A file in it that changed since is not overwritten.
+    let mut later = files.clone();
+    later
+        .files
+        .insert("/new/A.java".into(), "package newer;".into());
+    let error = undo.undo(&mut later).expect_err("stale");
+    assert_eq!(error.code(), "refactor.undo-stale");
+
+    // One edited where it went to, by the change set after it.
+    let edit: ChangeSet = serde_json::from_value(json!({ "changes": [
+        { "path": "/new/A.java", "kind": "edit", "edits": [{ "start": 0, "end": 0, "text": "// " }] }
+    ] }))
+    .expect("set");
+    let mut twice = files.clone();
+    let second = apply(&edit, &mut twice).expect("apply");
+    Undo::joined([&undo, &second])
+        .undo(&mut twice)
+        .expect("undo both");
+    assert_eq!(twice.files, before.files);
+
+    undo.undo(&mut files).expect("undo");
+    assert_eq!(files.files, before.files);
+}

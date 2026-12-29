@@ -618,9 +618,8 @@ impl Edits {
             .dedup_by(|a, b| a.path == b.path && a.start == b.start && a.end == b.end);
         Rename {
             edits: self.edits,
-            moved: Vec::new(),
-            deleted: Vec::new(),
             conflicts: self.conflicts,
+            ..Rename::default()
         }
     }
 }

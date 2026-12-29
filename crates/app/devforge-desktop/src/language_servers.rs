@@ -2942,7 +2942,7 @@ impl LanguageServers {
     }
 
     /// Adds the `language/*` methods to `router`.
-    pub fn serve(self: &Arc<Self>, router: &mut Router) -> Result<()> {
+    pub fn serve(self: &Arc<Self>, window: &str, router: &mut Router) -> Result<()> {
         let this = Arc::clone(self);
         router.request(
             "language/routes",
@@ -3011,16 +3011,22 @@ impl LanguageServers {
             let params: AtParams = from_value(params)?;
             this.prepare_rename(params.id, params.version, params.offset)
         })?;
-        let this = Arc::clone(self);
+        let (this, label) = (Arc::clone(self), window.to_string());
         router.request("language/rename", move |params, _context| {
             let params: RenameParams = from_value(params)?;
-            this.rename(
+            let answer = this.rename(
                 params.id,
                 params.version,
                 params.offset,
                 &params.new_name,
                 params.text_occurrences,
-            )
+            )?;
+            Ok(this.completed(&label, answer, params.text_occurrences))
+        })?;
+        let (this, label) = (Arc::clone(self), window.to_string());
+        router.request("language/moveFiles", move |params, _context| {
+            let MoveFilesParams { path, to, mentions } = from_value(params)?;
+            this.move_files(&label, &path, &to, mentions)
         })?;
         let this = Arc::clone(self);
         router.request("language/prepareMove", move |params, _context| {
@@ -3113,7 +3119,7 @@ impl LanguageServers {
                 params.all,
             )
         })?;
-        let this = Arc::clone(self);
+        let (this, label) = (Arc::clone(self), window.to_string());
         router.request("language/move", move |params, _context| {
             let params: MoveParams = from_value(params)?;
             let to = match (params.target, params.folder) {
@@ -3121,7 +3127,8 @@ impl LanguageServers {
                 (None, Some(folder)) => json!({ "folder": folder }),
                 (None, None) => return Err(Error::new("language.move.no-target")),
             };
-            this.move_to(params.id, params.version, params.offset, to)
+            let answer = this.move_to(params.id, params.version, params.offset, to)?;
+            Ok(this.completed(&label, answer, params.mentions))
         })?;
         let this = Arc::clone(self);
         router.request("language/hierarchy", move |params, _context| {
@@ -3341,6 +3348,18 @@ struct MoveParams {
     /// Or a folder to move into.
     #[serde(default)]
     folder: Option<String>,
+    #[serde(default)]
+    mentions: bool,
+}
+
+#[derive(Debug, Deserialize)]
+struct MoveFilesParams {
+    path: PathBuf,
+    /// What it becomes: its new path.
+    to: PathBuf,
+    /// Whether text for people that names what is in it changes too.
+    #[serde(default)]
+    mentions: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -3419,6 +3438,9 @@ fn prepared_by_server(
         );
     json!({ "start": start, "end": end, "name": name, "textOccurrences": false, "plugin": null })
 }
+
+#[path = "language_moves.rs"]
+mod moves;
 
 #[cfg(test)]
 #[path = "language_servers_test.rs"]

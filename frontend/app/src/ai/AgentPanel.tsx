@@ -50,7 +50,7 @@ import { SlashList } from "./SlashList.tsx";
 import { McpDialog } from "./McpDialog.tsx";
 import { ContextMeter } from "./ContextMeter.tsx";
 import { Elapsed } from "./Elapsed.tsx";
-import { LivePace, PaceText } from "./Pace.tsx";
+import { LivePace, paceParts, usePaceTexts } from "./Pace.tsx";
 import { lastRequests } from "./pace.ts";
 import { TraceDialog } from "./TraceDialog.tsx";
 import { beganAt } from "./trace.ts";
@@ -517,6 +517,7 @@ function UsageLine({ session, steps }: { session: Session | undefined; steps: re
   const usage = useMemo(() => session?.usage ?? usageOf(steps), [session, steps]);
   const spent = useMemo(() => spentOn(steps, pricesOf(prices)), [steps, prices]);
   const requests = useMemo(() => lastRequests(steps), [steps]);
+  const texts = usePaceTexts();
   if (!sent(usage.total)) return null;
   const short = new Intl.NumberFormat(i18n.language, { notation: "compact", maximumFractionDigits: 1 });
   const told = ({ last, total }: Session["usage"], which: "last" | "total") => {
@@ -525,13 +526,16 @@ function UsageLine({ session, steps }: { session: Session | undefined; steps: re
   };
   const more = sent(usage.total) > sent(usage.last);
   const cached = usage.total.cacheRead;
+  // In one line, what matters most first: the rest is in the tip where the panel is narrow.
+  const line = [
+    told(usage, "last"),
+    ...paceParts(texts, requests, usage.last),
+    ...(more ? [told(usage, "total")] : []),
+    ...(spent ? [t("ai.agent.usage.cost", { amount: moneyText(spent, i18n.language) })] : []),
+  ].join(" · ");
   return (
-    <p className="text-[11px] text-fg-subtle" title={cached ? t("ai.agent.usage.cached", { count: short.format(cached) }) : undefined}>
-      {told(usage, "last")}
-      {more ? ` · ${told(usage, "total")}` : null}
-      {spent ? ` · ${t("ai.agent.usage.cost", { amount: moneyText(spent, i18n.language) })}` : null}
-      <br />
-      <PaceText requests={requests} usage={usage.last} />
+    <p className="truncate text-[11px] text-fg-subtle tabular-nums" title={cached ? `${line}\n${t("ai.agent.usage.cached", { count: short.format(cached) })}` : line}>
+      {line}
     </p>
   );
 }

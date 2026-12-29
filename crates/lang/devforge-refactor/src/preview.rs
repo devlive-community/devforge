@@ -50,11 +50,16 @@ fn utf16(text: &str) -> usize {
     text.encode_utf16().count()
 }
 
-/// The preview of `set` against the files as they are (`text` reads one), its conflicts the
+/// The preview of `set` against the files as they are (`text` reads one, `there` tells whether
+/// there is one), its conflicts the
 /// language's and those of [`check`].
-pub fn preview(set: &ChangeSet, text: &dyn Fn(&Path) -> Option<String>) -> Preview {
+pub fn preview(
+    set: &ChangeSet,
+    text: &dyn Fn(&Path) -> Option<String>,
+    there: &dyn Fn(&Path) -> bool,
+) -> Preview {
     let mut conflicts = set.conflicts.clone();
-    let mine = check(set, text);
+    let mine = check(set, text, there);
     conflicts.extend(mine.iter().cloned());
     let broken = |path: &Path| mine.iter().any(|c| c.path.as_deref() == Some(path));
     let files = set

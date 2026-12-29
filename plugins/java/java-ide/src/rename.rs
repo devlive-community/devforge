@@ -76,6 +76,12 @@ pub struct Rename {
     /// Files moved, each with its new path: the file named after a renamed class, the files of
     /// a package.
     pub moved: Vec<(PathBuf, PathBuf)>,
+    /// The folders of a package moved, one in each source root that has it, each with its new
+    /// path: what is in them beside Java goes along where the new one is not there yet.
+    pub folders: Vec<(PathBuf, PathBuf)>,
+    /// The full names that change, each with the new one: files that are not Java write them
+    /// too (`a.b.C` in a configuration).
+    pub names: Vec<(String, String)>,
     /// Files deleted: the file of a class deleted with nothing else in it.
     pub deleted: Vec<PathBuf>,
     pub conflicts: Vec<RenameConflict>,
@@ -264,6 +270,12 @@ impl Project {
             Renamed::Class(binary) => {
                 declarations.extend(self.constructors(binary));
                 let renamed_binary = replace_last(binary, new_name);
+                rename.names.push((binary.clone(), renamed_binary.clone()));
+                if binary.contains('$') {
+                    rename
+                        .names
+                        .push((display(binary), display(&renamed_binary)));
+                }
                 if self.classes.class(&renamed_binary).is_some() {
                     rename.conflicts.push(error(
                         "java.rename.class-exists",

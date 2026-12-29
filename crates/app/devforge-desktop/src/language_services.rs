@@ -69,7 +69,12 @@
 //!   or `package`; `from` where it is; `packages` targets to offer), `{problem}` or `null`.
 //!   `move` with `{path, version, text, offset}` and `target` (where to, as the plugin names it)
 //!   or `folder` (a folder to move into): the change set that moves it there, `{problem}` or
-//!   `null`.
+//!   `null`. A third, `moveFolder` with `{path, version, text, from, to}`, tells what changes
+//!   when the folder `from`, which `path` is in, becomes `to`; `null` when nothing does. The
+//!   core moves the folder itself. The change sets of `rename` and `move` may have `names`,
+//!   the full names that change (`[{from, to}]`), which the core changes in configurations and
+//!   other files no service answers for, and `folders`, the folders that move as a whole
+//!   (`[{from, to}]`) where the new one is not there yet.
 //! - `extract`, two methods, for what language servers have no word for either: an expression
 //!   into a declaration of its own. `prepareExtract` with `{path, version, text, start, end,
 //!   kind}` (`start..end` the selection, `kind` what it becomes: `variable`, `constant`,

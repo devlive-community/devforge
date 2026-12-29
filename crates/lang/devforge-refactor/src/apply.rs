@@ -14,8 +14,13 @@ use crate::change::{ChangeSet, Conflict, Operation, Severity, check, edited};
 pub trait Files {
     /// The file's text; `None` when there is none.
     fn read(&self, path: &Path) -> Option<String>;
+    /// Whether there is a file or folder at `path`, one without text too.
+    fn exists(&self, path: &Path) -> bool {
+        self.read(path).is_some()
+    }
     /// Gives the file `text`, making it (and its folders) when missing.
     fn write(&mut self, path: &Path, text: &str) -> Result<()>;
+    /// Moves a file, or a folder with everything in it.
     fn rename(&mut self, from: &Path, to: &Path) -> Result<()>;
     fn delete(&mut self, path: &Path) -> Result<()>;
 }
@@ -67,6 +72,62 @@ pub struct NetChange {
     pub path: PathBuf,
     pub original: PathBuf,
     pub before: Before,
+}
+
+/// Where `path` is once `from` moved to `to`: itself or what is in it.
+fn carried(path: &Path, from: &Path, to: &Path) -> Option<PathBuf> {
+    let rest = path.strip_prefix(from).ok()?;
+    Some(if rest.as_os_str().is_empty() {
+        to.to_path_buf()
+    } else {
+        to.join(rest)
+    })
+}
+
+/// The files as they were some steps ago.
+struct Past<'a> {
+    files: &'a dyn Files,
+    /// The texts that differ from those of `files`, none where there was no file.
+    texts: BTreeMap<PathBuf, Option<String>>,
+    /// The moves taken back, `(from, to)` as they were done, the last taken back last.
+    moved: Vec<(PathBuf, PathBuf)>,
+}
+
+impl Past<'_> {
+    /// Where `files` has what was at `path` then; `None` when nothing was there.
+    fn now(&self, path: &Path) -> Option<PathBuf> {
+        let mut path = path.to_path_buf();
+        for (from, to) in self.moved.iter().rev() {
+            if let Some(there) = carried(&path, from, to) {
+                path = there;
+            } else if path.starts_with(to) {
+                return None;
+            }
+        }
+        Some(path)
+    }
+
+    fn read(&self, path: &Path) -> Option<String> {
+        match self.texts.get(path) {
+            Some(text) => text.clone(),
+            None => self.files.read(&self.now(path)?),
+        }
+    }
+
+    fn exists(&self, path: &Path) -> bool {
+        match self.texts.get(path) {
+            Some(text) => text.is_some(),
+            None => self.now(path).is_some_and(|now| self.files.exists(&now)),
+        }
+    }
+
+    fn move_back(&mut self, from: &Path, to: &Path) {
+        self.texts = std::mem::take(&mut self.texts)
+            .into_iter()
+            .map(|(path, text)| (carried(&path, to, from).unwrap_or(path), text))
+            .collect();
+        self.moved.push((from.to_path_buf(), to.to_path_buf()));
+    }
 }
 
 impl Undo {
@@ -131,10 +192,18 @@ impl Undo {
                         files.push((Some(path.clone()), path.clone(), before));
                     }
                 }
-                Step::Move { from, to } => match find(&files, from) {
-                    Some(at) => files[at].0 = Some(to.clone()),
-                    None => files.push((Some(to.clone()), from.clone(), Before::Same)),
-                },
+                Step::Move { from, to } => {
+                    let known = find(&files, from);
+                    // What was changed in a folder goes with it.
+                    for (now, ..) in &mut files {
+                        if let Some(there) = now.as_deref().and_then(|now| carried(now, from, to)) {
+                            *now = Some(there);
+                        }
+                    }
+                    if known.is_none() {
+                        files.push((Some(to.clone()), from.clone(), Before::Same));
+                    }
+                }
                 Step::Delete { path, text } => match find(&files, path) {
                     Some(at) => files[at].0 = None,
                     None => files.push((None, path.clone(), Before::Text { text: text.clone() })),
@@ -168,23 +237,18 @@ impl Undo {
     pub fn undo(&self, files: &mut dyn Files) -> Result<()> {
         // Each step is checked against the files as the steps after it, taken back first,
         // would leave them: an edited file that was moved since is looked for where it went.
-        let mut overlay: BTreeMap<PathBuf, Option<String>> = BTreeMap::new();
-        let read =
-            |overlay: &BTreeMap<PathBuf, Option<String>>, path: &Path| match overlay.get(path) {
-                Some(text) => text.clone(),
-                None => files.read(path),
-            };
+        let mut past = Past {
+            files,
+            texts: BTreeMap::new(),
+            moved: Vec::new(),
+        };
         for step in self.steps.iter().rev() {
             let (unchanged, path) = match step {
-                Step::Write { path, after, .. } => (
-                    read(&overlay, path).as_deref() == Some(after.as_str()),
-                    path,
-                ),
-                Step::Move { from, to } => (
-                    read(&overlay, to).is_some() && read(&overlay, from).is_none(),
-                    to,
-                ),
-                Step::Delete { path, .. } => (read(&overlay, path).is_none(), path),
+                Step::Write { path, after, .. } => {
+                    (past.read(path).as_deref() == Some(after.as_str()), path)
+                }
+                Step::Move { from, to } => (past.exists(to) && !past.exists(from), to),
+                Step::Delete { path, .. } => (!past.exists(path), path),
             };
             if !unchanged {
                 return Err(
@@ -193,15 +257,13 @@ impl Undo {
             }
             match step {
                 Step::Write { path, before, .. } => {
-                    overlay.insert(path.clone(), before.clone());
+                    past.texts.insert(path.clone(), before.clone());
                 }
                 Step::Move { from, to } => {
-                    let text = read(&overlay, to);
-                    overlay.insert(from.clone(), text);
-                    overlay.insert(to.clone(), None);
+                    past.move_back(from, to);
                 }
                 Step::Delete { path, text } => {
-                    overlay.insert(path.clone(), Some(text.clone()));
+                    past.texts.insert(path.clone(), Some(text.clone()));
                 }
             }
         }
@@ -276,7 +338,9 @@ impl Undo {
 /// change, after the changes done before it were taken back.
 pub fn apply(set: &ChangeSet, files: &mut dyn Files) -> Result<Undo> {
     let mut conflicts: Vec<Conflict> = set.conflicts.clone();
-    conflicts.extend(check(set, &|path| files.read(path)));
+    conflicts.extend(check(set, &|path| files.read(path), &|path| {
+        files.exists(path)
+    }));
     let errors = conflicts
         .iter()
         .filter(|c| c.severity == Severity::Error)

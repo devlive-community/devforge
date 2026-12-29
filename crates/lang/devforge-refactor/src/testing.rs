@@ -38,6 +38,10 @@ impl Files for MemoryFiles {
         self.files.get(path).cloned()
     }
 
+    fn exists(&self, path: &Path) -> bool {
+        self.files.keys().any(|file| file.starts_with(path))
+    }
+
     fn write(&mut self, path: &Path, text: &str) -> Result<()> {
         self.refuse(path)?;
         self.files.insert(path.to_path_buf(), text.to_string());
@@ -46,11 +50,25 @@ impl Files for MemoryFiles {
 
     fn rename(&mut self, from: &Path, to: &Path) -> Result<()> {
         self.refuse(from)?;
-        let text = self
+        if let Some(text) = self.files.remove(from) {
+            self.files.insert(to.to_path_buf(), text);
+            return Ok(());
+        }
+        let inside: Vec<PathBuf> = self
             .files
-            .remove(from)
-            .ok_or_else(|| Error::new("test.missing"))?;
-        self.files.insert(to.to_path_buf(), text);
+            .keys()
+            .filter(|path| path.starts_with(from))
+            .cloned()
+            .collect();
+        if inside.is_empty() {
+            return Err(Error::new("test.missing"));
+        }
+        for path in inside {
+            let there = to.join(path.strip_prefix(from).unwrap_or(&path));
+            if let Some(text) = self.files.remove(&path) {
+                self.files.insert(there, text);
+            }
+        }
         Ok(())
     }
 

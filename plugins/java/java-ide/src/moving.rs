@@ -274,6 +274,44 @@ impl Project {
         }
     }
 
+    /// What moving the folder `from` to `to` changes, `file` being one of the files in it:
+    /// the package it holds gets the name of the new place. `None` when it holds no package of
+    /// a source root (it is one, or holds some), or the package stays the same.
+    pub fn move_folder(
+        &self,
+        file: &SourceFile,
+        from: &Path,
+        to: &Path,
+    ) -> Result<Option<Rename>, &'static str> {
+        self.as_of(file, |project| {
+            let Ok(package) = project.package_in(file, from) else {
+                return Ok(None);
+            };
+            // Into another source root, the package is what the folder is there.
+            let root = project
+                .files
+                .iter()
+                .filter_map(|f| source_root(f))
+                .filter(|root| to.starts_with(root))
+                .max_by_key(|root| root.components().count());
+            let Some(rest) = root.as_ref().and_then(|root| to.strip_prefix(root).ok()) else {
+                return Ok(None);
+            };
+            let target: Vec<_> = rest
+                .components()
+                .map(|c| c.as_os_str().to_string_lossy())
+                .collect();
+            let target = target.join(".");
+            if target == package || target.is_empty() {
+                return Ok(None);
+            }
+            if !valid_package(&target) {
+                return Err("java.move.invalid-package");
+            }
+            project.move_package(&package, &target).map(Some)
+        })
+    }
+
     /// The package whose folder is `folder`, in the source root of `file`. `Err` is a message
     /// key: the folder is not in that root, or is the root itself (the unnamed package).
     pub fn package_in(&self, file: &SourceFile, folder: &Path) -> Result<String, &'static str> {
@@ -342,6 +380,11 @@ impl Project {
                 text: format!("package {target};\n\n"),
                 category: "code",
             }),
+        }
+        for class in &classes {
+            moved
+                .names
+                .push((binary(&from, class), binary(target, class)));
         }
         let segments: Vec<&str> = from.split('.').filter(|s| !s.is_empty()).collect();
         // The imports each file needs, by file.
@@ -470,7 +513,11 @@ impl Project {
             return Err("java.move.into-itself");
         }
         let segments: Vec<&str> = from.split('.').collect();
-        let mut moved = Rename::default();
+        let mut moved = Rename {
+            names: vec![(from.to_string(), target.to_string())],
+            ..Rename::default()
+        };
+        let mut folders = BTreeMap::new();
         let inside = |package: &str| package == from || package.starts_with(&format!("{from}."));
         if self.files.iter().any(|f| package_of(f) == target) {
             moved.conflicts.push(conflict(
@@ -487,6 +534,7 @@ impl Project {
                 let name = file.path.file_name().ok_or("java.move.nothing")?;
                 let to = folder_of(&root, &format!("{target}{rest}")).join(name);
                 moved.moved.push((file.path.clone(), to));
+                folders.insert(folder_of(&root, from), folder_of(&root, target));
                 if package == from
                     && let Some(range) = package_name(file)
                 {
@@ -498,6 +546,7 @@ impl Project {
                 moved.edits.push(edit(file, range, target));
             }
         }
+        moved.folders = folders.into_iter().collect();
         moved
             .edits
             .sort_by(|a, b| (&a.path, a.start).cmp(&(&b.path, b.start)));

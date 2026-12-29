@@ -737,6 +737,35 @@ impl Navigation {
         })
     }
 
+    /// `moveFolder` of the language service (`{path, text, from, to}`, `path` a file in the
+    /// folder `from`): the change set of the packages in it, `{problem}`, or `null` when none
+    /// changes its name.
+    pub fn move_folder(&self, args: Value, sources: &dyn Sources) -> Result<Value> {
+        #[derive(Deserialize)]
+        struct FolderArgs {
+            path: PathBuf,
+            text: String,
+            from: PathBuf,
+            to: PathBuf,
+        }
+        let args: FolderArgs = serde_json::from_value(args)
+            .map_err(|e| Error::new("plugin.params.invalid").with("reason", e.to_string()))?;
+        let Some(root) = self.root_of(&args.path) else {
+            return Ok(Value::Null);
+        };
+        let project = self.project(&root, sources)?;
+        let file = self.parse(args.path, args.text);
+        Ok(match project.move_folder(&file, &args.from, &args.to) {
+            Ok(Some(moved)) => {
+                let names = moved.names.first().cloned().unwrap_or_default();
+                let params = json!({ "name": names.0, "to": names.1 });
+                change_set(&moved, "java.move.package.title", params)
+            }
+            Ok(None) => Value::Null,
+            Err(problem) => json!({ "problem": problem }),
+        })
+    }
+
     /// `typeHierarchy` or `callHierarchy` (`{path, text, offset}`): the top of the hierarchy at
     /// `offset`; or, with `{item, direction}`, what is in `direction` of an item it answered.
     /// Each item keeps the file first asked about as `origin`, which names its project.
@@ -1322,5 +1351,16 @@ fn change_set(rename: &Rename, title: &str, title_params: Value) -> Value {
         "titleParams": title_params,
         "changes": changes,
         "conflicts": conflicts,
+        "names": pairs(rename.names.iter(), |name| json!(name)),
+        "folders": pairs(rename.folders.iter(), |folder| json!(folder)),
     })
+}
+
+/// Each of `list` as `{from, to}`.
+fn pairs<'a, T: 'a>(
+    list: impl Iterator<Item = &'a (T, T)>,
+    shown: impl Fn(&T) -> Value,
+) -> Vec<Value> {
+    list.map(|(from, to)| json!({ "from": shown(from), "to": shown(to) }))
+        .collect()
 }

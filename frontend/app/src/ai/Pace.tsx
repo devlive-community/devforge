@@ -23,12 +23,18 @@ export function usePaceTexts() {
   };
 }
 
-/** The speed, the wait and the cache's share of `requests`, which took `usage`. */
-export function PaceText({ requests, usage }: { requests: readonly Pick<ModelRequest, "ms" | "first" | "usage">[]; usage: Tokens }) {
-  const { t } = useTranslation();
-  const texts = usePaceTexts();
+type Asked = readonly Pick<ModelRequest, "ms" | "first" | "usage">[];
+
+/** The speed, the wait and the cache's share of `requests`, which took `usage`, each in words. */
+export function paceParts(texts: ReturnType<typeof usePaceTexts>, requests: Asked, usage: Tokens): string[] {
   const [speed, first, cached] = [speedOf(requests), firstTokenOf(requests), cachedShare(usage)];
-  const parts = [speed === null ? null : texts.speed(speed), first === null ? null : texts.first(first), cached === null ? null : texts.cached(cached)].filter((part) => part !== null);
+  return [speed === null ? null : texts.speed(speed), first === null ? null : texts.first(first), cached === null ? null : texts.cached(cached)].filter((part) => part !== null);
+}
+
+/** What `paceParts` tells. */
+export function PaceText({ requests, usage }: { requests: Asked; usage: Tokens }) {
+  const { t } = useTranslation();
+  const parts = paceParts(usePaceTexts(), requests, usage);
   if (parts.length === 0) return null;
   return (
     <span className="tabular-nums" title={t("ai.pace.hint")}>

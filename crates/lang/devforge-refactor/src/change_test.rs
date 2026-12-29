@@ -22,7 +22,7 @@ fn keys(set: &ChangeSet, files: &[(&str, &str)]) -> Vec<(String, String)> {
             .find(|(p, _)| Path::new(p) == path)
             .map(|(_, t)| t.clone())
     };
-    check(set, &text)
+    check(set, &text, &|path| text(path).is_some())
         .into_iter()
         .map(|c| {
             (

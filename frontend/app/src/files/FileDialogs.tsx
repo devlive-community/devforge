@@ -3,7 +3,7 @@
 // then calls `files/*`.
 
 import { isWithin } from "@devforge/plugin-ui";
-import { Button, ConfirmDialog, Input, Modal, toast } from "@devforge/ui";
+import { Button, Checkbox, ConfirmDialog, Input, Modal, toast } from "@devforge/ui";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { create } from "zustand";
@@ -13,7 +13,8 @@ import { core } from "../dfp.ts";
 import { openFile } from "../editor/store.ts";
 import { errorText } from "../errors.ts";
 import { openSettings } from "../settings/store.ts";
-import { moveThroughLanguage, renameThroughLanguage, type Outcome } from "./languageOps.ts";
+import { refactor } from "../refactor/store.ts";
+import { moveThroughLanguage, moveWithCode, renameThroughLanguage, type How, type Outcome } from "./languageOps.ts";
 
 /** A file or folder of the project view, as its items carry it. */
 interface FileItem {
@@ -45,22 +46,29 @@ async function call<T>(method: string, params: unknown): Promise<T | undefined> 
   }
 }
 
+/** What `change` came to, a failure told and taken as an end of it. */
+const told = (change: Promise<Outcome>): Promise<Outcome> =>
+  change.catch((reason: unknown) => {
+    toast({ title: errorText(reason), tone: "danger" });
+    return "cancelled" as const;
+  });
+
 /**
  * Moves files dragged onto the folder `target`: each file its language can move (a Java
- * class) through the move refactoring, the others as files.
+ * class) through the move refactoring, the others with the code that names them.
  */
 async function dropInto(items: FileItem[], target: FileItem): Promise<void> {
   if (target.kind !== "dir") return;
   const plain: string[] = [];
   for (const item of items) {
     if (folderOf(item.path) === target.path) continue;
-    const outcome =
-      item.kind === "dir"
-        ? "plain"
-        : await moveThroughLanguage(item.path, target.path).catch((reason: unknown) => {
-            toast({ title: errorText(reason), tone: "danger" });
-            return "cancelled" as const;
-          });
+    // Into itself it cannot go: moving it says so.
+    if (isWithin(target.path, item.path)) {
+      plain.push(item.path);
+      continue;
+    }
+    let outcome = item.kind === "dir" ? "plain" : await told(moveThroughLanguage(item.path, target.path));
+    if (outcome === "plain") outcome = await told(moveWithCode(item.path, `${target.path}/${nameOf(item.path)}`));
     if (outcome === "plain") plain.push(item.path);
   }
   if (plain.length > 0) await call("files/move", { paths: plain, folder: target.path });
@@ -183,9 +191,14 @@ function projectPath(relative: string): string {
 function NameDialog({ asked }: { asked: Extract<Asked, { kind: "create" | "rename" | "move" | "template" }> }) {
   const { t } = useTranslation();
   const busy = useDialogs((state) => state.busy);
+  // The last folder of several shown in one row (`com.shop`) is the one renamed.
   const initial =
-    asked.kind === "rename" ? (asked.item.name ?? nameOf(asked.item.path)) : asked.kind === "move" ? relativeFolder(asked.item.path) : "";
+    asked.kind === "rename" ? nameOf(asked.item.path) : asked.kind === "move" ? relativeFolder(asked.item.path) : "";
   const [name, setName] = useState(initial);
+  // Whether the code that names it changes with it, and text that only mentions it.
+  const [references, setReferences] = useState(true);
+  const [mentions, setMentions] = useState(false);
+  const moves = asked.kind === "rename" || asked.kind === "move";
   const input = useRef<HTMLInputElement>(null);
   // Renaming selects the name without its extension, as the part usually changed.
   useEffect(() => {
@@ -196,7 +209,33 @@ function NameDialog({ asked }: { asked: Extract<Asked, { kind: "create" | "renam
     field.setSelectionRange(0, dot > 0 && asked.kind === "rename" && asked.item.kind !== "dir" ? dot : initial.length);
   }, [initial, asked]);
   const ready = (name.trim() !== "" || asked.kind === "move") && name !== initial;
-  const submit = async () => {
+  /** Renames or moves the item, with the code that uses it unless that is not wanted. */
+  const change = async (item: FileItem, preview: boolean) => {
+    const how: How = { mentions, preview };
+    const renames = asked.kind === "rename";
+    const typed = name.trim();
+    const to = renames ? `${folderOf(item.path)}/${typed}` : `${projectPath(typed).replace(/[\\/]+$/, "")}/${nameOf(item.path)}`;
+    // What cannot be done as files is refused as files.
+    const possible = renames ? !/[\\/]/.test(typed) : !isWithin(to, item.path);
+    let outcome: Outcome = "plain";
+    if (references && possible) {
+      // A file named after what it declares (a Java class) is renamed with it.
+      if (renames && item.kind !== "dir") outcome = await told(renameThroughLanguage(item.path, typed, how));
+      if (outcome === "plain") outcome = await told(moveWithCode(item.path, to, how));
+    }
+    if (outcome === "plain" && preview && possible) {
+      const title = renames ? "refactor.files.renames" : "refactor.files.moves";
+      await refactor({ title, titleParams: { name: nameOf(item.path), to: nameOf(renames ? to : folderOf(to)) }, changes: [{ path: item.path, kind: "move", to }] }, null, true);
+      outcome = "done";
+    }
+    if (outcome !== "plain") return close();
+    const done = renames
+      ? await call("files/rename", { path: item.path, name: typed })
+      : await call("files/move", { paths: [item.path], folder: projectPath(typed) });
+    if (done) close();
+    else useDialogs.setState({ busy: false });
+  };
+  const submit = async (preview = false) => {
     if (!ready || busy) return;
     useDialogs.setState({ busy: true });
     if (asked.kind === "template") {
@@ -209,25 +248,8 @@ function NameDialog({ asked }: { asked: Extract<Asked, { kind: "create" | "renam
       if (!made) return;
       close();
       if (!asked.dir) void openFile(made.path);
-    } else if (asked.kind === "move") {
-      const moved = await call<{ paths: string[] }>("files/move", { paths: [asked.item.path], folder: projectPath(name) });
-      useDialogs.setState({ busy: false });
-      if (moved) close();
     } else {
-      // A file named after what it declares (a Java class) is renamed with it.
-      if (asked.item.kind !== "dir") {
-        const outcome = await renameThroughLanguage(asked.item.path, name.trim()).catch((reason: unknown) => {
-          toast({ title: errorText(reason), tone: "danger" });
-          return "cancelled" as const;
-        });
-        if (outcome !== "plain") {
-          close();
-          return;
-        }
-      }
-      const renamed = await call<{ path: string }>("files/rename", { path: asked.item.path, name: name.trim() });
-      useDialogs.setState({ busy: false });
-      if (renamed) close();
+      await change(asked.item, preview);
     }
   };
   const title =
@@ -260,6 +282,11 @@ function NameDialog({ asked }: { asked: Extract<Asked, { kind: "create" | "renam
           <Button disabled={busy} onClick={close}>
             {t("common.cancel")}
           </Button>
+          {moves ? (
+            <Button disabled={!ready || busy} onClick={() => void submit(true)}>
+              {t("files.preview")}
+            </Button>
+          ) : null}
           <Button variant="primary" disabled={!ready} loading={busy} onClick={() => void submit()}>
             {t(asked.kind === "rename" ? "files.renameApply" : asked.kind === "move" ? "files.moveApply" : "files.create")}
           </Button>
@@ -267,13 +294,19 @@ function NameDialog({ asked }: { asked: Extract<Asked, { kind: "create" | "renam
       }
     >
       <form
-        className="p-4"
+        className="flex flex-col gap-3 p-4"
         onSubmit={(event) => {
           event.preventDefault();
           void submit();
         }}
       >
         <Input ref={input} value={name} aria-label={t("files.name")} onChange={(event) => setName(event.target.value)} />
+        {moves ? (
+          <>
+            <Checkbox checked={references} onCheckedChange={setReferences} disabled={busy} label={t("files.references")} description={t("files.referencesHint")} />
+            <Checkbox checked={references && mentions} onCheckedChange={setMentions} disabled={busy || !references} label={t("files.mentions")} />
+          </>
+        ) : null}
       </form>
     </Modal>
   );

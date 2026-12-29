@@ -23,7 +23,7 @@ fn previews_show_each_edit_s_line_and_the_whole_texts() {
         Some("/gone") => Some("old".to_string()),
         _ => None,
     };
-    let shown = preview(&set, &text);
+    let shown = preview(&set, &text, &|path| text(path).is_some());
     assert_eq!(shown.conflicts.len(), 1);
     let a = &shown.files[0];
     assert_eq!(a.after.as_deref(), Some("// é Bar\nclass Bar {}"));
@@ -69,7 +69,7 @@ fn a_stale_file_shows_its_conflict_and_no_edits() {
     ] }))
     .expect("set");
     set.name_changes();
-    let shown = preview(&set, &|_| Some("Baz".to_string()));
+    let shown = preview(&set, &|_| Some("Baz".to_string()), &|_| true);
     assert_eq!(shown.conflicts[0].key, "refactor.stale");
     assert!(shown.files[0].edits.is_empty());
     assert_eq!(shown.files[0].after.as_deref(), Some("Baz"));

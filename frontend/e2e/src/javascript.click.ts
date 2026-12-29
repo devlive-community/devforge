@@ -1,6 +1,7 @@
 // TypeScript files with their language server, and the scripts of a package.json.
 import assert from "node:assert/strict";
 import { realpathSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -230,5 +231,36 @@ test("the agent debugs a test: it sets a breakpoint, looks at what holds there a
   } finally {
     await app.close();
     server.close();
+  }
+});
+
+test("imports follow a file and a folder renamed in the project view", async () => {
+  const files = {
+    ...FILES,
+    "main.tsx": 'import { total } from "./lib/total.ts";\n\nexport const sum = total(2, 21);\n',
+    "lib/total.ts": 'import { rate } from "../rate.ts";\n\nexport const total = (price: number, count: number) => price * count * rate;\n',
+    "rate.ts": "export const rate = 1;\n",
+  };
+  const app = await open(files, { settings });
+  const { page, project } = app;
+  const read = (path: string) => readFile(join(project, path), "utf8");
+  const rename = async (name: string, to: string) => {
+    await page.getByRole("tree").first().getByText(name, { exact: true }).click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Rename…" }).click();
+    const dialog = page.getByRole("dialog", { name: `Rename ${name}` });
+    await dialog.getByRole("textbox", { name: "Name" }).fill(to);
+    await dialog.getByRole("button", { name: "Rename", exact: true }).click();
+    await dialog.waitFor({ state: "detached", timeout: 60_000 });
+  };
+  try {
+    await rename("rate.ts", "tax.ts");
+    await page.getByRole("treeitem", { name: "tax.ts" }).waitFor();
+    assert.match(await read("lib/total.ts"), /from "\.\.\/tax(\.ts)?"/);
+    await rename("lib", "sums");
+    await page.getByRole("treeitem", { name: "sums" }).waitFor();
+    assert.match(await read("main.tsx"), /from "\.\/sums\/total(\.ts)?"/);
+    assert.match(await read("sums/total.ts"), /from "\.\.\/tax(\.ts)?"/);
+  } finally {
+    await app.close();
   }
 });
