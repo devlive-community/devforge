@@ -65,6 +65,12 @@ The status bar shows how the file in front is stored: its line separators (LF, C
 
 A warning sign beside the encoding means that some of the file cannot be read in it, and that saving would replace those parts.
 
+## Save automatically
+
+DevForge saves a file when you switch to another tab, another part of the window, or another program, and when you close its tab. **Settings > Editor > Save automatically** can also save after a pause in typing, or turn this off. `Cmd/Ctrl+S` saves at once, as always.
+
+A file is not saved automatically when that could lose something: another program changed or deleted it, some of it cannot be read in its encoding, or its unsaved text was kept from an earlier run. Save it yourself to keep your text.
+
 ## Pictures, tables, and drawings
 
 Pictures open in a tab of their own: PNG, JPEG, GIF, WebP, AVIF, BMP, and ICO files up to 10 MB, inside the project. Zoom with the buttons, or with `Cmd/Ctrl` and the mouse wheel.
