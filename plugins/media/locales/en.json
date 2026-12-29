@@ -1,0 +1,16 @@
+{
+  "plugin.media.name": "Media Player",
+  "plugin.media.description": "Plays sound and video files in a tab, and gives the picture shown to the Agent",
+  "editor.media": "Media",
+  "media.toolbar": "Playing",
+  "media.opening": "Opening",
+  "media.reading": "Reading the file… {percent}%",
+  "media.retry": "Try again",
+  "media.large": "Files of more than {size} are not played here",
+  "media.unplayable": "This file cannot be played",
+  "media.unplayable.hint": "It is damaged, or the system has no decoder for it.",
+  "media.speed": "Speed",
+  "media.again": "Repeat",
+  "media.ask": "Give this picture to the Agent",
+  "media.noAgent": "The Agent is not available"
+}

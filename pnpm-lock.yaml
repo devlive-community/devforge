@@ -244,11 +244,15 @@ importers:
 
   plugins/archive: {}
 
+  plugins/fonts: {}
+
   plugins/hex: {}
 
   plugins/jupyter: {}
 
   plugins/keymaps: {}
+
+  plugins/media: {}
 
   plugins/mermaid:
     devDependencies:

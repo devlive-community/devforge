@@ -1,0 +1,21 @@
+schema = 1
+
+[plugin]
+id = "org.devlive.devforge.media"
+name = "plugin.media.name"
+version = "0.1.0"
+license = "Apache-2.0"
+
+[compatibility]
+platform = ">=0.3.0, <2.0.0"
+
+# Sound and video, played as far as the system can.
+[[extensions."org.devlive.devforge.platform.fileEditor"]]
+id = "media"
+title = "editor.media"
+extensions = [".mp3", ".wav", ".ogg", ".oga", ".opus", ".flac", ".m4a", ".aac", ".mp4", ".m4v", ".mov", ".webm", ".ogv"]
+binary = true
+module = "ui/media/index.js"
+
+[permissions]
+ui = ["ui-module"]

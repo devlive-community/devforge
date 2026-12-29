@@ -4,7 +4,9 @@ packages:
   - plugins/terminal
   - plugins/toolchains
   - plugins/jupyter
+  - plugins/fonts
   - plugins/hex
+  - plugins/media
   - plugins/keymaps
   - plugins/mermaid
   - plugins/archive

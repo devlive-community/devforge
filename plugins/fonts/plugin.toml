@@ -1,0 +1,21 @@
+schema = 1
+
+[plugin]
+id = "org.devlive.devforge.fonts"
+name = "plugin.fonts.name"
+version = "0.1.0"
+license = "Apache-2.0"
+
+[compatibility]
+platform = ">=0.3.0, <2.0.0"
+
+# Fonts as a text set in them, and all their characters.
+[[extensions."org.devlive.devforge.platform.fileEditor"]]
+id = "fonts"
+title = "editor.fonts"
+extensions = [".ttf", ".otf", ".woff", ".woff2"]
+binary = true
+module = "ui/fonts/index.js"
+
+[permissions]
+ui = ["ui-module"]
