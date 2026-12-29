@@ -3,9 +3,18 @@ import { Badge, Button, Checkbox, Modal } from "@devforge/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { boot } from "../boot.ts";
 import { pluginText } from "../i18n.ts";
 import { canApply, fileState, keptFiles, setEdit, setFile, splitPath, withEdits, type FilePreview } from "./changes.ts";
 import { applyRefactoring, closeRefactoring, editsOf, setExcluded, useRefactor } from "./store.ts";
+
+/** `path` as seen from the project, when it is in it. */
+function inProject(path: string): string {
+  const { view } = boot();
+  const root = view.kind === "project" ? view.project.path : null;
+  const under = root !== null && path.startsWith(root) && /^[\\/]/.test(path.slice(root.length));
+  return under ? path.slice(root.length + 1) : path;
+}
 
 /** A message key of the plugin that made the change set, or of the app. */
 function useMessage(plugin: string | null) {
@@ -43,7 +52,7 @@ function Marked({ text, range, tone }: { text: string; range: [number, number]; 
 function FileRow({ file, selected, onSelect }: { file: FilePreview; selected: boolean; onSelect: () => void }) {
   const { t } = useTranslation();
   const excluded = useRefactor((state) => state.excluded);
-  const { name, folder } = splitPath(file.path);
+  const { name, folder } = splitPath(inProject(file.path));
   const state = fileState(file, excluded);
   return (
     <div>
@@ -59,9 +68,9 @@ function FileRow({ file, selected, onSelect }: { file: FilePreview; selected: bo
         <Badge tone={file.kind === "delete" ? "danger" : file.kind === "create" ? "success" : file.kind === "move" ? "warning" : "neutral"}>
           {t(`refactor.kind.${file.kind}` as never)}
         </Badge>
-        <span className="truncate">{name}</span>
+        <span className="max-w-[70%] shrink-0 truncate">{name}</span>
         {file.kind === "move" && file.to ? <span className="truncate text-xs text-fg-muted">→ {splitPath(file.to).name}</span> : null}
-        <span className="ml-auto truncate text-xs text-fg-subtle" title={file.path}>
+        <span className="ml-auto min-w-0 truncate text-xs text-fg-subtle" title={file.path}>
           {folder}
         </span>
       </div>
