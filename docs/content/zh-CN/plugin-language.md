@@ -1,0 +1,146 @@
+一种语言就是一个插件。DevForge 本身不包含任何语言的名称：着色、补全、检查、运行和测试都来自插件的声明，**增加语言不需要修改 DevForge 的代码**。其中很多内容只需要 `plugin.toml`，其余由插件自己的代码完成。本页从最简单的部分讲起，每一部分都是可选的。
+
+## 开始
+
+```bash
+cargo run -p devforge-cli -- plugin new ./toy --id com.example.toy
+```
+
+`run.test` 这样的文字是插件 `locales/en.json` 中的键，参见[界面、设置与消息](../plugin-ui/)。
+
+## 文件、注释与着色
+
+```toml
+[[extensions."org.devlive.devforge.platform.language"]]
+id = "toy"
+extensions = [".toy"]
+lineComments = ["#"]
+strings = ['"']
+
+[[extensions."org.devlive.devforge.platform.textmateGrammar"]]
+language = "toy"
+scopeName = "source.toy"
+grammar = "grammars/toy.tmLanguage.json"
+extensions = [".toy"]
+```
+
+## 用规则运行和测试
+
+说明如何识别测试或程序，以及用什么命令运行，不需要编写代码：
+
+```toml
+[[extensions."org.devlive.devforge.platform.runConfigurationType"]]
+id = "test"
+title = "run.test"
+icon = "test"
+places = [".toy"]           # 规则适用的文件
+tests = true
+folders = true
+
+[extensions."org.devlive.devforge.platform.runConfigurationType".rules]
+root = ["toy.json"]
+file = ["toy", "test", "{path}"]
+folder = ["toy", "test", "{path}"]
+lines = [{ pattern = '^\s*test "(?<name>[^"]+)"', command = ["toy", "test", "{path}", "--only", "{name}"] }]
+results = [
+    { pattern = '^ok (?<name>.+)$', status = "passed" },
+    { pattern = '^not ok (?<name>.+?)(?:: (?<message>.*))?$', status = "failed" },
+]
+```
+
+这样就有了：行号旁的运行标记；编辑器和项目视图右键菜单中的**运行**，可运行单个测试、整个文件和整个文件夹；运行配置的表单；以及可以跳回源码的测试结果树。
+
+| 规则 | 含义 |
+| --- | --- |
+| `lines` | 匹配测试或程序开始的那一行，按顺序尝试。`name` 分组是它的名称，也可以用 `name = "{分组}"` 拼出名称。`command` 只运行这一项；省略时使用 `file` |
+| `file` | 运行整个文件。对于测试，只有文件中有测试时才提供 |
+| `folder` | 运行文件夹中的测试，需要同时写 `folders = true` |
+| `root` | 命令在文件上方最近的、包含这些文件之一的文件夹中运行，找不到时在项目文件夹中运行 |
+| `results` | 匹配输出中说明测试结果的行：`name`，以及可选的 `message` 和 `file`。`status` 为 `passed`、`failed` 或 `skipped` |
+| `env` | 环境变量 |
+
+命令是单词列表，不是一行 Shell。`{file}` 是绝对路径，`{path}` 是相对于命令运行目录的路径，`{line}` 是从 1 开始的行号，其他名称对应匹配规则中的分组。`{name:regex}` 会为接受正则表达式的测试工具转义名称。如果运行的是普通程序而不是测试，省略 `tests`、`folders`、`folder` 和 `results` 即可。
+
+## 用代码运行和测试
+
+规则每次只看一行。如果这还不够，或者需要调试、检查 SDK、使用自己的表单，可以由插件代码回答：
+
+```toml
+[[extensions."org.devlive.devforge.platform.runConfigurationType"]]
+id = "test"
+title = "run.test.title"
+icon = "test"
+impl = "test"               # 调用插件代码时使用的名称
+places = [".rb"]            # 在哪些文件的行旁显示标记
+produces = true             # 能根据光标位置生成配置
+tests = true                # 运行的是测试
+folders = true              # 也能运行整个文件夹的测试
+sdk = "ruby"                # 启动前先检查
+schema = { type = "object", properties = { file = { type = "string", title = "run.test.file" } } }
+```
+
+插件代码回答以下方法。只有 `launch` 是必需的；行号从 0 开始。
+
+| 方法 | 参数 | 返回 |
+| --- | --- | --- |
+| `places` | `{project, path, text}` | `{places: [{line, name}]}`：测试或程序开始的行 |
+| `produce` | `{project, path, text, line}` | `{name, options}`，该处没有可运行的内容时返回 `null` |
+| `folder` | `{project, path, files}` | 同上，用于文件夹中的测试 |
+| `launch` | `{project, configuration, tests?}` | `{command, args?, env?, cwd?}` |
+| `sdk` | `{project, configuration}` | 所需的 SDK 是否存在 |
+
+不需要自己判断光标在哪个测试里：DevForge 根据 `places` 和代码缩进找到它，再用该测试开始的那一行调用 `produce`。程序通过 `##devforge-test {…}` 形式的输出行报告测试。
+
+要提供**调试**，需要指定 `debugger`，并添加 `type` 相同的调试适配器；代码还要回答 `debug`：
+
+```toml
+[[extensions."org.devlive.devforge.platform.debugAdapter"]]
+id = "toy"
+type = "toy"
+impl = "adapter"
+```
+
+## 补全、跳转与问题
+
+语言服务器可以一次带来其中的大部分功能。`command` 启动插件包中的服务器；使用 `impl` 时，由插件代码说明如何启动用户已安装的服务器：
+
+```toml
+[[extensions."org.devlive.devforge.platform.languageServer"]]
+id = "toy"
+languageId = "toy"
+extensions = [".toy"]
+impl = "server"
+```
+
+没有服务器时，可由插件代码提供 `languageStructure`（着色、折叠、文件结构）、`languageService`（补全、跳转、悬停）和 `fileChecker`（打开或保存文件时由工具检查问题）。
+
+## 新建文件与控制台链接
+
+```toml
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "file"
+text = "template.file"
+extension = "toy"
+body = "# $NAME$\n$END$"
+
+[[extensions."org.devlive.devforge.platform.consoleFilter"]]
+id = "trace"
+pattern = '^\s*at (?<link>(?<file>[^\s:]+\.toy):(?<line>\d+))'
+```
+
+## 一种语言应该具备的功能
+
+- 每个测试和程序旁边都有运行标记，编辑器和项目视图的右键菜单中都有**运行**。
+- 可以运行单个测试、整个文件的测试和整个文件夹的测试。
+- 有测试结果树，并显示失败原因。
+- 使用代码时：启动前检查 SDK；有调试适配器时支持调试。
+
+`plugins/samples/language-demo` 是只用清单实现的语言，`ruby` 插件是带代码的完整示例。[扩展点参考](../extension-points/)列出了全部字段。
+
+## 试用
+
+```bash
+cargo run -p devforge-cli -- plugin pack ./toy --output ./toy.dfp
+```
+
+在插件管理器中安装生成的 `.dfp` 文件，参见[管理插件](../plugins/)。每次发布修改都要提高 `plugin.toml` 中的 `version`：同一个插件有两份时，DevForge 使用较新的一份。提供给其他人使用的方法见[打包、签名与发布](../plugin-publishing/)。

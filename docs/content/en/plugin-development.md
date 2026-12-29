@@ -26,6 +26,8 @@ Use `plugin pack` to assemble a `.dfp` package. For distribution, `plugin keygen
 
 ## Go further
 
+- [Language plugins](../plugin-language/): colors, running, tests, debugging and completion for a language.
+- [Theme plugins](../plugin-themes/), [icon plugins](../plugin-icons/) and [shortcut plugins](../plugin-keymaps/).
 - [Manifest reference](../plugin-manifest/): every table and field of `plugin.toml`.
 - [UI, settings, and messages](../plugin-ui/): actions, settings pages, tool windows, first-run steps, and themes.
 - [Package, sign, and publish](../plugin-publishing/): signatures, verification, and repositories.

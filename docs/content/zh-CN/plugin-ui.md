@@ -201,36 +201,6 @@ module = "ui/sample/index.js"
 
 默认导出返回的是函数，而不是组件。它接收文本和 `{ dark }`，返回 `{ svg, width, height }`。文本有误时，用 `Error` 拒绝并在消息中说明原因。SVG 以图片方式显示，其中的内容不会运行或加载。
 
-## 运行程序和测试
-
-一种语言能运行什么由插件声明，不需要修改 DevForge 本身。一处声明就会带来：行号旁的运行标记，编辑器和项目视图右键菜单中的**运行**、**调试**和**运行并统计覆盖率**，运行配置的表单，以及测试结果树：
-
-```toml
-[[extensions."org.devlive.devforge.platform.runConfigurationType"]]
-id = "test"
-title = "run.test.title"
-icon = "test"
-impl = "test"               # 调用插件代码时使用的名称
-places = [".rb"]            # 在哪些文件的行旁显示标记
-produces = true             # 能根据光标位置生成配置
-tests = true                # 运行的是测试
-folders = true              # 也能运行整个文件夹的测试
-sdk = "ruby"                # 启动前先检查
-schema = { type = "object", properties = { file = { type = "string", title = "run.test.file" } } }
-```
-
-插件代码回答以下方法。只有 `launch` 是必需的；行号从 0 开始。
-
-| 方法 | 参数 | 返回 |
-| --- | --- | --- |
-| `places` | `{project, path, text}` | `{places: [{line, name}]}`：测试或程序开始的行 |
-| `produce` | `{project, path, text, line}` | `{name, options}`，该处没有可运行的内容时返回 `null` |
-| `folder` | `{project, path, files}` | 同上，用于文件夹中的测试 |
-| `launch` | `{project, configuration, tests?}` | `{command, args?, env?, cwd?}` |
-| `sdk` | `{project, configuration}` | 所需的 SDK 是否存在 |
-
-不需要自己判断光标在哪个测试里：DevForge 根据 `places` 和代码缩进找到它，再用该测试开始的那一行调用 `produce`。指定 `debugger` 后会提供**调试**。
-
 ## 首次运行向导
 
 插件可以向首次启动时显示的向导添加步骤。步骤用与设置对话框相同的控件显示（任意插件的）设置，不需要编写界面代码。一个存在的设置都没有的步骤不会显示。
@@ -243,70 +213,5 @@ description = "onboarding.style.hint"
 settings = ["hello.greeting", "editor.tabSize"]
 order = 50                     # smaller first; 0–9 belong to the platform
 ```
-
-## 主题
-
-主题也是插件。它在浅色或深色基础上为平台的设计令牌赋予新颜色，工作台与编辑器同时生效。请使用自己的名称和颜色。
-
-```toml
-[[extensions."org.devlive.devforge.platform.theme"]]
-id = "dusk"
-label = "theme.dusk"
-base = "dark"
-file = "themes/dusk.json"
-```
-
-内置的 `theme-high-contrast` 插件是一个完整示例。
-
-## 文件图标
-
-插件可以提供一套文件和文件夹图标，由用户在**设置 > 外观 > 文件图标**中选择：
-
-```toml
-[[extensions."org.devlive.devforge.platform.iconTheme"]]
-id = "mine"
-label = "icons.mine"
-file = "icons.json"
-```
-
-该文件按文件名、扩展名（以最长的为准）或文件夹名指定图标，全部使用小写。图标是 `icons` 文件夹中不超过 32 KB 的 SVG 文件；文件夹展开时使用 `<名称>-open.svg`：
-
-```json
-{
-  "icons": "icons",
-  "file": "file",
-  "folder": "folder",
-  "names": { "dockerfile": "docker" },
-  "extensions": { "ts": "typescript", "d.ts": "typescript-types" },
-  "folders": { "src": "folder-src" }
-}
-```
-
-`file-icons` 插件是一个完整示例。
-
-## 快捷键方案
-
-插件可以为各操作提供另一套默认按键，由用户在「设置 › 快捷键」中选择：
-
-```toml
-[[extensions."org.devlive.devforge.platform.keymap"]]
-id = "mine"
-label = "keymap.mine"
-file = "keymaps/mine.json"
-```
-
-文件只列出按键不同的操作。组合键写成用空格分隔的两个按键，空列表表示该操作没有按键，macOS 上的按键可以不同：
-
-```json
-{
-  "keybindings": {
-    "platform.gotoFile": ["CmdOrCtrl+P"],
-    "platform.quickDocumentation": ["CmdOrCtrl+K CmdOrCtrl+I"],
-    "platform.expandSelection": { "mac": ["Ctrl+Shift+Cmd+Right"], "other": ["Alt+Shift+Right"] }
-  }
-}
-```
-
-文件没有列出的操作，如果按键被方案用在了别处，就会失去该按键。`keymaps` 插件是完整的示例。
 
 [示例插件](https://github.com/devlive-community/devforge/tree/dev/plugins/samples)中有可直接复制的声明式视图、UI 模块和沙箱页面。

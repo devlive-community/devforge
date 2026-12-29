@@ -1,0 +1,146 @@
+A language is a plugin. DevForge itself names no language: colors, completion, checks, running and tests all come from what plugins declare. Much of it needs only `plugin.toml`; the rest is code in the plugin. This page goes from the least to the most, and every part is optional.
+
+## Start
+
+```bash
+cargo run -p devforge-cli -- plugin new ./toy --id com.example.toy
+```
+
+Texts such as `run.test` are keys of the plugin's `locales/en.json`, see [UI, settings, and messages](../plugin-ui/).
+
+## Files, comments, and colors
+
+```toml
+[[extensions."org.devlive.devforge.platform.language"]]
+id = "toy"
+extensions = [".toy"]
+lineComments = ["#"]
+strings = ['"']
+
+[[extensions."org.devlive.devforge.platform.textmateGrammar"]]
+language = "toy"
+scopeName = "source.toy"
+grammar = "grammars/toy.tmLanguage.json"
+extensions = [".toy"]
+```
+
+## Run and test with rules
+
+Say how a test or program is recognized and which command runs it. No code is needed:
+
+```toml
+[[extensions."org.devlive.devforge.platform.runConfigurationType"]]
+id = "test"
+title = "run.test"
+icon = "test"
+places = [".toy"]           # the files the rules are for
+tests = true
+folders = true
+
+[extensions."org.devlive.devforge.platform.runConfigurationType".rules]
+root = ["toy.json"]
+file = ["toy", "test", "{path}"]
+folder = ["toy", "test", "{path}"]
+lines = [{ pattern = '^\s*test "(?<name>[^"]+)"', command = ["toy", "test", "{path}", "--only", "{name}"] }]
+results = [
+    { pattern = '^ok (?<name>.+)$', status = "passed" },
+    { pattern = '^not ok (?<name>.+?)(?:: (?<message>.*))?$', status = "failed" },
+]
+```
+
+That alone gives the marks beside the lines, **Run** in the menus of the editor and the project view for one test, a file and a folder, a form for the run configuration, and the tree of test results with a way back to the source.
+
+| Rule | Meaning |
+| --- | --- |
+| `lines` | Patterns for the lines where a test or program begins, tried in order. The group `name` names it, or `name = "{group}"` puts a name together. `command` runs just that one; without it, `file` runs |
+| `file` | Runs the whole file. For tests it is offered only when the file has one |
+| `folder` | Runs the tests of a folder; goes with `folders = true` |
+| `root` | The command runs in the nearest folder above the file that has one of these files, otherwise in the project folder |
+| `results` | Patterns for the lines in which the runner tells how a test ended: `name`, and `message` and `file` if they are there. `status` is `passed`, `failed` or `skipped` |
+| `env` | Environment variables |
+
+A command is a list of words, not a shell line. `{file}` is the absolute path, `{path}` the path from the folder the command runs in, `{line}` the line counted from 1, and any other name a group of the pattern. `{name:regex}` escapes the name for runners that take a regular expression. Leave `tests`, `folders`, `folder` and `results` out for programs that are not tests.
+
+## Run and test with code
+
+Rules read one line at a time. When that is not enough, or to debug, to check an SDK, or to have a form of your own, let the plugin's code answer:
+
+```toml
+[[extensions."org.devlive.devforge.platform.runConfigurationType"]]
+id = "test"
+title = "run.test.title"
+icon = "test"
+impl = "test"               # the name your code is asked by
+places = [".rb"]            # the files whose lines it marks
+produces = true             # makes a configuration from where the cursor is
+tests = true                # runs tests
+folders = true              # also those of a whole folder
+sdk = "ruby"                # checked before anything starts
+schema = { type = "object", properties = { file = { type = "string", title = "run.test.file" } } }
+```
+
+Your code answers these methods. Only `launch` is needed; lines are counted from 0.
+
+| Method | Asked with | Answers |
+| --- | --- | --- |
+| `places` | `{project, path, text}` | `{places: [{line, name}]}`: the lines where a test or program begins |
+| `produce` | `{project, path, text, line}` | `{name, options}`, or `null` when nothing of its kind is there |
+| `folder` | `{project, path, files}` | the same, for the tests in a folder |
+| `launch` | `{project, configuration, tests?}` | `{command, args?, env?, cwd?}` |
+| `sdk` | `{project, configuration}` | whether the SDK it needs is there |
+
+You need not work out which test the cursor is inside: DevForge finds it from `places` and how the code is indented, and asks `produce` with the line where that test begins. The program reports its tests with lines of the form `##devforge-test {…}`.
+
+To offer **Debug**, name a `debugger` and add the debug adapter with that `type`; the code then also answers `debug`:
+
+```toml
+[[extensions."org.devlive.devforge.platform.debugAdapter"]]
+id = "toy"
+type = "toy"
+impl = "adapter"
+```
+
+## Completion, navigation, and problems
+
+A language server brings most of it at once. `command` starts one from the package; with `impl` your code says how to start one the user has:
+
+```toml
+[[extensions."org.devlive.devforge.platform.languageServer"]]
+id = "toy"
+languageId = "toy"
+extensions = [".toy"]
+impl = "server"
+```
+
+Without a server, `languageStructure` (colors, folding, the outline), `languageService` (completion, definitions, hover) and `fileChecker` (problems from a tool, when a file is opened or saved) are answered by your code.
+
+## New files and links in the console
+
+```toml
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "file"
+text = "template.file"
+extension = "toy"
+body = "# $NAME$\n$END$"
+
+[[extensions."org.devlive.devforge.platform.consoleFilter"]]
+id = "trace"
+pattern = '^\s*at (?<link>(?<file>[^\s:]+\.toy):(?<line>\d+))'
+```
+
+## What a language should have
+
+- A mark beside every test and program, and **Run** in the menus of the editor and the project view.
+- One test, the tests of a file, and those of a folder.
+- The tree of test results, with the reason of a failure.
+- With code: a check of the SDK before anything starts, and debugging if there is a debug adapter.
+
+`plugins/samples/language-demo` is a language made with a manifest alone. The `ruby` plugin is a complete one with code. The [extension point reference](../extension-points/) lists every field.
+
+## Try it
+
+```bash
+cargo run -p devforge-cli -- plugin pack ./toy --output ./toy.dfp
+```
+
+Install the `.dfp` file from the plugin manager, see [Manage plugins](../plugins/). Raise `version` in `plugin.toml` for every change you publish: of two copies of a plugin DevForge uses the newer one. [Package, sign, and publish](../plugin-publishing/) says how others get it.

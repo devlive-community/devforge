@@ -26,6 +26,8 @@ DevForge 支持独立进程和 WebAssembly 插件。进程 SDK 和 WIT 接口分
 
 ## 继续阅读
 
+- [语言插件](../plugin-language/)：一种语言的着色、运行、测试、调试和补全。
+- [主题插件](../plugin-themes/)、[图标插件](../plugin-icons/)和[快捷键插件](../plugin-keymaps/)。
 - [清单参考](../plugin-manifest/)：`plugin.toml` 的每个表与字段。
 - [界面、设置与消息](../plugin-ui/)：动作、设置页、工具窗口、首次运行向导步骤与主题。
 - [打包、签名与发布](../plugin-publishing/)：签名、校验与插件仓库。
