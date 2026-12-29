@@ -1633,16 +1633,20 @@
         "offline": "同时禁止联网"
       },
       "hooks": "自动运行的命令",
-      "hooksHint": "Agent 工作时在项目文件夹中自动运行，例如格式化工具或测试。'{files}' 代表它改动的文件。命令失败时，Agent 会得知输出内容并加以修正。",
+      "hooksHint": "Agent 工作时在项目文件夹中自动运行，例如格式化工具或测试；也可以在它调用工具前运行，检查这次调用。'{files}' 代表它改动的文件。命令失败时，Agent 会得知输出内容并加以修正。",
       "hook": {
         "add": "新建命令",
         "remove": "移除命令",
         "command": "命令",
         "commandExample": "命令，如 prettier --write '{files}'",
         "when": "运行时机",
+        "before": "调用工具前",
         "changed": "改动文件后",
         "done": "任务结束时",
         "files": "适用的文件",
+        "tools": "检查的工具",
+        "toolsExample": "工具，如 terminal_command mcp__*（留空为所有不只是读取的工具）",
+        "beforeHint": "命令会读到 JSON 格式的调用内容。退出码 0 放行，2 拦截并给出命令输出的原因，其他情况会询问您。",
         "filesExample": "文件，如 *.ts web/（留空为全部）"
       },
       "claudeProgram": "Claude Code",
@@ -2674,6 +2678,9 @@
       "call": {
         "waiting": "等待你批准",
         "notAllowed": "当前模式不允许",
+        "blocked": "已被您的检查拦截",
+        "heldBlocked": "拦截的命令：",
+        "heldAsked": "需要您确认，原因来自：",
         "declined": "已拒绝",
         "notRun": "未运行",
         "stopped": "已停止",
