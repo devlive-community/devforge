@@ -1434,7 +1434,7 @@
       "text": "任意文本",
       "autoFirst": "自动：{name}",
       "all": "同时显示只有一个提供者的语言",
-      "providers": "提供者：{names}",
+      "providers": "{language} 的提供者：{names}",
       "off": "关闭",
       "noServers": "目前还没有语言有多个提供者。",
       "capability": {
