@@ -7,5 +7,10 @@ packages:
   - plugins/hex
   - plugins/keymaps
   - plugins/mermaid
+  - plugins/pdf
   - plugins/tables
   - plugins/vim
+
+# Only for drawing PDF documents outside a browser.
+ignoredOptionalDependencies:
+  - "@napi-rs/canvas"

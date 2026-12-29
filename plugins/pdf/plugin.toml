@@ -1,0 +1,22 @@
+schema = 1
+
+[plugin]
+id = "org.devlive.devforge.pdf"
+name = "plugin.pdf.name"
+version = "0.1.0"
+license = "Apache-2.0"
+
+[compatibility]
+platform = ">=0.3.0, <2.0.0"
+
+# PDF documents as their pages. Their text is also what the AI reads of them.
+[[extensions."org.devlive.devforge.platform.fileEditor"]]
+id = "pdf"
+title = "editor.pdf"
+extensions = [".pdf"]
+binary = true
+module = "ui/pdf/index.js"
+textModule = "ui/pdf/read.js"
+
+[permissions]
+ui = ["ui-module"]
