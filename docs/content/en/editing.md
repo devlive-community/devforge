@@ -491,6 +491,16 @@ The Protocol Buffers plugin, from the marketplace, colors `.proto` files, comple
 
 Types under `google/protobuf` are found when `protoc` is installed. An import that is not in the project, such as one a build tool brings, is marked but its types are not checked.
 
+## Edit CI files
+
+The GitHub Actions and GitLab CI plugin, from the marketplace, knows what the files in `.github/workflows`, `action.yml`, and `.gitlab-ci.yml` name. The YAML plugin takes care of their keys and values.
+
+- **Completion.** Jobs in `needs`, stages, jobs to extend, inputs in `with`, and workflows and actions of the repository are completed. Between `${{` and `}}`, so are contexts, step and job outputs, matrix values, inputs, and environment variables.
+- **Checks.** Jobs, steps, stages, inputs, outputs, and files that do not exist are marked, and so are jobs that depend on each other and steps used before they run. A file is checked when it is opened and saved.
+- **Navigation.** Command-click or Ctrl-click a job, step, input, or `uses: ./…` to go to it. **Find Usages** and **Rename** work across the workflows of the repository, or across the files a pipeline includes.
+
+If a GitLab pipeline includes files from another project, a template, or a URL, jobs and stages that are not found are not marked, because they may be declared there.
+
 ## Edit JSON and YAML files
 
 JSON and YAML files are checked by their schema: keys that are not allowed, missing keys, and wrong values are marked. Keys and values are completed as you type, and pointing at a key shows what it is for. Schemas for `package.json`, GitHub Actions workflows, Compose files, and other common files come from [schemastore.org](https://www.schemastore.org); turn this off with **Download schemas** in the plugin's settings.
