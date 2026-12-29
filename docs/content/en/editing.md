@@ -143,11 +143,13 @@ The **Duplicates** tab of the same window lists statements and members that are 
 
 ## Small tools
 
-The **Developer Tools** window at the right has three tools. They work on this computer and send nothing.
+The **Developer Tools** window at the right has five tools. They work on this computer and send nothing.
 
 - **JSON to Classes** makes a Java class, a record, a class with Lombok, or TypeScript interfaces from a piece of JSON. The objects of a list become one class with the fields of all of them. A name that Java writes differently, such as `user_name`, gets a `@JsonProperty`.
 - **Regular Expression** marks the matches of an expression in a text, lists their groups, and shows the text after replacing. The expression is also given as a Java string. The rules are close to Java’s but not the same everywhere, so try rare constructs in your program too.
 - **Convert** changes Base64, URL encoding, JSON layout, Java strings, timestamps and dates, hashes, name styles, and number bases.
+- **Cron** tells what each field of a cron expression takes and when it runs next, as crontab, Spring, or Quartz reads it. The three differ: in Quartz, Sunday is 1, and in crontab a day fits when either the day of the month or the day of the week does.
+- **JWT** shows the header, the payload, and the times of a JSON Web Token, and whether it has expired. It does not check the signature.
 
 ## Macros and focus mode
 
