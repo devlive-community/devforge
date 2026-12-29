@@ -711,7 +711,7 @@
       "policy-blocked": "{path} 已被排除在 AI 请求之外",
       "budget-exhausted": "AI 任务已用完预算",
       "request-invalid": "AI 提供者拒绝了该请求：{reason}",
-      "billing": "AI 提供者账户余额不足，无法完成该请求",
+      "billing": "AI 提供者账户余额不足，无法完成该请求。如果您用的是套餐，请在 AI 设置中核对地址是否为套餐对应的地址",
       "signed-out": "请先在“账户”设置页添加 {provider} 的 API 密钥",
       "fim-unsupported": "{provider} 的模型 {model} 不支持代码中间填充",
       "disabled": "AI 功能已关闭",
