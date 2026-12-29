@@ -38,6 +38,8 @@ pub enum Incoming {
         method: String,
         params: Value,
     },
+    /// One that is no JSON-RPC, of a program with a way of its own.
+    Other(Value),
     /// The program's output ended: it stopped.
     Closed,
 }
@@ -109,6 +111,8 @@ impl Peer {
         };
         devforge_base::programs::on_search_path(&mut command)
             .args(&launch.args)
+            // Set where DevForge itself was started by such an agent: it would refuse to start.
+            .env_remove("CLAUDECODE")
             .envs(&launch.env)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -121,6 +125,9 @@ impl Peer {
             use std::os::windows::process::CommandExt;
             command.creation_flags(0x0800_0000);
         }
+        // Its own group: many of these programs are a script that starts the real one.
+        #[cfg(unix)]
+        std::os::unix::process::CommandExt::process_group(&mut command, 0);
         let failed = |reason: String| {
             Error::new("acp.start-failed")
                 .with("command", launch.command.clone())
@@ -186,6 +193,7 @@ impl Peer {
                     },
                 );
             }
+            None if id.is_none() => handler(self, Incoming::Other(message)),
             None => {
                 if let Some(id) = id.as_ref().and_then(Value::as_u64)
                     && let Some(reply) = lock(&self.shared.waiting).remove(&id)
@@ -196,7 +204,8 @@ impl Peer {
         }
     }
 
-    fn write(&self, message: &Value) -> Result<()> {
+    /// Sends `message` as it is.
+    pub fn write(&self, message: &Value) -> Result<()> {
         let mut line = message.to_string();
         line.push('\n');
         let mut input = lock(&self.shared.input);
@@ -267,6 +276,9 @@ impl Peer {
     pub fn stop(&self) {
         if let Some(child) = &self.child {
             let mut child = lock(child);
+            if matches!(child.try_wait(), Ok(None)) {
+                crate::executions::terminate(child.id(), true);
+            }
             let _ = child.kill();
             let _ = child.wait();
         }

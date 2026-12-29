@@ -27,6 +27,11 @@ const WATCHED = [
   "editor.inlineNotes",
   "editor.todoWords",
   "editor.fileTypes",
+  "ai.agent",
+  "ai.claudeProgram",
+  "ai.codexProgram",
+  "ai.opencodeProgram",
+  "ai.externalAgents",
   "marketplace.notSuggested",
 ] as const;
 

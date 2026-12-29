@@ -65,6 +65,18 @@ impl SettingPaths {
         let Some(implementation) = property.schema["x-detect"].as_str() else {
             return Ok(json!({ "choices": [], "uses": null, "downloads": false }));
         };
+        if let Some(program) = crate::ai_installed::PROGRAMS
+            .iter()
+            .find(|program| program.setting == key)
+        {
+            let choices: Vec<Value> = program
+                .found()
+                .iter()
+                .map(|path| json!({ "value": path, "detail": null }))
+                .collect();
+            let uses = program.file(&self.settings);
+            return Ok(json!({ "choices": choices, "uses": uses, "downloads": false }));
+        }
         let caller = self
             .caller
             .get()

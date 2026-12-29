@@ -1,6 +1,11 @@
-//! External coding agents hosted over the Agent Client Protocol: the program of an agent the
-//! user set up (`ai.externalAgents`, `{name: {command, args?, env?}}`) runs in the workspace,
-//! and its session shows in the IDE.
+//! External coding agents: the program of one installed on this computer (`ai_installed.rs`) or
+//! set up by the user (`ai.externalAgents`, `{name: {command, args?, env?}}`) runs in the
+//! workspace, and its session shows in the IDE. They speak the Agent Client Protocol, or a way
+//! of their own that `ai_claude.rs` and `ai_codex.rs` tell as if it were.
+//!
+//! Those with a way of their own read and write the workspace's files themselves. What a file
+//! was before a call that changes it is kept, so their changes can be taken back too; what they
+//! change with commands cannot.
 //!
 //! The IDE is the protocol's client. What the agent says (`session/update`) goes to the window
 //! as `aiAcp/update`; the calls it asks about (`session/request_permission`) go to the user as
@@ -33,9 +38,11 @@ use serde_json::{Value, json};
 use crate::acp::{self, Incoming, Launch, Peer};
 use crate::ai_egress::Egress;
 use crate::ai_ide_tools::protected;
+use crate::ai_installed::{PROGRAMS, Speaks};
 use crate::ai_paths::{Place, place};
 use crate::sessions::{Listeners, from_value, lock, to_value};
 use crate::settings::SettingsService;
+use crate::{ai_claude, ai_codex};
 
 pub const AGENTS: &str = "ai.externalAgents";
 const SETUP_TIMEOUT: Duration = Duration::from_secs(120);
@@ -61,16 +68,57 @@ pub struct FileHost {
 
 pub type UndoFn = dyn Fn(&Undo) -> Result<()> + Send + Sync;
 
+/// How a turn ended.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Done {
+    /// With a stop reason of the protocol.
+    Stopped(&'static str),
+    /// With what the agent says of it.
+    Failed(String),
+}
+
+/// What a call asked about is answered with, and how.
+struct Asked {
+    /// The id of the agent's request.
+    request: Value,
+    /// Claude Code's: what the call was given, and the rules to keep when it is always allowed.
+    input: Value,
+    rules: Value,
+}
+
+/// A file as it was before a call that changes it: its text, none when there was no such file.
+struct Before {
+    file: PathBuf,
+    relative: String,
+    text: Option<String>,
+    /// Whether it was there but is not text.
+    other: bool,
+}
+
+/// An agent there is to work with.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Agent {
+    pub id: String,
+    pub name: String,
+}
+
 /// A hosted session.
 struct Live {
     agent: String,
+    speaks: Speaks,
+    /// Codex's id of the turn that runs.
+    turn: Mutex<Option<String>>,
+    /// Whether the user stopped the turn that runs.
+    stopped: AtomicBool,
+    /// The files each running call changes, by the call's id.
+    before: Mutex<HashMap<String, Vec<Before>>>,
     workspace: PathBuf,
     peer: Peer,
     /// The agent's id of the session, once made.
     remote: Mutex<Option<String>>,
     busy: AtomicBool,
     /// The agent's permission requests the user has yet to answer, by our id.
-    asking: Mutex<HashMap<String, Value>>,
+    asking: Mutex<HashMap<String, Asked>>,
     next_ask: AtomicU64,
     /// What the session's writes changed, to take back.
     undos: Mutex<Vec<Undo>>,
@@ -191,9 +239,65 @@ impl ExternalAgents {
             .unwrap_or(Value::Null)
     }
 
-    /// The names of the agents set up.
-    pub fn agents(&self) -> Vec<String> {
-        agent_names(&self.configured())
+    /// The agents installed, and those the user set up; one of theirs takes the place of an
+    /// installed one with its name.
+    pub fn agents(&self) -> Vec<Agent> {
+        let own = agent_names(&self.configured());
+        let installed = PROGRAMS
+            .iter()
+            .filter(|p| !own.iter().any(|name| name == p.id) && p.file(&self.settings).is_some())
+            .map(|p| Agent {
+                id: p.id.to_string(),
+                name: p.name.to_string(),
+            });
+        installed
+            .chain(own.iter().map(|name| Agent {
+                id: name.clone(),
+                name: name.clone(),
+            }))
+            .collect()
+    }
+
+    /// How to start `agent` in `workspace`, and what it speaks.
+    fn launch(&self, agent: &str, workspace: &Path) -> Result<(Launch, Speaks)> {
+        let cwd = Some(workspace.to_path_buf());
+        if let Some(config) = self.configured().get(agent).cloned() {
+            let config: AgentConfig = serde_json::from_value(config).map_err(|e| {
+                Error::new("acp.config-invalid")
+                    .with("agent", agent)
+                    .with("reason", e.to_string())
+            })?;
+            let launch = Launch {
+                command: config.command,
+                args: config.args,
+                env: config.env,
+                cwd,
+            };
+            return Ok((launch, Speaks::Acp));
+        }
+        let unknown = || Error::new("acp.agent-unknown").with("agent", agent);
+        let program = PROGRAMS
+            .iter()
+            .find(|p| p.id == agent)
+            .ok_or_else(unknown)?;
+        let file = program
+            .file(&self.settings)
+            .ok_or_else(|| Error::new("acp.not-installed").with("agent", program.name))?;
+        let mut args: Vec<String> = program.args.iter().map(ToString::to_string).collect();
+        if program.speaks == Speaks::Claude && !self.may_edit(workspace)? {
+            args.extend(ai_claude::NO_EDITS.iter().map(ToString::to_string));
+        }
+        let launch = Launch {
+            command: file.to_string_lossy().into_owned(),
+            args,
+            env: BTreeMap::new(),
+            cwd,
+        };
+        Ok((launch, program.speaks))
+    }
+
+    fn may_edit(&self, workspace: &Path) -> Result<bool> {
+        Ok(self.egress.policy(Some(workspace))?.agent_mode >= AgentMode::Edit)
     }
 
     fn session(&self, id: u64) -> Result<Arc<Live>> {
@@ -208,16 +312,7 @@ impl ExternalAgents {
         if !self.egress.policy(Some(workspace))?.enabled {
             return Err(Error::new("ai.disabled"));
         }
-        let config = self
-            .configured()
-            .get(agent)
-            .cloned()
-            .ok_or_else(|| Error::new("acp.agent-unknown").with("agent", agent))?;
-        let config: AgentConfig = serde_json::from_value(config).map_err(|e| {
-            Error::new("acp.config-invalid")
-                .with("agent", agent)
-                .with("reason", e.to_string())
-        })?;
+        let (launch, speaks) = self.launch(agent, workspace)?;
         let id = self.next.fetch_add(1, Ordering::Relaxed);
         let this: Weak<Self> = Arc::downgrade(self);
         let handler = move |peer: &Peer, incoming: Incoming| {
@@ -225,17 +320,13 @@ impl ExternalAgents {
                 this.receive(id, peer, incoming);
             }
         };
-        let peer = Peer::start(
-            &Launch {
-                command: config.command,
-                args: config.args,
-                env: config.env,
-                cwd: Some(workspace.to_path_buf()),
-            },
-            Arc::new(handler),
-        )?;
+        let peer = Peer::start(&launch, Arc::new(handler))?;
         let live = Arc::new(Live {
             agent: agent.to_string(),
+            speaks,
+            turn: Mutex::default(),
+            stopped: AtomicBool::new(false),
+            before: Mutex::default(),
             workspace: workspace.to_path_buf(),
             peer: peer.clone(),
             remote: Mutex::new(None),
@@ -245,7 +336,13 @@ impl ExternalAgents {
             undos: Mutex::new(Vec::new()),
         });
         lock(&self.live).insert(id, Arc::clone(&live));
-        match self.open(agent, &live) {
+        let opened = match speaks {
+            Speaks::Acp => self.open(agent, &live),
+            // It says what it is with its first turn.
+            Speaks::Claude => Ok((Value::Null, Value::Null)),
+            Speaks::Codex => self.open_codex(&live),
+        };
+        match opened {
             Ok((agent_info, modes)) => Ok(Started {
                 session: id,
                 agent: agent.to_string(),
@@ -300,6 +397,58 @@ impl ExternalAgents {
         Ok((init["agentInfo"].clone(), made["modes"].clone()))
     }
 
+    /// Initializes Codex's app server and starts a thread, with the user's own configuration.
+    fn open_codex(&self, live: &Live) -> Result<(Value, Value)> {
+        let none = CancellationToken::new();
+        let ask = |method: &str, params: Value| {
+            live.peer
+                .request(method, params, Some(SETUP_TIMEOUT), &none)
+        };
+        ask(
+            "initialize",
+            json!({ "clientInfo": {
+                "name": "devforge", "title": "DevForge", "version": env!("CARGO_PKG_VERSION")
+            } }),
+        )?;
+        live.peer.notify("initialized", json!({}))?;
+        let account = ask("account/read", json!({}))?;
+        if account["requiresOpenaiAuth"] == true && account["account"].is_null() {
+            return Err(Error::new("acp.auth-required").with("agent", "Codex"));
+        }
+        let mut start = json!({ "cwd": live.workspace });
+        if !self.may_edit(&live.workspace)? {
+            start["sandbox"] = "read-only".into();
+            start["approvalPolicy"] = "never".into();
+        }
+        let made = ask("thread/start", start)?;
+        let thread = made["thread"]["id"]
+            .as_str()
+            .ok_or_else(|| Error::new("acp.error").with("reason", "no thread id"))?;
+        *lock(&live.remote) = Some(thread.to_string());
+        Ok((Value::Null, Value::Null))
+    }
+
+    /// Tells the window that the turn of session `id` is over.
+    fn finish(&self, id: u64, live: &Live, done: Done) {
+        if !live.busy.swap(false, Ordering::SeqCst) {
+            return;
+        }
+        lock(&live.asking).clear();
+        lock(&live.before).clear();
+        *lock(&live.turn) = None;
+        let done = match done {
+            // What a stopped turn says of itself is no error to show.
+            _ if live.stopped.load(Ordering::SeqCst) => {
+                json!({ "session": id, "stopReason": "cancelled" })
+            }
+            Done::Stopped(reason) => json!({ "session": id, "stopReason": reason }),
+            Done::Failed(reason) => {
+                json!({ "session": id, "error": Error::new("acp.error").with("reason", reason) })
+            }
+        };
+        self.listeners.notify("aiAcp/done", done);
+    }
+
     /// Sends the user's `text` to session `id`; what the agent does comes as events, and
     /// `aiAcp/done` when its turn ends.
     pub fn prompt(self: &Arc<Self>, id: u64, text: &str) -> Result<()> {
@@ -307,7 +456,39 @@ impl ExternalAgents {
         if live.busy.swap(true, Ordering::SeqCst) {
             return Err(Error::new("acp.busy"));
         }
+        live.stopped.store(false, Ordering::SeqCst);
         let remote = lock(&live.remote).clone().unwrap_or_default();
+        let sent = match live.speaks {
+            Speaks::Acp => Ok(()),
+            Speaks::Claude => live.peer.write(&json!({
+                "type": "user",
+                "message": { "role": "user", "content": [{ "type": "text", "text": text }] },
+                "parent_tool_use_id": null,
+                "session_id": "",
+            })),
+            Speaks::Codex => live
+                .peer
+                .request(
+                    "turn/start",
+                    json!({ "threadId": remote, "input": [{ "type": "text", "text": text }] }),
+                    Some(SETUP_TIMEOUT),
+                    &CancellationToken::new(),
+                )
+                .map(|started| {
+                    let turn = started["turn"]["id"].as_str().map(ToString::to_string);
+                    // One already over has cleared it.
+                    if live.busy.load(Ordering::SeqCst) {
+                        *lock(&live.turn) = turn;
+                    }
+                }),
+        };
+        if let Err(error) = sent {
+            live.busy.store(false, Ordering::SeqCst);
+            return Err(error);
+        }
+        if live.speaks != Speaks::Acp {
+            return Ok(());
+        }
         let this = Arc::clone(self);
         let text = text.to_string();
         std::thread::Builder::new()
@@ -334,31 +515,206 @@ impl ExternalAgents {
     /// Asks session `id` to stop its turn; the calls waiting for the user are cancelled.
     pub fn cancel(&self, id: u64) -> Result<()> {
         let live = self.session(id)?;
-        for (_, request) in lock(&live.asking).drain() {
-            live.peer.respond(
-                request,
-                Ok(json!({ "outcome": { "outcome": "cancelled" } })),
-            );
+        live.stopped.store(true, Ordering::SeqCst);
+        let asking: Vec<Asked> = lock(&live.asking).drain().map(|(_, asked)| asked).collect();
+        for asked in asking {
+            Self::reply(&live, asked, None);
         }
         let remote = lock(&live.remote).clone().unwrap_or_default();
-        live.peer
-            .notify("session/cancel", json!({ "sessionId": remote }))
+        match live.speaks {
+            Speaks::Acp => live
+                .peer
+                .notify("session/cancel", json!({ "sessionId": remote })),
+            Speaks::Claude => live.peer.write(&json!({
+                "type": "control_request",
+                "request_id": format!("stop-{}", live.next_ask.fetch_add(1, Ordering::Relaxed)),
+                "request": { "subtype": "interrupt" },
+            })),
+            Speaks::Codex => {
+                let Some(turn) = lock(&live.turn).clone() else {
+                    return Ok(());
+                };
+                live.peer
+                    .request(
+                        "turn/interrupt",
+                        json!({ "threadId": remote, "turnId": turn }),
+                        Some(SETUP_TIMEOUT),
+                        &CancellationToken::new(),
+                    )
+                    .map(|_| ())
+            }
+        }
     }
 
     /// Answers permission request `request` of session `id` with option `option`, or
     /// cancels it.
     pub fn answer(&self, id: u64, request: &str, option: Option<&str>) -> Result<()> {
         let live = self.session(id)?;
-        let Some(pending) = lock(&live.asking).remove(request) else {
-            return Ok(());
-        };
-        let outcome = match option {
-            Some(option) => json!({ "outcome": "selected", "optionId": option }),
-            None => json!({ "outcome": "cancelled" }),
-        };
-        live.peer
-            .respond(pending, Ok(json!({ "outcome": outcome })));
+        let pending = lock(&live.asking).remove(request);
+        if let Some(pending) = pending {
+            Self::reply(&live, pending, option);
+        }
         Ok(())
+    }
+
+    /// Answers what was asked with `option`, or that nothing was chosen.
+    fn reply(live: &Live, asked: Asked, option: Option<&str>) {
+        let result = match live.speaks {
+            Speaks::Acp => json!({ "outcome": match option {
+                Some(option) => json!({ "outcome": "selected", "optionId": option }),
+                None => json!({ "outcome": "cancelled" }),
+            } }),
+            Speaks::Codex => json!({ "decision": match option {
+                Some("allow_once") => "accept",
+                Some("allow_always") => "acceptForSession",
+                Some(_) => "decline",
+                None => "cancel",
+            } }),
+            Speaks::Claude => {
+                let response = match option {
+                    Some("allow_once") => {
+                        json!({ "behavior": "allow", "updatedInput": asked.input })
+                    }
+                    Some("allow_always") => json!({
+                        "behavior": "allow",
+                        "updatedInput": asked.input,
+                        "updatedPermissions": asked.rules,
+                    }),
+                    _ => json!({ "behavior": "deny", "message": "The user does not allow this." }),
+                };
+                let _ = live.peer.write(&json!({
+                    "type": "control_response",
+                    "response": {
+                        "subtype": "success", "request_id": asked.request, "response": response
+                    },
+                }));
+                return;
+            }
+        };
+        live.peer.respond(asked.request, Ok(result));
+    }
+
+    /// Asks the user whether the call `id` that is called `title` may go on.
+    fn ask(&self, session: u64, live: &Live, id: &Value, title: &str, asked: Asked) {
+        let mut options = vec![json!({ "optionId": "allow_once", "kind": "allow_once" })];
+        if live.speaks == Speaks::Codex || asked.rules.as_array().is_some_and(|r| !r.is_empty()) {
+            options.push(json!({ "optionId": "allow_always", "kind": "allow_always" }));
+        }
+        options.push(json!({ "optionId": "reject_once", "kind": "reject_once" }));
+        let call = json!({ "toolCallId": id, "title": title });
+        self.put(session, live, asked, &call, &json!(options));
+    }
+
+    fn put(&self, session: u64, live: &Live, asked: Asked, call: &Value, options: &Value) {
+        let key = format!("p{}", live.next_ask.fetch_add(1, Ordering::Relaxed));
+        lock(&live.asking).insert(key.clone(), asked);
+        self.listeners.notify(
+            "aiAcp/permission",
+            json!({ "session": session, "request": key, "toolCall": call, "options": options }),
+        );
+    }
+
+    /// Keeps what the files call `call` is about to change are now.
+    fn keep(live: &Live, call: &str, paths: &[&str]) {
+        let kept = paths.iter().filter_map(|path| {
+            let path = live.workspace.join(path);
+            let (file, relative) = inside(&live.workspace, &path)?;
+            let text = std::fs::read_to_string(&file).ok();
+            Some(Before {
+                other: text.is_none() && file.exists(),
+                file,
+                relative,
+                text,
+            })
+        });
+        lock(&live.before)
+            .entry(call.to_string())
+            .or_insert_with(|| kept.collect());
+    }
+
+    /// Notes what call `call`, now over, changed in the files it was to change.
+    fn note(&self, id: u64, live: &Live, call: &str, failed: bool) {
+        for before in lock(&live.before).remove(call).unwrap_or_default() {
+            let after = std::fs::read_to_string(&before.file).ok();
+            let same = after == before.text;
+            if same && !before.other && (failed || before.text.is_none()) {
+                continue;
+            }
+            // The same after a change: it was made before the file could be read.
+            let undo = (!before.other && !same)
+                .then(|| Undo::replaced(before.file.clone(), before.text, after))
+                .flatten();
+            let kept = undo.is_some();
+            lock(&live.undos).extend(undo);
+            self.listeners.notify(
+                "aiAcp/changed",
+                json!({ "session": id, "path": before.relative, "kept": kept }),
+            );
+        }
+    }
+
+    fn told(&self, id: u64, updates: impl IntoIterator<Item = Value>) {
+        for update in updates {
+            self.listeners
+                .notify("aiAcp/update", json!({ "session": id, "update": update }));
+        }
+    }
+
+    /// A line of Claude Code.
+    fn claude(&self, id: u64, live: &Live, message: &Value) {
+        let request = &message["request"];
+        if message["type"] == "control_request" {
+            if request["subtype"] != "can_use_tool" {
+                let _ = live.peer.write(&json!({
+                    "type": "control_response",
+                    "response": {
+                        "subtype": "error", "request_id": message["request_id"],
+                        "error": "not offered"
+                    },
+                }));
+                return;
+            }
+            let title = ai_claude::title(
+                request["tool_name"].as_str().unwrap_or_default(),
+                &request["input"],
+            );
+            let asked = Asked {
+                request: message["request_id"].clone(),
+                input: request["input"].clone(),
+                rules: request["permission_suggestions"].clone(),
+            };
+            self.ask(id, live, &request["tool_use_id"], &title, asked);
+            return;
+        }
+        for (call, name, input) in ai_claude::calls(message) {
+            if let Some(path) = ai_claude::edited(name, input) {
+                Self::keep(live, call, &[path]);
+            }
+        }
+        self.told(id, ai_claude::updates(message));
+        for (call, failed, _) in ai_claude::results(message) {
+            self.note(id, live, call, failed);
+        }
+        if let Some(done) = ai_claude::done(message) {
+            self.finish(id, live, done);
+        }
+    }
+
+    /// A notification of Codex.
+    fn codex(&self, id: u64, live: &Live, method: &str, params: &Value) {
+        let item = &params["item"];
+        let call = item["id"].as_str().unwrap_or_default();
+        let files = ai_codex::edited(item);
+        if method == "item/started" && !files.is_empty() {
+            Self::keep(live, call, &files);
+        }
+        self.told(id, ai_codex::update(method, params));
+        if method == "item/completed" {
+            self.note(id, live, call, item["status"] != "completed");
+        }
+        if method == "turn/completed" {
+            self.finish(id, live, ai_codex::done(&params["turn"]));
+        }
     }
 
     /// Takes back every file change of session `id`, the latest first. Answers how many.
@@ -396,11 +752,18 @@ impl ExternalAgents {
         };
         match incoming {
             Incoming::Notification { method, params } => {
-                if method == "session/update" {
+                if live.speaks == Speaks::Codex {
+                    self.codex(id, &live, &method, &params);
+                } else if method == "session/update" {
                     self.listeners.notify(
                         "aiAcp/update",
                         json!({ "session": id, "update": params["update"] }),
                     );
+                }
+            }
+            Incoming::Other(message) => {
+                if live.speaks == Speaks::Claude {
+                    self.claude(id, &live, &message);
                 }
             }
             Incoming::Request {
@@ -408,18 +771,37 @@ impl ExternalAgents {
                 method,
                 params,
             } => match method.as_str() {
+                "item/commandExecution/requestApproval" | "item/fileChange/requestApproval"
+                    if live.speaks == Speaks::Codex =>
+                {
+                    let call = params["itemId"].as_str().unwrap_or_default();
+                    let files: Vec<String> = lock(&live.before)
+                        .get(call)
+                        .into_iter()
+                        .flatten()
+                        .map(|before| before.relative.clone())
+                        .collect();
+                    let title = match params["command"].as_str() {
+                        Some(command) => command.to_string(),
+                        None if files.is_empty() => {
+                            params["reason"].as_str().unwrap_or_default().to_string()
+                        }
+                        None => files.join(", "),
+                    };
+                    let asked = Asked {
+                        request,
+                        input: Value::Null,
+                        rules: Value::Null,
+                    };
+                    self.ask(id, &live, &params["itemId"], &title, asked);
+                }
                 "session/request_permission" => {
-                    let key = format!("p{}", live.next_ask.fetch_add(1, Ordering::Relaxed));
-                    lock(&live.asking).insert(key.clone(), request);
-                    self.listeners.notify(
-                        "aiAcp/permission",
-                        json!({
-                            "session": id,
-                            "request": key,
-                            "toolCall": params["toolCall"],
-                            "options": params["options"],
-                        }),
-                    );
+                    let asked = Asked {
+                        request,
+                        input: Value::Null,
+                        rules: Value::Null,
+                    };
+                    self.put(id, &live, asked, &params["toolCall"], &params["options"]);
                 }
                 "fs/read_text_file" => {
                     let answer = self.read(&live, params).map_err(|e| rpc_error(&e));
@@ -516,8 +898,10 @@ impl ExternalAgents {
             ..ChangeSet::default()
         })?;
         lock(&live.undos).push(undo);
-        self.listeners
-            .notify("aiAcp/changed", json!({ "session": id, "path": relative }));
+        self.listeners.notify(
+            "aiAcp/changed",
+            json!({ "session": id, "path": relative, "kept": true }),
+        );
         Ok(json!({}))
     }
 }

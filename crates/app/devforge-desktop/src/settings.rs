@@ -647,6 +647,30 @@ fn platform_pages() -> Vec<(&'static str, &'static str, Value)> {
                         "title": "settings.ai.mcpServers",
                         "description": "settings.ai.mcpServersHint", "x-order": 7
                     },
+                    // Where installed agents are; found by themselves when null (ai_installed.rs).
+                    "claudeProgram": {
+                        "type": ["string", "null"], "default": null,
+                        "x-choices": "file", "x-detect": "platform", "x-group": "tools",
+                        "title": "settings.ai.claudeProgram",
+                        "description": "settings.ai.agentProgramHint", "x-order": 8
+                    },
+                    "codexProgram": {
+                        "type": ["string", "null"], "default": null,
+                        "x-choices": "file", "x-detect": "platform", "x-group": "tools",
+                        "title": "settings.ai.codexProgram",
+                        "description": "settings.ai.agentProgramHint", "x-order": 9
+                    },
+                    "opencodeProgram": {
+                        "type": ["string", "null"], "default": null,
+                        "x-choices": "file", "x-detect": "platform", "x-group": "tools",
+                        "title": "settings.ai.opencodeProgram",
+                        "description": "settings.ai.agentProgramHint", "x-order": 10
+                    },
+                    // Which agent the Agent window works with: "" for the IDE's own.
+                    "agent": {
+                        "type": "string", "default": "", "x-hidden": true, "x-group": "tools",
+                        "title": "settings.ai.agent"
+                    },
                     // `{name: {command, args?, env?}}`; see ai_acp.rs.
                     "externalAgents": {
                         "type": "object",
@@ -663,7 +687,7 @@ fn platform_pages() -> Vec<(&'static str, &'static str, Value)> {
                         "default": {},
                         "x-group": "tools",
                         "title": "settings.ai.externalAgents",
-                        "description": "settings.ai.externalAgentsHint", "x-order": 8
+                        "description": "settings.ai.externalAgentsHint", "x-order": 11
                     }
                 }
             }),
@@ -775,6 +799,12 @@ fn read_values(file: &Path) -> Result<BTreeMap<String, Value>> {
             .with("path", file.display().to_string())
             .with("reason", e.to_string())
     })
+}
+
+/// Leaves out what is kept as a setting but set elsewhere (`x-hidden`).
+fn shown_only(page: &mut PageContent) {
+    page.properties
+        .retain(|property| property.schema["x-hidden"] != true);
 }
 
 impl SettingsService {
@@ -1125,12 +1155,16 @@ impl SettingsService {
         })?;
         let all = Arc::clone(self);
         router.request("settings/all", move |_params, _context| {
-            to_value(&all.all_pages())
+            let mut pages = all.all_pages();
+            pages.iter_mut().for_each(shown_only);
+            to_value(&pages)
         })?;
         let this = Arc::clone(self);
         router.request("settings/page", move |params, _context| {
             let params: PageParams = from_value(params)?;
-            to_value(&this.page(&params.id)?)
+            let mut page = this.page(&params.id)?;
+            shown_only(&mut page);
+            to_value(&page)
         })?;
         let this = Arc::clone(self);
         router.request("settings/set", move |params, _context| {

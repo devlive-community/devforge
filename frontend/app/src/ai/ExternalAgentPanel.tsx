@@ -1,26 +1,14 @@
-// The external agent tool window: an agent set up in the AI settings started in the workspace
-// over the Agent Client Protocol, what it says and does, the calls it asks about, and the
-// files it changed, which can be taken back together.
+// An agent of another maker in the Agent window, working in the workspace: what it says and
+// does, the calls it asks about, and the files it changed, which can be taken back together.
 
-import { Badge, Button, ConfirmDialog, Empty, IconButton, ScrollArea, Select, Spinner, Textarea, cn } from "@devforge/ui";
-import { Cable, FileDiff, Power, RotateCcw, Send, Settings, Square } from "lucide-react";
+import { Badge, Button, ConfirmDialog, Empty, IconButton, ScrollArea, Spinner, Textarea, cn } from "@devforge/ui";
+import { Bot, FileDiff, Plus, RotateCcw, Send, Square } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 
 import { showDiff } from "../diff/store.ts";
-import { openSettings } from "../settings/store.ts";
 import type { Item, ToolContent } from "./acpModel.ts";
-import {
-  answerAcp,
-  cancelAcp,
-  loadAcp,
-  promptAcp,
-  startAcp,
-  stopAcp,
-  undoAcp,
-  useAcp,
-  type Permission,
-} from "./acpStore.ts";
+import { answerAcp, cancelAcp, promptAcp, stopAcp, talkOf, undoAcp, useAcp, type Agent, type Permission } from "./acpStore.ts";
 import { Task } from "./AgentPanel.tsx";
 import { Prose } from "./ChatPanel.tsx";
 import { fileDrop } from "./files.ts";
@@ -76,7 +64,7 @@ function ToolCard({ item }: { item: Extract<Item, { kind: "tool" }> }) {
   );
 }
 
-function PermissionCard({ permission }: { permission: Permission }) {
+function PermissionCard({ agent, permission }: { agent: string; permission: Permission }) {
   const { t } = useTranslation();
   return (
     <div className="flex flex-col gap-2 rounded-md border border-warning bg-warning-soft px-3 py-2">
@@ -87,9 +75,9 @@ function PermissionCard({ permission }: { permission: Permission }) {
             key={option.optionId}
             size="sm"
             variant={option.kind.startsWith("allow") ? "primary" : "secondary"}
-            onClick={() => void answerAcp(permission.request, option.optionId)}
+            onClick={() => void answerAcp(agent, permission.request, option.optionId)}
           >
-            {option.name}
+            {option.name ?? t(`ai.acp.option.${option.kind}`)}
           </Button>
         ))}
       </div>
@@ -132,25 +120,24 @@ function Transcript({ items }: { items: Item[] }) {
   );
 }
 
-export function ExternalAgentPanel() {
+export function ExternalAgentPanel({ agent }: { agent: Agent }) {
   const { t } = useTranslation();
-  const { loaded, agents, session, starting, busy, items, permissions, changed } = useAcp();
-  const [agent, setAgent] = useState<string | null>(null);
+  const { session, starting, busy, items, permissions, changed } = useAcp((state) => talkOf(state, agent.id));
   const [text, setText] = useState("");
   const [undoing, setUndoing] = useState(false);
   const [taking, setTaking] = useState(false);
   const end = useRef<HTMLDivElement>(null);
+  const working = busy || starting;
+  const takeable = Object.values(changed).filter(Boolean).length;
+  const lost = Object.entries(changed).flatMap(([path, kept]) => (kept ? [] : [path]));
 
-  useEffect(() => {
-    void loadAcp();
-  }, []);
   useEffect(() => {
     end.current?.scrollIntoView({ block: "end" });
   }, [items, permissions]);
 
   const send = async () => {
     const task = text.trim();
-    if (task && (await promptAcp(task))) setText("");
+    if (task && !working && (await promptAcp(agent.id, task))) setText("");
   };
   const onKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
@@ -159,61 +146,35 @@ export function ExternalAgentPanel() {
     }
   };
 
-  if (!loaded) {
-    return (
-      <div className="flex min-h-0 flex-1 items-center justify-center">
-        <Spinner />
-      </div>
-    );
-  }
-
-  if (!session) {
-    const chosen = agent ?? agents[0] ?? null;
-    return (
-      <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-4">
-        <Empty
-          icon={<Cable size={24} strokeWidth={1.5} />}
-          title={t("ai.acp.emptyTitle")}
-          description={agents.length ? t("ai.acp.emptyHint") : t("ai.acp.noAgents")}
-        />
-        {agents.length ? (
-          <div className="flex w-full max-w-xs items-center gap-2">
-            <div className="min-w-0 flex-1">
-              <Select size="sm" value={chosen} onValueChange={(next: string) => setAgent(next)} options={agents.map((a) => ({ value: a, label: a }))} />
-            </div>
-            <Button size="sm" disabled={!chosen || starting} onClick={() => chosen && void startAcp(chosen)}>
-              {starting ? <Spinner className="size-3" /> : <Power size={12} />}
-              {t("ai.acp.start")}
-            </Button>
-          </div>
-        ) : null}
-        <Button size="sm" variant="secondary" onClick={() => openSettings("ai#tools")}>
-          <Settings size={12} />
-          {t("ai.acp.settings")}
-        </Button>
-      </div>
-    );
-  }
-
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-1">
-        <span className="min-w-0 flex-1 truncate text-xs text-fg-muted">{session.title ?? session.agent}</span>
+      <div className="flex shrink-0 items-center gap-1 border-b border-border px-2 py-1">
+        <span className="min-w-0 flex-1 truncate px-1 text-xs text-fg-muted">{t(session === null ? "ai.acp.idle" : busy ? "ai.acp.working" : "ai.acp.ready")}</span>
         <IconButton
           size="sm"
-          label={t("ai.acp.undo", { count: changed.length })}
+          label={t("ai.acp.undo", { count: takeable })}
           icon={<RotateCcw size={14} />}
-          disabled={changed.length === 0 || busy}
+          disabled={takeable === 0 || busy}
           onClick={() => setUndoing(true)}
         />
-        <IconButton size="sm" label={t("ai.acp.stopSession")} icon={<Power size={14} />} onClick={() => void stopAcp()} />
+        <IconButton size="sm" label={t("ai.acp.stopSession")} icon={<Plus size={14} />} disabled={starting || (session === null && !items.length)} onClick={() => void stopAcp(agent.id)} />
       </div>
       <ScrollArea className="min-h-0 flex-1">
         <div className="flex flex-col gap-3 p-3">
+          {!items.length && !starting ? (
+            <Empty icon={<Bot size={24} strokeWidth={1.5} />} title={agent.name} description={t("ai.acp.emptyHint", { name: agent.name })} />
+          ) : null}
           <Transcript items={items} />
           {permissions.map((permission) => (
-            <PermissionCard key={permission.request} permission={permission} />
+            <PermissionCard key={permission.request} agent={agent.id} permission={permission} />
           ))}
+          {lost.length ? <p className="text-xs text-warning">{t("ai.acp.lost", { files: lost.join(", ") })}</p> : null}
+          {starting ? (
+            <p role="status" className="flex items-center gap-2 text-xs text-fg-muted">
+              <Spinner className="size-3" />
+              {t("ai.acp.starting", { name: agent.name })}
+            </p>
+          ) : null}
           {busy && !permissions.length ? <Spinner className="size-3" /> : null}
           <div ref={end} />
         </div>
@@ -229,12 +190,12 @@ export function ExternalAgentPanel() {
         />
         <div className="flex items-center justify-end gap-2">
           {busy ? (
-            <Button size="sm" variant="secondary" onClick={() => void cancelAcp()}>
+            <Button size="sm" variant="secondary" onClick={() => void cancelAcp(agent.id)}>
               <Square size={12} />
               {t("ai.chat.stop")}
             </Button>
           ) : (
-            <Button size="sm" disabled={!text.trim()} onClick={() => void send()}>
+            <Button size="sm" disabled={!text.trim() || starting} onClick={() => void send()}>
               <Send size={12} />
               {t("ai.agent.start")}
             </Button>
@@ -245,7 +206,7 @@ export function ExternalAgentPanel() {
         open={undoing}
         onOpenChange={setUndoing}
         title={t("ai.acp.undoTitle")}
-        message={t("ai.acp.undoHint", { count: changed.length })}
+        message={t("ai.acp.undoHint", { count: takeable })}
         confirmLabel={t("ai.acp.undoConfirm")}
         cancelLabel={t("common.cancel")}
         closeLabel={t("common.close")}
@@ -253,7 +214,7 @@ export function ExternalAgentPanel() {
         busy={taking}
         onConfirm={() => {
           setTaking(true);
-          void undoAcp().finally(() => {
+          void undoAcp(agent.id).finally(() => {
             setTaking(false);
             setUndoing(false);
           });

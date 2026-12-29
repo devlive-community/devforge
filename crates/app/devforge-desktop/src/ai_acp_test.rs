@@ -89,7 +89,7 @@ fn an_agent_reads_asks_and_writes_through_the_ide() {
     let root = root.path().canonicalize().expect("canonical");
     std::fs::write(root.join("a.txt"), "hello").expect("a");
 
-    assert_eq!(agents.agents(), ["fake"]);
+    assert_eq!(agents.agents().last().expect("agent").id, "fake");
     assert_eq!(
         agents.start("none", &root).expect_err("unknown").code(),
         "acp.agent-unknown"

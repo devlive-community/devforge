@@ -905,6 +905,7 @@
       "answer-invalid": "The MCP server gave an answer that could not be read: {reason}"
     },
     "acp": {
+      "not-installed": "{agent} was not found on this computer. Install it, or choose its program in the AI settings",
       "agent-unknown": "No external agent named {agent} is set up",
       "config-invalid": "The external agent {agent} is not set up right: {reason}",
       "version-unsupported": "The external agent speaks protocol version {version}, which DevForge does not",
@@ -1626,8 +1627,13 @@
         "files": "Files it is for",
         "filesExample": "Files, e.g. *.ts web/ (all when empty)"
       },
-      "externalAgents": "External agents",
-      "externalAgentsHint": "Coding agents the External Agent window can start, each under its name: the command that speaks the Agent Client Protocol, with args and env."
+      "claudeProgram": "Claude Code",
+      "codexProgram": "Codex",
+      "opencodeProgram": "OpenCode",
+      "agentProgramHint": "The program on this computer the Agent window works with: found by itself, or the one you choose. It uses its own account and quota, and reads files by itself, so the AI ignore list does not hold for it.",
+      "agent": "Agent in the Agent window",
+      "externalAgents": "Other agents",
+      "externalAgentsHint": "More agents for the Agent window, each under its name: the command that speaks the Agent Client Protocol, with its args and env."
     },
     "sync": {
       "title": "Settings Sync",
@@ -2045,8 +2051,7 @@
     "problems": "Problems",
     "debug": "Debug",
     "aiChat": "AI Chat",
-    "aiAgent": "AI Agent",
-    "aiExternalAgent": "External Agent"
+    "aiAgent": "AI Agent"
   },
   "run": {
     "paste": {
@@ -2738,15 +2743,25 @@
       "emptyHint": "Add servers in the AI settings, or in .devforge/mcp.json of the project once you trust its AI policy."
     },
     "acp": {
+      "own": "DevForge Agent",
+      "agent": "Agent",
+      "idle": "Starts with your first task",
+      "working": "Working",
+      "ready": "Ready",
+      "starting": "Starting {name}…",
+      "lost": "These changes cannot be taken back here: {files}",
+      "option": {
+        "allow_once": "Allow",
+        "allow_always": "Always allow",
+        "reject_once": "Deny",
+        "reject_always": "Always deny"
+      },
       "changeTitle": "Change by the external agent",
-      "emptyTitle": "External agent",
-      "emptyHint": "Start a coding agent you set up in the workspace. It works with its own model; its file changes go through the IDE and can be taken back.",
-      "noAgents": "No external agent is set up. Add one in the AI settings: the command that starts it over the Agent Client Protocol.",
-      "start": "Start",
+      "emptyHint": "{name}, as it is installed on this computer, works in this project with your account and settings there. Changes it makes to files with its edit tools can be taken back; those it makes with commands cannot.",
       "settings": "AI settings",
       "placeholder": "What should the agent do? (Ctrl+Enter sends)",
       "task": "Task",
-      "stopSession": "End session",
+      "stopSession": "New session",
       "undo": "{count, plural, one {Take back # changed file} other {Take back # changed files}}",
       "undoTitle": "Take back the agent's changes?",
       "undoHint": "{count, plural, one {The # file the agent changed in this session goes back to how it was.} other {The # files the agent changed in this session go back to how they were.}}",

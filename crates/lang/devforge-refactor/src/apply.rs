@@ -85,6 +85,21 @@ impl Undo {
         }
     }
 
+    /// What something else did to the file at `path`, as if it had been applied: its text
+    /// before and after, none where there was no file. `None` when it was not there at all.
+    pub fn replaced(path: PathBuf, before: Option<String>, after: Option<String>) -> Option<Undo> {
+        let step = match (before, after) {
+            (before, Some(after)) => Step::Write {
+                path,
+                before,
+                after,
+            },
+            (Some(text), None) => Step::Delete { path, text },
+            (None, None) => return None,
+        };
+        Some(Undo { steps: vec![step] })
+    }
+
     /// A change made to the file at `path` by something else, as if it had been applied.
     pub fn rewritten(path: PathBuf, before: String, after: String) -> Undo {
         Undo {

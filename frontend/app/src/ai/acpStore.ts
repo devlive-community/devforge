@@ -1,5 +1,5 @@
-// The external agent of the window (`aiAcp/*`): the agents set up, the session going on with
-// one of them, its transcript, the calls it asks about and the files it changed.
+// The agents of other makers in the window (`aiAcp/*`): those there are, and what goes on with
+// each: its session, its transcript, the calls it asks about and the files it changed.
 
 import { toast } from "@devforge/ui";
 import i18next from "i18next";
@@ -12,7 +12,8 @@ import { call, workspace } from "./store.ts";
 
 export interface PermissionOption {
   optionId: string;
-  name: string;
+  /** Its words, unless the page is to say it. */
+  name?: string;
   kind: "allow_once" | "allow_always" | "reject_once" | "reject_always";
 }
 
@@ -22,35 +23,49 @@ export interface Permission {
   options: PermissionOption[];
 }
 
-export interface AcpSession {
-  id: number;
-  agent: string;
-  /** The agent's own name, as it gave it. */
-  title: string | null;
+export interface Agent {
+  id: string;
+  name: string;
 }
 
-interface AcpStore {
-  loaded: boolean;
-  agents: string[];
-  session: AcpSession | null;
+/** What goes on with one agent; its transcript stays when its session ends. */
+export interface Talk {
+  session: number | null;
+  /** The agent's own name, as it gave it. */
+  title: string | null;
   starting: boolean;
   busy: boolean;
   items: Item[];
   permissions: Permission[];
-  /** Files the session changed, relative to the workspace. */
-  changed: string[];
+  /** Files the session changed, relative to the workspace, and whether that can be taken back. */
+  changed: Record<string, boolean>;
 }
 
-export const useAcp = create<AcpStore>()(() => ({
-  loaded: false,
-  agents: [],
-  session: null,
-  starting: false,
-  busy: false,
-  items: [],
-  permissions: [],
-  changed: [],
-}));
+const NONE: Talk = { session: null, title: null, starting: false, busy: false, items: [], permissions: [], changed: {} };
+
+interface AcpStore {
+  loaded: boolean;
+  agents: Agent[];
+  talks: Record<string, Talk>;
+}
+
+export const useAcp = create<AcpStore>()(() => ({ loaded: false, agents: [], talks: {} }));
+
+export const talkOf = (state: AcpStore, agent: string): Talk => state.talks[agent] ?? NONE;
+
+function change(agent: string, next: (talk: Talk) => Partial<Talk>): void {
+  useAcp.setState((state) => {
+    const talk = talkOf(state, agent);
+    return { talks: { ...state.talks, [agent]: { ...talk, ...next(talk) } } };
+  });
+}
+
+/** Changes the talk that `session` is of, if there still is one. */
+function hear(session: number, next: (talk: Talk) => Partial<Talk>): boolean {
+  const agent = Object.entries(useAcp.getState().talks).find(([, talk]) => talk.session === session)?.[0];
+  if (agent !== undefined) change(agent, next);
+  return agent !== undefined;
+}
 
 async function attempt<T>(method: string, params: unknown = null): Promise<T | undefined> {
   try {
@@ -60,8 +75,6 @@ async function attempt<T>(method: string, params: unknown = null): Promise<T | u
     return undefined;
   }
 }
-
-const mine = (session: number) => useAcp.getState().session?.id === session;
 
 let subscribed = false;
 
@@ -73,22 +86,19 @@ export async function loadAcp(): Promise<void> {
     subscribed = true;
     client.subscribe("aiAcp/update", (params) => {
       const { session, update } = params as { session: number; update: Update };
-      if (mine(session)) useAcp.setState((state) => ({ items: applyUpdate(state.items, update) }));
+      hear(session, (talk) => ({ items: applyUpdate(talk.items, update) }));
     });
     client.subscribe("aiAcp/permission", (params) => {
       const { session, ...permission } = params as { session: number } & Permission;
-      if (mine(session)) useAcp.setState((state) => ({ permissions: [...state.permissions, permission] }));
+      hear(session, (talk) => ({ permissions: [...talk.permissions, permission] }));
     });
     client.subscribe("aiAcp/changed", (params) => {
-      const { session, path } = params as { session: number; path: string };
-      if (mine(session)) {
-        useAcp.setState((state) => ({ changed: state.changed.includes(path) ? state.changed : [...state.changed, path] }));
-      }
+      const { session, path, kept } = params as { session: number; path: string; kept: boolean };
+      hear(session, (talk) => ({ changed: { ...talk.changed, [path]: kept && (talk.changed[path] ?? true) } }));
     });
     client.subscribe("aiAcp/done", (params) => {
       const { session, stopReason, error } = params as { session: number; stopReason?: string; error?: unknown };
-      if (!mine(session)) return;
-      useAcp.setState((state) => ({ busy: false, permissions: [], items: settle(state.items) }));
+      if (!hear(session, (talk) => ({ busy: false, permissions: [], items: settle(talk.items) }))) return;
       if (error) toast({ title: errorText(error), tone: "danger" });
       else if (stopReason && stopReason !== "end_turn" && stopReason !== "cancelled") {
         toast({ title: i18next.t(`ai.acp.stop.${stopReason}` as never), tone: "warning" });
@@ -96,74 +106,68 @@ export async function loadAcp(): Promise<void> {
     });
     client.subscribe("aiAcp/closed", (params) => {
       const { session } = params as { session: number };
-      if (!mine(session)) return;
-      useAcp.setState((state) => ({ busy: false, permissions: [], items: settle(state.items), session: null }));
-      toast({ title: i18next.t("ai.acp.closed"), tone: "warning" });
+      if (hear(session, (talk) => ({ session: null, busy: false, permissions: [], items: settle(talk.items) }))) {
+        toast({ title: i18next.t("ai.acp.closed"), tone: "warning" });
+      }
     });
   }
-  const agents = await attempt<string[]>("aiAcp/agents");
+  const agents = await attempt<Agent[]>("aiAcp/agents");
   useAcp.setState({ agents: agents ?? [], loaded: true });
 }
 
-/** Starts `agent` in the workspace. */
-export async function startAcp(agent: string): Promise<void> {
+/** Starts `agent` in the workspace; what was said before goes. */
+async function start(agent: string): Promise<number | null> {
   const root = workspace();
-  if (root === null) return;
-  useAcp.setState({ starting: true });
-  const started = await attempt<{ session: number; agent: string; agentInfo: { title?: string; name?: string } | null }>(
-    "aiAcp/start",
-    { agent, workspace: root },
-  );
-  useAcp.setState(
-    started
-      ? {
-          starting: false,
-          session: { id: started.session, agent, title: started.agentInfo?.title ?? started.agentInfo?.name ?? null },
-          items: [],
-          permissions: [],
-          changed: [],
-          busy: false,
-        }
-      : { starting: false },
-  );
+  if (root === null) return null;
+  change(agent, () => ({ ...NONE, starting: true }));
+  const started = await attempt<{ session: number; agentInfo: { title?: string; name?: string } | null }>("aiAcp/start", { agent, workspace: root });
+  change(agent, () => ({
+    starting: false,
+    session: started?.session ?? null,
+    title: started?.agentInfo?.title ?? started?.agentInfo?.name ?? null,
+  }));
+  return started?.session ?? null;
 }
 
-export async function promptAcp(text: string): Promise<boolean> {
-  const { session } = useAcp.getState();
-  if (!session) return false;
-  useAcp.setState((state) => ({ busy: true, items: [...state.items, { kind: "user", text }] }));
-  const sent = await attempt("aiAcp/prompt", { session: session.id, text });
-  if (sent === undefined) useAcp.setState({ busy: false });
+/** Sends `text` to `agent`, starting it first when it does not run. */
+export async function promptAcp(agent: string, text: string): Promise<boolean> {
+  const session = talkOf(useAcp.getState(), agent).session ?? (await start(agent));
+  if (session === null) return false;
+  // It reads the files on the disk.
+  await call("actions/run", { id: "platform.saveAll" }).catch(() => undefined);
+  const { items } = talkOf(useAcp.getState(), agent);
+  change(agent, () => ({ busy: true, items: [...items, { kind: "user", text }] }));
+  const sent = await attempt("aiAcp/prompt", { session, text });
+  if (sent === undefined) change(agent, () => ({ busy: false, items }));
   return sent !== undefined;
 }
 
-export async function cancelAcp(): Promise<void> {
-  const { session } = useAcp.getState();
-  if (session) await attempt("aiAcp/cancel", { session: session.id });
-  useAcp.setState({ permissions: [] });
+export async function cancelAcp(agent: string): Promise<void> {
+  const { session } = talkOf(useAcp.getState(), agent);
+  if (session !== null) await attempt("aiAcp/cancel", { session });
+  change(agent, () => ({ permissions: [] }));
 }
 
-export async function answerAcp(request: string, option: string | null): Promise<void> {
-  const { session } = useAcp.getState();
-  if (!session) return;
-  useAcp.setState((state) => ({ permissions: state.permissions.filter((p) => p.request !== request) }));
-  await attempt("aiAcp/answer", { session: session.id, request, option });
+export async function answerAcp(agent: string, request: string, option: string | null): Promise<void> {
+  const { session } = talkOf(useAcp.getState(), agent);
+  if (session === null) return;
+  change(agent, (talk) => ({ permissions: talk.permissions.filter((p) => p.request !== request) }));
+  await attempt("aiAcp/answer", { session, request, option });
 }
 
-/** Takes back every change of the session. */
-export async function undoAcp(): Promise<void> {
-  const { session } = useAcp.getState();
-  if (!session) return;
-  const count = await attempt<number>("aiAcp/undo", { session: session.id });
+/** Takes back every change of the session that can be. */
+export async function undoAcp(agent: string): Promise<void> {
+  const { session } = talkOf(useAcp.getState(), agent);
+  if (session === null) return;
+  const count = await attempt<number>("aiAcp/undo", { session });
   if (count === undefined) return;
-  useAcp.setState({ changed: [] });
+  change(agent, (talk) => ({ changed: Object.fromEntries(Object.entries(talk.changed).filter(([, kept]) => !kept)) }));
   toast({ title: i18next.t("ai.acp.undone", { count }), tone: "success" });
 }
 
 /** Ends the session: the agent's program stops. */
-export async function stopAcp(): Promise<void> {
-  const { session } = useAcp.getState();
-  if (!session) return;
-  await attempt("aiAcp/stop", { session: session.id });
-  useAcp.setState({ session: null, busy: false, permissions: [] });
+export async function stopAcp(agent: string): Promise<void> {
+  const { session } = talkOf(useAcp.getState(), agent);
+  if (session !== null) await attempt("aiAcp/stop", { session });
+  change(agent, () => NONE);
 }
