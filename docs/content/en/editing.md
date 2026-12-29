@@ -292,12 +292,25 @@ What the AI Agent changes in your files is marked in the editor until you have l
 
 Under Settings › AI › Commands that run along, name commands of your own that run in the project’s folder while the agent works:
 
+- **Before a tool runs**: to check a call first; see below.
 - **After files changed**: such as a formatter. `{files}` in the command stands for the files the agent just changed.
 - **At the end of a task**: such as the tests, when the task changed files.
 
 Say which files a command is for, such as `*.ts web/`, or leave that empty for all. When a command fails, the agent is told what it said and tries to put it right, up to three times at the end of a task. What a formatter changes is taken back together with the agent’s change.
 
 The commands are yours alone: a project cannot bring its own. They run without asking, so name only what you would run yourself.
+
+A command that runs before a tool decides by its exit code:
+
+| Exit code | What happens |
+|---|---|
+| 0 | The call goes on as it would without the check, including asking you where it does |
+| 2 | The call does not run. What the command said is shown to you and told to the agent |
+| Anything else | You are asked, with what the command said, even in a mode that would not ask |
+
+A command that cannot start or takes more than 30 seconds also has you asked. Name the tools it looks at, such as `terminal_command mcp__*`; when that is empty, it looks at every tool that does more than read. With files named, it looks only at calls that name such a file: a terminal command names none, and renaming a symbol can change files beyond the one it names. The command reads the call as JSON from its input: `tool`, `risk`, `input`, `files` and `workspace`. For example, `echo The migrations are done by hand; exit 2` for the files `db/migrations/` keeps the agent’s editing tools out of that folder.
+
+Checks apply to DevForge’s own agent and its sub-agents, not to Claude Code, Codex and other installed agents, which have checks of their own.
 
 ### Confining the agent’s commands
 
