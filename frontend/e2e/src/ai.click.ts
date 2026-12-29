@@ -481,6 +481,9 @@ test("a session is given another model and tells what it took", async () => {
     await window.getByRole("button", { name: "Copy answer" }).first().click();
     await window.getByRole("button", { name: "Copied" }).waitFor();
     assert.equal(await page.evaluate(() => (globalThis as unknown as { copied: string }).copied), "Answered.");
+    // The button is below the words it copies.
+    const [words, button] = [await window.getByText("Answered.").first().boundingBox(), await window.getByRole("button", { name: /^(Copy answer|Copied)$/ }).first().boundingBox()];
+    assert.ok(words && button && button.y >= words.y + words.height - 2);
     await window.getByRole("button", { name: "Export session" }).click();
     const saved = (await page.getByText(/^Saved to /).textContent()) ?? "";
     assert.equal(await readFile(saved.replace("Saved to ", ""), "utf8"), "# Say something\n\n## You\n\nSay something\n\n## Agent\n\nAnswered.\n\n## You\n\nAnd more\n\n## Agent\n\nAnswered.\n");

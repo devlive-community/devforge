@@ -14,6 +14,34 @@ import { lookUp, openPlace, pathOf } from "./files.ts";
 /** How long an answer being written rests before the files it names are looked up. */
 const REST_MS = 200;
 
+const COPY = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>';
+const DONE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
+
+/** Gives each block of code under `root` a button that copies it. */
+function copyButtons(root: HTMLElement) {
+  for (const pre of root.querySelectorAll("pre")) {
+    const box = document.createElement("div");
+    box.className = "df-code";
+    pre.replaceWith(box);
+    const button = document.createElement("button");
+    button.type = "button";
+    const show = (done: boolean) => {
+      button.innerHTML = done ? DONE : COPY;
+      button.setAttribute("aria-label", i18n.t(done ? "ai.agent.copied" : "ai.agent.copyCode"));
+      button.title = button.getAttribute("aria-label") ?? "";
+    };
+    show(false);
+    button.addEventListener("click", (event) => {
+      event.stopPropagation();
+      void navigator.clipboard.writeText((pre.textContent ?? "").replace(/\n$/, "")).then(() => {
+        show(true);
+        setTimeout(() => show(false), 1500);
+      });
+    });
+    box.append(pre, button);
+  }
+}
+
 /** Follows what was clicked: the web opens in the browser, a file in the editor. */
 function follow(event: MouseEvent<HTMLElement> | KeyboardEvent<HTMLElement>) {
   const target = event.target as HTMLElement;
@@ -95,6 +123,7 @@ export function Markdown({ text }: { text: string }) {
   useLayoutEffect(() => {
     const root = shown.current;
     if (!root) return;
+    copyButtons(root);
     const unknown = linkFiles(root);
     if (!unknown.length) return;
     let live = true;

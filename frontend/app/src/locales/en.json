@@ -2505,6 +2505,7 @@
         "saved": "Saved to {path}"
       },
       "copy": "Copy answer",
+      "copyCode": "Copy code",
       "copied": "Copied",
       "slash": {
         "title": "Commands and skills",

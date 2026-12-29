@@ -405,11 +405,16 @@ function Saved({ messages, calls, editable }: { messages: AgentMessage[]; calls:
             </Fragment>
           );
         }
+        const said = message.content.map((block) => block.type === "text" && block.text.trim() !== "").lastIndexOf(true);
         return (
-          <div key={i} className="group relative flex flex-col gap-2 text-[13px] text-fg">
+          <div key={i} className="group flex flex-col gap-2 text-[13px] text-fg">
             {message.content.map((block, j) =>
               block.type === "text" && block.text.trim() ? (
-                <Prose key={j} text={block.text} />
+                <div key={j} className="flex min-w-0 flex-col">
+                  <Prose text={block.text} />
+                  {/* Below the words it copies, not over what else the message has. */}
+                  {j === said ? <CopyAnswer message={message} /> : null}
+                </div>
               ) : block.type === "thinking" && block.text ? (
                 <details key={j} className="rounded-md bg-hover px-2 py-1 text-xs text-fg-muted">
                   <summary className="cursor-pointer select-none">{t("ai.chat.thinking")}</summary>
@@ -422,7 +427,6 @@ function Saved({ messages, calls, editable }: { messages: AgentMessage[]; calls:
                 />
               ) : null,
             )}
-            <CopyAnswer message={message} />
           </div>
         );
       })}
@@ -446,7 +450,7 @@ function CopyAnswer({ message }: { message: AgentMessage }) {
       size="sm"
       label={t(copied ? "ai.agent.copied" : "ai.agent.copy")}
       icon={copied ? <Check size={12} /> : <Copy size={12} />}
-      className="absolute -top-1 right-0 bg-surface opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+      className="mt-0.5 -mb-1 -ml-1 self-start opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
       onClick={() => void navigator.clipboard.writeText(text).then(() => setCopied(true))}
     />
   );

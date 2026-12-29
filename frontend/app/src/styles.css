@@ -46,6 +46,14 @@
   .df-markdown pre { overflow-x: auto; border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-bg); padding: 0.5em 0.7em; }
   .df-markdown pre code { background: none; padding: 0; font-size: 0.9em; line-height: 1.5; }
   .df-markdown pre[hidden] { display: none; }
+  .df-markdown .df-code { position: relative; margin: 0.5em 0; }
+  .df-markdown .df-code pre { margin: 0; }
+  .df-markdown .df-code > button { position: absolute; top: 5px; right: 5px; display: grid; place-items: center; width: 22px; height: 22px; border: 1px solid var(--color-border); border-radius: 5px; background: var(--color-elevated); color: var(--color-fg-muted); opacity: 0; }
+  .df-markdown .df-code:hover > button,
+  .df-markdown .df-code > button:focus-visible { opacity: 1; }
+  .df-markdown .df-code > button:hover { color: var(--color-fg); }
+  .df-markdown .df-code > button svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .df-markdown .df-code:has(> pre[hidden]) > button { display: none; }
   .df-markdown .df-drawing { margin: 0.5em 0; overflow-x: auto; }
   .df-markdown .df-drawing img { height: auto; }
   .df-markdown .df-drawing-problem { font-family: var(--font-mono); font-size: 0.85em; white-space: pre-wrap; color: var(--color-danger); }
