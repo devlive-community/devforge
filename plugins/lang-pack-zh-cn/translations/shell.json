@@ -22,5 +22,7 @@
   "error.shell.check-failed": "ShellCheck 无法检查这个文件：{reason}",
   "error.shell.environment-invalid": "{entry} 不是 名称=值 的形式",
   "error.shell.file-missing": "无法读取脚本 {file}",
-  "error.shell.program-missing": "这台电脑上找不到 {program}，请安装后重试"
+  "error.shell.program-missing": "这台电脑上找不到 {program}，请安装后重试",
+  "template.script": "Shell 脚本…",
+  "template.env": ".env 文件"
 }

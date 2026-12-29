@@ -35,5 +35,10 @@
   "error.csharp.environment-invalid": "{entry} 不是 名称=值 的形式",
   "error.csharp.test-not-found": "在项目文件中没有找到这个测试",
   "error.csharp.install-failed": "无法安装 {name}：{reason}",
-  "error.csharp.io": "无法启动 .NET：{reason}"
+  "error.csharp.io": "无法启动 .NET：{reason}",
+  "template.class": "C# 类…",
+  "template.interface": "C# 接口…",
+  "template.enum": "C# 枚举…",
+  "template.struct": "C# 结构…",
+  "template.record": "C# 记录…"
 }

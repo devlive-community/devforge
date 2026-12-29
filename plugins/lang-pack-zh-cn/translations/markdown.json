@@ -9,5 +9,6 @@
   "finding.heading": "没有名为“{name}”的标题",
   "fix.table": "对齐表格",
   "fix.tocInsert": "插入目录",
-  "fix.tocUpdate": "更新目录"
+  "fix.tocUpdate": "更新目录",
+  "template.file": "Markdown 文件…"
 }

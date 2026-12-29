@@ -39,5 +39,8 @@
   "error.go.debug-one-package": "请选择一个包再调试测试：Delve 一次只能调试一个包",
   "error.go.package-not-found": "找不到包 {package}",
   "error.go.test-not-found": "在项目文件里找不到这个测试",
-  "error.go.io": "无法启动程序：{reason}"
+  "error.go.io": "无法启动程序：{reason}",
+  "template.file": "Go 文件…",
+  "template.main": "Go 应用…",
+  "template.test": "Go 测试…"
 }

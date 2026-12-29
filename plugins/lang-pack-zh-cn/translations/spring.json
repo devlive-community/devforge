@@ -58,5 +58,7 @@
   "error.spring.file-unreadable": "无法读取 {path}：{reason}",
   "error.spring.requests-unwritable": "无法写入 {path}：{reason}",
   "error.services.not-found": "需要 Java 插件来读取源码",
-  "error.spring.document-failed": "无法生成文档：{reason}"
+  "error.spring.document-failed": "无法生成文档：{reason}",
+  "template.controller": "Spring REST 控制器…",
+  "template.service": "Spring Service 类…"
 }

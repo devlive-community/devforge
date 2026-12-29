@@ -6,5 +6,10 @@
   "dockerfile.no-arguments": "{name} 缺少参数",
   "dockerfile.before-stage": "{name} 写在了第一个 FROM 之前，那里只能写 ARG",
   "dockerfile.duplicate-stage": "已有另一个构建阶段叫 {name}",
-  "dockerfile.open-heredoc": "这段文本没有结束：缺少只写着 {name} 的一行"
+  "dockerfile.open-heredoc": "这段文本没有结束：缺少只写着 {name} 的一行",
+  "template.dockerfile": "Dockerfile",
+  "template.compose": "Docker Compose 文件",
+  "template.devcontainer": "Dev Container 配置",
+  "template.dockerignore": ".dockerignore",
+  "template.group": "Docker"
 }

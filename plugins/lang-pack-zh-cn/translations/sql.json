@@ -36,5 +36,6 @@
   "rename.column-exists": "{table} 已经有名为 {name} 的列",
   "rename.alias-exists": "此语句已经使用了名称 {name}",
   "rename.migration": "{file} 看起来是迁移脚本：已经执行过它的数据库仍使用旧名称，会检查脚本改动的工具也可能拒绝执行",
-  "rename.shared": "USING 按两个表中同名的列 {name} 连接，另一个表的列名不会改变"
+  "rename.shared": "USING 按两个表中同名的列 {name} 连接，另一个表的列名不会改变",
+  "template.file": "SQL 文件…"
 }

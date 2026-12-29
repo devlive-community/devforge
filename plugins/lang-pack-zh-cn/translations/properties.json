@@ -46,5 +46,6 @@
   "translations.change.rename": "重命名为 {name}",
   "translations.unknown": "任何语言中都没有键 {key}",
   "error.translations.unreadable": "无法读取 {path}，请先修正其中的错误。",
-  "error.translations.key-taken": "某个文件中的 {key} 已用作其他内容"
+  "error.translations.key-taken": "某个文件中的 {key} 已用作其他内容",
+  "template.file": "Properties 文件…"
 }

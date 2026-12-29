@@ -38,5 +38,7 @@
   "error.ruby.program-not-found": "程序 {path} 不存在",
   "error.ruby.environment-invalid": "{entry} 不是 名称=值 的形式",
   "error.ruby.test-not-found": "在项目文件中没有找到这个测试",
-  "error.ruby.io": "无法启动 Ruby：{reason}"
+  "error.ruby.io": "无法启动 Ruby：{reason}",
+  "template.file": "Ruby 文件…",
+  "template.gemfile": "Gemfile"
 }

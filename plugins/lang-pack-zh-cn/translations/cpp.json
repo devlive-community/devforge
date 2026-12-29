@@ -44,5 +44,10 @@
   "error.native.program-not-found": "程序 {path} 不存在",
   "error.native.environment-invalid": "{entry} 不是 NAME=value 的形式",
   "error.native.lldb-missing": "调试需要 LLDB 的 lldb-dap 程序。请安装 Xcode 或 LLVM 18 以上版本，或在设置中指定该程序",
-  "error.native.io": "无法启动程序：{reason}"
+  "error.native.io": "无法启动程序：{reason}",
+  "template.c": "C 源文件…",
+  "template.h": "C/C++ 头文件…",
+  "template.cpp": "C++ 源文件…",
+  "template.class": "C++ 类头文件…",
+  "template.cmake": "CMakeLists.txt"
 }

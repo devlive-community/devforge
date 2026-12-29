@@ -24,5 +24,6 @@
   "rename.invalid-name": "名称以字母或下划线开头，只能包含字母、数字、下划线和连字符",
   "rename.exists": "已有名为 {name} 的声明",
   "rename.state": "Terraform 会销毁 {name} 并重新创建：要保留它，请添加 moved 块",
-  "rename.outside": "{name} 也可能在此项目之外被设置或读取"
+  "rename.outside": "{name} 也可能在此项目之外被设置或读取",
+  "template.file": "Terraform 文件…"
 }

@@ -50,5 +50,11 @@
   "error.kotlin.class-not-found": "项目的 Kotlin 源码中没有声明 {class}；请指定模块",
   "error.kotlin.source-not-found": "在项目中没有找到这个测试的源码",
   "error.kotlin.server-missing": "Kotlin 语言服务器 {path} 不存在",
-  "error.kotlin.debugger-missing": "插件的调试器缺失，请重新安装插件"
+  "error.kotlin.debugger-missing": "插件的调试器缺失，请重新安装插件",
+  "template.class": "Kotlin 类…",
+  "template.data": "Kotlin 数据类…",
+  "template.interface": "Kotlin 接口…",
+  "template.object": "Kotlin 对象…",
+  "template.file": "Kotlin 文件…",
+  "template.script": "Kotlin 脚本…"
 }

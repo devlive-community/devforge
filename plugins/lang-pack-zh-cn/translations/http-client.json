@@ -160,5 +160,6 @@
   "error.http-client.auth-port": "无法使用端口 {port} 完成登录：{reason}",
   "error.http-client.auth-random": "系统未能提供安全登录所需的随机数",
   "error.http-client.auth-cancelled": "已取消为“{name}”登录",
-  "error.http-client.auth-silent": "三分钟内没有完成“{name}”的登录，请重新发送请求"
+  "error.http-client.auth-silent": "三分钟内没有完成“{name}”的登录，请重新发送请求",
+  "template.request": "HTTP 请求…"
 }

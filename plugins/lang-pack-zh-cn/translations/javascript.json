@@ -74,5 +74,16 @@
   "error.javascript.runner-missing": "项目里没有安装 {runner}，请安装依赖后重试",
   "error.javascript.test-not-found": "在项目文件里找不到这个测试",
   "error.javascript.debug-one-file": "请选择一个测试文件再调试：Node.js 一次只能调试一个文件",
-  "error.javascript.node-old": "调试需要 Node.js 22 或更高版本，这台电脑上是 {version}"
+  "error.javascript.node-old": "调试需要 Node.js 22 或更高版本，这台电脑上是 {version}",
+  "template.js": "JavaScript 文件…",
+  "template.ts": "TypeScript 文件…",
+  "template.jsx": "JSX 文件…",
+  "template.tsx": "React 组件…",
+  "template.vue": "Vue 组件…",
+  "template.html": "HTML 文件…",
+  "template.package-json": "package.json",
+  "template.tsconfig": "tsconfig.json",
+  "template.npmignore": ".npmignore",
+  "template.prettierignore": ".prettierignore",
+  "template.eslintignore": ".eslintignore"
 }

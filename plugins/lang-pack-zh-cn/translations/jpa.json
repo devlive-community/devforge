@@ -25,5 +25,6 @@
   "diagram.unsaved": "关系图没有保存",
   "diagram.fit": "适合窗口",
   "error.jpa.no-project": "请先打开项目，再查看实体",
-  "error.jpa.file-unreadable": "无法读取 {path}：{reason}"
+  "error.jpa.file-unreadable": "无法读取 {path}：{reason}",
+  "template.entity": "JPA 实体类…"
 }

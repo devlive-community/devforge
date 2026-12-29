@@ -404,5 +404,17 @@
   "review.secret.named": "文字中的密码、密钥或令牌",
   "review.secret.file": "通常存放机密的文件",
   "review.back": "返回修改",
-  "review.commit": "仍然提交"
+  "review.commit": "仍然提交",
+  "template.gitignore": ".gitignore",
+  "template.java": ".gitignore：Java、Kotlin",
+  "template.node": ".gitignore：Node.js",
+  "template.python": ".gitignore：Python",
+  "template.go": ".gitignore：Go",
+  "template.rust": ".gitignore：Rust",
+  "template.cpp": ".gitignore：C、C++",
+  "template.dotnet": ".gitignore：.NET",
+  "template.php": ".gitignore：PHP",
+  "template.ruby": ".gitignore：Ruby",
+  "template.system": ".gitignore：系统与编辑器",
+  "template.attributes": ".gitattributes"
 }

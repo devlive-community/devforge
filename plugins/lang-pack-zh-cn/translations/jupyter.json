@@ -79,5 +79,6 @@
   "export.done": "已导出到 {path}",
   "error.jupyter.look-failed": "无法分析代码：{reason}",
   "error.jupyter.jedi-missing": "转到定义需要 jedi 包，它随 ipykernel 一起安装",
-  "error.jupyter.export-failed": "无法写入 {path}：{reason}"
+  "error.jupyter.export-failed": "无法写入 {path}：{reason}",
+  "template.notebook": "Jupyter Notebook…"
 }

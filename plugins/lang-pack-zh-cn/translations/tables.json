@@ -32,5 +32,6 @@
   "table.least": "最小 {value}",
   "table.most": "最大 {value}",
   "table.filled": "{count} 个值",
-  "menu.copyMarkdown": "复制为 Markdown"
+  "menu.copyMarkdown": "复制为 Markdown",
+  "template.csv": "CSV 文件…"
 }

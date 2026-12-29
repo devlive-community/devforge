@@ -24,5 +24,7 @@
   "rename.invalid-text": "不加引号时不能写成这个名称",
   "rename.exists": "这里已有名为 {name} 的内容",
   "rename.checks": "如果仓库规则要求检查 {name} 通过，也需要一并修改",
-  "rename.callers": "其他仓库中传入 {name} 的地方也需要修改"
+  "rename.callers": "其他仓库中传入 {name} 的地方也需要修改",
+  "template.github": "GitHub Actions 工作流…",
+  "template.gitlab": ".gitlab-ci.yml"
 }

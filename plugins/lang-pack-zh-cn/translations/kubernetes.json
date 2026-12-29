@@ -103,5 +103,8 @@
   "error.kubernetes.unchanged": "没有任何更改",
   "error.kubernetes.secret": "密钥的值不会显示，因此不能在这里编辑",
   "error.kubernetes.conflict": "该资源在此期间已被他人修改。请先复制您的更改，再重新编辑",
-  "error.kubernetes.file": "无法读取 {path}：{reason}"
+  "error.kubernetes.file": "无法读取 {path}：{reason}",
+  "template.deployment": "Kubernetes Deployment…",
+  "template.service": "Kubernetes Service…",
+  "template.configmap": "Kubernetes ConfigMap…"
 }

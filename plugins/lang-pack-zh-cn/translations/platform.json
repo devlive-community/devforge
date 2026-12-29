@@ -56,7 +56,16 @@
     "leaveFocus": "退出专注模式",
     "moreWindows": "更多工具窗口",
     "hideButton": "隐藏按钮",
-    "chooseButtons": "选择显示的按钮…"
+    "chooseButtons": "选择显示的按钮…",
+    "fileTree": {
+      "new": "新建…",
+      "locate": "定位打开的文件",
+      "expand": "展开所选",
+      "collapse": "全部折叠",
+      "options": "选项",
+      "findKind": "查找文件类型",
+      "noKind": "没有这种文件类型"
+    }
   },
   "welcome": {
     "title": "欢迎使用 DevForge",
@@ -960,7 +969,8 @@
     "vcs": "VCS",
     "ai": "AI",
     "macros": "宏",
-    "text": "行与命名"
+    "text": "行与命名",
+    "newIgnore": "忽略文件"
   },
   "action": {
     "openProject": "打开…",
@@ -1104,7 +1114,8 @@
     "focusMode": "专注模式",
     "zoomIn": "放大界面",
     "zoomOut": "缩小界面",
-    "zoomReset": "恢复界面大小"
+    "zoomReset": "恢复界面大小",
+    "editFileTemplates": "编辑文件模板…"
   },
   "appMenu": {
     "services": "服务",
@@ -1323,7 +1334,7 @@
     "pages": {
       "appearance": "外观",
       "editor": "编辑器",
-      "templates": "实时模板",
+      "templates": "模板",
       "system": "系统",
       "network": "网络",
       "languages": "语言",
@@ -1349,6 +1360,18 @@
         "extensions": "请填写适用的文件类型",
         "body": "模板没有内容",
         "fields": "有 $ 没有成对；美元符号请写成 $$"
+      },
+      "files": "自定义文件类型",
+      "filesHint": "显示在项目视图的“新建”中。文件名可以包含 $NAME$，新建时会询问；不包含时文件名固定不变。文本中 $NAME$ 是输入的名称，$PACKAGE$ 是包名，$FOLDER$ 是所在文件夹的名称，$DATE$ 是今天的日期，$END$ 是光标位置，$$ 是美元符号。",
+      "addFile": "新建文件类型",
+      "removeFile": "移除文件类型",
+      "fileTitle": "菜单中的名称",
+      "fileName": "文件名，例如 $NAME$.page.ts",
+      "fileBody": "文件内容",
+      "saveFile": "保存文件模板",
+      "fileProblem": {
+        "title": "请填写菜单中显示的名称",
+        "file": "文件名不能包含文件夹，$NAME$ 最多出现一次"
       }
     },
     "appearance": {
@@ -1405,7 +1428,9 @@
       },
       "bracketColorsHint": "同一对括号颜色相同；字符串和注释中的括号不着色",
       "todoWords": "待办标记词",
-      "todoWordsHint": "在 TODO 窗口中列出，并在编辑器中着色。按整词查找，区分大小写"
+      "todoWordsHint": "在 TODO 窗口中列出，并在编辑器中着色。按整词查找，区分大小写",
+      "selectOpened": "始终选中打开的文件",
+      "selectOpenedHint": "项目视图会展开到当前标签页的文件并选中它。"
     },
     "title": "设置",
     "pageList": "设置页面",
@@ -2425,7 +2450,7 @@
     "moveHint": "目标文件夹，相对于项目；留空表示项目根目录",
     "moveApply": "移动",
     "newFromTemplate": "新建",
-    "templateHint": "名称，不含扩展名；可以用 / 放进子文件夹"
+    "templateFile": "将创建 {file}"
   },
   "accounts": {
     "title": "账户",

@@ -40,5 +40,6 @@
   "rename.not-here": "这个模板不是在此 chart 中定义的，不能重命名",
   "rename.value": "其他人可能按名称设置这个值，不能在这里重命名",
   "rename.invalid-name": "模板名称不能为空，也不能包含引号",
-  "rename.exists": "已有名为 {name} 的模板"
+  "rename.exists": "已有名为 {name} 的模板",
+  "template.helmignore": ".helmignore"
 }

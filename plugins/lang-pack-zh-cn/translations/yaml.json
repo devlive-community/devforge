@@ -49,5 +49,6 @@
   "json.schema.dependency": "属性 {name} 需要属性 {needs}",
   "json.schema.not": "值匹配了不允许匹配的 schema",
   "json.schema.one-of": "值同时匹配了多种允许的形式",
-  "json.schema.no-match": "值不匹配任何允许的形式"
+  "json.schema.no-match": "值不匹配任何允许的形式",
+  "template.file": "YAML 文件…"
 }

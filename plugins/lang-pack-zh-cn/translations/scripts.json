@@ -41,5 +41,7 @@
   "error.scripts.environment-invalid": "“{entry}”不是环境变量，请写成 NAME=value",
   "error.scripts.gone": "{name} 已不在文件中，请刷新列表",
   "error.scripts.no-project": "没有打开的项目",
-  "error.scripts.bad-request": "无法理解该请求：{reason}"
+  "error.scripts.bad-request": "无法理解该请求：{reason}",
+  "template.makefile": "Makefile",
+  "template.justfile": "justfile"
 }

@@ -3,5 +3,18 @@
   "plugin.project-view.description": "以树形展示项目文件",
   "toolwindow.project": "项目",
   "project.search": "搜索文件",
-  "project.empty": "没有文件"
+  "project.empty": "没有文件",
+  "settings.showExcluded": "显示已排除的文件夹",
+  "settings.showExcluded.hint": "依赖和构建输出的文件夹，例如 node_modules、target 和 build。",
+  "settings.fileDetails": "显示文件详情",
+  "settings.fileDetails.hint": "每个文件的大小和修改时间。",
+  "settings.compactPackages": "合并中间的空包",
+  "settings.compactPackages.hint": "只包含另一个包的包与它显示在同一行，例如 com.example.shop。",
+  "settings.foldersFirst": "文件夹在前",
+  "settings.foldersFirst.hint": "文件夹排在文件之前。",
+  "settings.sortBy": "排序方式",
+  "settings.sortBy.hint": "文件夹中文件的顺序。",
+  "settings.sortBy.name": "名称",
+  "settings.sortBy.type": "类型",
+  "settings.sortBy.modified": "修改时间"
 }

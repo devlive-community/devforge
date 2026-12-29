@@ -13,5 +13,6 @@
   "check.no-sql": "没有名为 {id} 的 sql 片段",
   "check.no-result-map": "没有名为 {id} 的 resultMap",
   "check.twice": "id {id} 已在第 {line} 行使用",
-  "error.mybatis.model-invalid": "无法读取 Java 模型的应答：{reason}"
+  "error.mybatis.model-invalid": "无法读取 Java 模型的应答：{reason}",
+  "template.mapper": "MyBatis 映射文件…"
 }

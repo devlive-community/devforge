@@ -1,5 +1,9 @@
 {
   "plugin.css.name": "CSS",
   "plugin.css.description": "CSS、SCSS 和 Less 的补全与检查",
-  "error.unknown": "出了点问题（{code}）"
+  "error.unknown": "出了点问题（{code}）",
+  "template.css": "CSS 样式表…",
+  "template.scss": "SCSS 文件…",
+  "template.less": "Less 文件…",
+  "template.module": "CSS 模块…"
 }

@@ -41,5 +41,8 @@
   "error.php.phpunit-missing": "没有找到 PHPUnit。可用以下命令加入项目：composer require --dev phpunit/phpunit",
   "error.php.environment-invalid": "{entry} 不是 名称=值 的形式",
   "error.php.test-not-found": "在项目文件中没有找到这个测试",
-  "error.php.io": "无法启动 PHP：{reason}"
+  "error.php.io": "无法启动 PHP：{reason}",
+  "template.file": "PHP 文件…",
+  "template.class": "PHP 类…",
+  "template.interface": "PHP 接口…"
 }

@@ -4,5 +4,6 @@
   "mermaid.unknown": "无法识别这种图表。图表以类型开头，例如 flowchart、sequenceDiagram 或 erDiagram。",
   "mermaid.wrongAt": "无法绘制图表，第 {line} 行：{reason}",
   "mermaid.wrong": "无法绘制图表：{reason}",
-  "mermaid.large": "超过 {count} 个字符的图表不会绘制"
+  "mermaid.large": "超过 {count} 个字符的图表不会绘制",
+  "template.file": "Mermaid 图…"
 }

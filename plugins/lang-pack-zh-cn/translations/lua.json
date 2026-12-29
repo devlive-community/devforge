@@ -33,5 +33,7 @@
   "error.lua.environment-invalid": "{entry} 不是 名称=值 的形式",
   "error.lua.test-not-found": "在项目文件中没有找到这个测试",
   "error.lua.io": "无法启动 Lua：{reason}",
-  "error.lua.busted-missing": "没有找到 busted。可用以下命令安装：luarocks install busted"
+  "error.lua.busted-missing": "没有找到 busted。可用以下命令安装：luarocks install busted",
+  "template.file": "Lua 文件…",
+  "template.module": "Lua 模块…"
 }

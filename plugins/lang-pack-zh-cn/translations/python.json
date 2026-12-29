@@ -52,5 +52,8 @@
   "error.python.node-missing": "Python 语言服务器 Pyright 需要 Node.js，请安装后重新打开文件",
   "error.python.server-missing": "语言服务器 {path} 不存在",
   "error.python.download-broken": "下载的文件无法使用：{reason}",
-  "error.python.io": "无法写入文件：{reason}"
+  "error.python.io": "无法写入文件：{reason}",
+  "template.file": "Python 文件…",
+  "template.test": "Python 测试…",
+  "template.package": "Python 包文件"
 }
