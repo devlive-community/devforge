@@ -31,7 +31,7 @@
 
 use std::sync::{Arc, Weak};
 
-use devforge_base::{Error, PluginId, Result};
+use devforge_base::{CancellationToken, Error, PluginId, Result};
 use devforge_process_host::HostHandler;
 use devforge_protocol::Router;
 use serde::Deserialize;
@@ -221,6 +221,55 @@ struct Emitted {
     data: Value,
 }
 
+impl BackendEvents {
+    /// Asks the user which of a plugin's components may be downloaded; what is here already may.
+    fn allow(&self, plugins: &Plugins, plugin: &PluginId, params: &Value) -> Result<Value> {
+        let not_found = || Error::new("process.rpc.method-not-found").with("method", "net/allow");
+        let network = self.network.as_ref().ok_or_else(not_found)?;
+        let consent = network.consent().ok_or_else(not_found)?;
+        let listed = params["components"].as_array();
+        let listed = listed.map(Vec::as_slice).unwrap_or_default();
+        let mut allowed = vec![true; listed.len()];
+        let (mut open, mut places) = (Vec::new(), Vec::new());
+        for (at, raw) in listed.iter().enumerate() {
+            let about: crate::download_consent::Component =
+                crate::sessions::from_value(raw.clone())?;
+            let owner = crate::plugin_network::granted_to(plugin, raw)?;
+            if &owner != plugin && !plugins.contributes_to(plugin, &owner) {
+                return Err(Error::new("net.not-contributor")
+                    .with("plugin", plugin.as_str())
+                    .with("contributor", owner.as_str()));
+            }
+            let record = plugins
+                .registry()
+                .get(&owner)
+                .ok_or_else(|| Error::new("plugin.not-found").with("plugin", owner.as_str()))?;
+            let component = if let Some(id) = raw["resource"].as_str() {
+                let resources = plugins.resources().ok_or_else(not_found)?;
+                let (component, here) = resources.component(&record.manifest, id, about)?;
+                if here {
+                    continue;
+                }
+                component
+            } else {
+                for url in &about.urls {
+                    network.check(&owner, &record.manifest.permissions.network, url)?;
+                }
+                about
+            };
+            open.push(component);
+            places.push(at);
+        }
+        if !open.is_empty() {
+            let answers = consent.ask(plugin, open, &CancellationToken::new())?;
+            for (at, answer) in places.into_iter().zip(answers) {
+                allowed[at] = answer;
+            }
+        }
+        Ok(serde_json::json!({ "allowed": allowed }))
+    }
+}
+
 impl HostHandler for BackendEvents {
     fn request(&self, plugin: &PluginId, method: &str, params: Value) -> Result<Value> {
         let not_found = || Error::new("process.rpc.method-not-found").with("method", method);
@@ -262,6 +311,9 @@ impl HostHandler for BackendEvents {
                 .get(&owner)
                 .ok_or_else(|| Error::new("plugin.not-found").with("plugin", owner.as_str()))?;
             return resources.ensure(&owner, &record.manifest, plugin, params);
+        }
+        if method == "net/allow" {
+            return self.allow(&plugins, plugin, &params);
         }
         if matches!(method, "secrets/get" | "secrets/set" | "secrets/delete") {
             #[derive(Deserialize)]

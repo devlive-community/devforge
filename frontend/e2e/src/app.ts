@@ -1,7 +1,7 @@
 // The application in a browser without a window: the real pages, core and plugins on a scratch
 // project. Everything a test makes is in one temporary folder, removed at its end.
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
-import { constants, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { constants, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, delimiter, dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
@@ -57,6 +57,8 @@ interface Options {
   settings?: Record<string, unknown>;
   /** A folder whose programs are found before all others. */
   programs?: string;
+  /** Finds Node.js and what the system brings, and nothing the user installed. */
+  bare?: boolean;
   /** Runs the core in a `devforge-server`, as for a project on another computer. */
   remote?: boolean;
   /** The official marketplace: where its metadata is, the trusted root's file, its download service and the license key held. */
@@ -84,8 +86,11 @@ async function removed(folder: string) {
   }
 }
 
+/** Nobody answers the question before a download, unless a test is about it. */
+const UNASKED = { "network.downloads": "always" };
+
 /** Opens a project of `files` (path to text). */
-export async function open(files: Record<string, string>, { git = false, without = [], own = {}, settings = {}, programs, remote = false, market, welcome = false, project: existing, before }: Options = {}): Promise<App> {
+export async function open(files: Record<string, string>, { git = false, without = [], own = {}, settings: chosen = {}, programs, bare = false, remote = false, market, welcome = false, project: existing, before }: Options = {}): Promise<App> {
   for (const [what, how] of [
     [HOST, "cargo build -p devforge-desktop --features headless --example page_host"],
     [join(PAGE, "index.html"), "pnpm --filter @devforge/app build"],
@@ -94,6 +99,7 @@ export async function open(files: Record<string, string>, { git = false, without
   ] as const) {
     if (!existsSync(what)) throw new Error(`${what} is missing: run ${how}`);
   }
+  const settings = { ...UNASKED, ...chosen };
   const folder = realpathSync(mkdtempSync(join(tmpdir(), "devforge-click-")));
   const project = existing ?? join(folder, "demo");
   for (const [path, text] of Object.entries(files)) {
@@ -137,6 +143,14 @@ export async function open(files: Record<string, string>, { git = false, without
     mkdirSync(join(folder, "home/devforge"), { recursive: true });
     writeFileSync(join(folder, "home/devforge/settings.json"), JSON.stringify({ "appearance.language": "en", ...settings }));
   }
+  // Node.js alone: its folder usually holds more.
+  const few = join(folder, "programs");
+  if (bare) {
+    mkdirSync(few);
+    symlinkSync(process.execPath, join(few, process.platform === "win32" ? "node.exe" : "node"));
+  }
+  const system = process.platform === "win32" ? `${process.env.SystemRoot ?? ""}\\System32` : "/usr/bin:/bin:/usr/sbin:/sbin";
+  const PATH = [programs, bare ? few : undefined, bare ? system : (process.env.PATH ?? "")].filter((one) => one !== undefined).join(delimiter);
   const host = spawn(HOST, [PAGE, join(folder, "home"), project, ...plugins], {
     stdio: ["pipe", "pipe", "inherit"],
     env: {
@@ -147,7 +161,7 @@ export async function open(files: Record<string, string>, { git = false, without
       CLICK_SERVER: remote ? SERVER : undefined,
       CLICK_MARKET: market ? JSON.stringify(market) : undefined,
       CLICK_WELCOME: welcome ? "1" : undefined,
-      ...(programs ? { PATH: `${programs}${delimiter}${process.env.PATH ?? ""}` } : {}),
+      ...(programs || bare ? { PATH } : {}),
     },
   });
   const ended = new Promise((done) => host.once("exit", done).once("error", done));

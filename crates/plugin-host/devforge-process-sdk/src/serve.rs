@@ -363,6 +363,35 @@ enum Streaming {
 /// The event the IDE sends pieces of a stream with.
 const STREAMED: &str = "net/streamed";
 
+/// Something third-party a plugin wants to download, as the user is asked about it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Component {
+    /// What its makers call it, such as `debugpy`.
+    pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+    /// An SPDX expression.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub license: Option<String>,
+    /// What it is for: a text of the plugin, by key.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+    /// The files it is made of; for [`Host::download`], more than its own when several belong
+    /// together and are to be asked about once.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub urls: Vec<String>,
+    /// How large they are together.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub size: Option<u64>,
+    /// The setting (`section.name`) that names one of the user's own instead.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub setting: Option<String>,
+    /// Whether the user waits for it, having started what needs it: they are then asked again
+    /// after declining. Not for what the plugin prepares by itself.
+    pub wanted: bool,
+}
+
 /// What [`Host::download`] asks for.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -381,6 +410,11 @@ pub struct DownloadRequest {
     /// A plugin contributing to one of this plugin's points, whose granted hosts count instead.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub on_behalf_of: Option<String>,
+    /// What the user is asked about first; without it, the file by its name.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub component: Option<Component>,
+    /// The user chose exactly this download just now: they are not asked again.
+    pub asked: bool,
 }
 
 /// A file [`Host::download`] put in place.
@@ -916,7 +950,8 @@ impl Host {
 
     /// Downloads a file into the plugin's data folder, as the user set the network up, waiting
     /// at most [`DOWNLOAD_TIMEOUT`]. The host must be granted as for [`Host::fetch`]; errors are
-    /// the IDE's (`net.path-outside`, `task.cancelled`, `download.*`…).
+    /// the IDE's (`net.path-outside`, `task.cancelled`, `download.*`…). The user is asked first:
+    /// `download.declined` when they do not want it.
     pub fn download(&self, request: &DownloadRequest) -> Result<Downloaded> {
         let params = serde_json::to_value(request)
             .map_err(|e| Error::new("process.rpc.invalid-params").with("reason", e.to_string()))?;

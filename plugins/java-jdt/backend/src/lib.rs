@@ -271,6 +271,20 @@ impl JdtPlugin {
 
     fn fetch(host: &Host, task: &devforge_process_sdk::Task) -> Result<Prepared> {
         task.progress(None, Some("task.prepare.server"))?;
+        // The server and what other plugins add to it are asked about together.
+        let mut components = vec![json!({
+            "resource": RESOURCE, "name": "Eclipse JDT LS", "why": "download.server",
+        })];
+        for (plugin, resource) in bundles_wanted(host).unwrap_or_default() {
+            components.push(json!({
+                "resource": resource, "onBehalfOf": plugin, "why": "download.bundle",
+            }));
+        }
+        host.request_within(
+            PREPARE_TIMEOUT,
+            "net/allow",
+            json!({ "components": components }),
+        )?;
         let resource = host.request_within(
             PREPARE_TIMEOUT,
             "resources/ensure",

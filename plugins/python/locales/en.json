@@ -55,5 +55,7 @@
   "error.python.io": "A file could not be written: {reason}",
   "template.file": "Python File…",
   "template.test": "Python Test…",
-  "template.package": "Python Package File"
+  "template.package": "Python Package File",
+  "download.pyright": "Understands Python code: completion, checks, going to definitions",
+  "download.debugpy": "Debugs Python programs and tests"
 }

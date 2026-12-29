@@ -17,6 +17,12 @@ pub struct Package {
     pub url: &'static str,
     algorithm: &'static str,
     checksum: &'static str,
+    /// Its size as downloaded, to show; the user is asked first.
+    size: u64,
+    /// What it is for, by the key of a text.
+    why: &'static str,
+    /// The setting that names one of the user's own instead.
+    setting: Option<&'static str>,
     /// The file that must be in it, from its folder.
     entry: &'static str,
 }
@@ -27,6 +33,9 @@ pub const PYRIGHT: Package = Package {
     url: "https://registry.npmjs.org/pyright/-/pyright-1.1.410.tgz",
     algorithm: "sha512",
     checksum: "dc898457717760f309643c26a2ebca8f762dc64c3f69d6451a5b0eb0d2a24be07ded387887b4c512514aa411bf8f59eac7a91714f4239f3394fb34c13a4922da",
+    size: 4_087_537,
+    why: "download.pyright",
+    setting: Some("python.server"),
     entry: "package/langserver.index.js",
 };
 
@@ -36,6 +45,9 @@ pub const DEBUGPY: Package = Package {
     url: "https://files.pythonhosted.org/packages/95/51/67e7cf11a53e40694f720457d5b3a1cdaaa3d5a9a633e482f225456b93ff/debugpy-1.8.21-py2.py3-none-any.whl",
     algorithm: "sha256",
     checksum: "b1e37d333663c8851516a47364ef473da127f9caebe4417e6df6f5825a7e9a92",
+    size: 5_352_888,
+    why: "download.debugpy",
+    setting: None,
     entry: "debugpy/__main__.py",
 };
 
@@ -48,6 +60,20 @@ impl Package {
     /// Its main file, once it is unpacked.
     pub fn installed(&self, data: &Path) -> Option<PathBuf> {
         Some(self.folder(data).join(self.entry)).filter(|entry| entry.is_file())
+    }
+
+    /// As the user is asked about it; `wanted` when they wait for it.
+    pub fn component(&self, wanted: bool) -> devforge_process_sdk::Component {
+        devforge_process_sdk::Component {
+            name: self.name.into(),
+            version: Some(self.version.into()),
+            license: Some("MIT".into()),
+            why: Some(self.why.into()),
+            size: Some(self.size),
+            setting: self.setting.map(Into::into),
+            wanted,
+            ..devforge_process_sdk::Component::default()
+        }
     }
 
     pub fn checksum(&self) -> Value {

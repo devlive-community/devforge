@@ -327,7 +327,9 @@ fn download(
         checksum,
         size: None,
         task: Some(TASK.to_string()),
-        on_behalf_of: None,
+        // The sources of a library the project has, asked for by the user.
+        asked: true,
+        ..DownloadRequest::default()
     })?;
     let path = PathBuf::from(done.path);
     if !checked {

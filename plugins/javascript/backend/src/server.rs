@@ -18,6 +18,8 @@ pub const VERSION: &str = "7.0.2";
 pub struct Package {
     /// The system as npm names it, `darwin-arm64`.
     pub platform: &'static str,
+    /// Its size as downloaded, shown before it is.
+    pub size: u64,
     /// The SHA-512 of the package as npm publishes it, in hex.
     pub sha512: &'static str,
 }
@@ -25,26 +27,32 @@ pub struct Package {
 const PACKAGES: &[Package] = &[
     Package {
         platform: "darwin-arm64",
+        size: 9_270_373,
         sha512: "828c336abf4cc12fda456a7a7f76b8294ab34630198ceb2618d08ce8b713817ba6f9d05f82c05530df8082f38209b82e5f289c93a2c986906ccf131e6c9f2cc8",
     },
     Package {
         platform: "darwin-x64",
+        size: 10_057_523,
         sha512: "499f716489ea02936534673db345b5552b24b5848e7bd705a8d388aa63751acf129a48ca65816dd35ec6e15c0fc404889ce0ee01d6d35bbb1788551ff3ddd180",
     },
     Package {
         platform: "linux-arm64",
+        size: 8_900_516,
         sha512: "421e1e538ff2df20e39df8e3c8f62284c8f9fce0c8966b7e073bb5ece23e7e24910d6e7b4265394a237addec4f44d24f294cdc73520d6b535776b27e32a1e351",
     },
     Package {
         platform: "linux-x64",
+        size: 9_669_334,
         sha512: "11875fd9c360eeb8025899f109d27e177577f4ef2285bdfb78702ed4b2bca00162ce04d06cf38aef31c75db3edf2b5f6e023aa3835de237b087f47c25c6ec7fc",
     },
     Package {
         platform: "win32-arm64",
+        size: 8_900_840,
         sha512: "1b2975572e8eb167ac2f39aaf843f415bedbe0d89de76df602f700d9215c758ade95da4db58145a1f3e39edeb6cbd850cbb553699a7ae480898ee01045a55c21",
     },
     Package {
         platform: "win32-x64",
+        size: 9_776_626,
         sha512: "d014371e40071e528b4a9d6a46f7f7494846a46b03ba107f8e0170ef982ecaa6f126a11a4b40b0fd514ef22da71e094953340246d30c47f20100a137113302e2",
     },
 ];

@@ -13,6 +13,9 @@
 //! progress, and cancelling it stops the download. Resources a plugin no longer has are let go
 //! when it is uninstalled, and removed once no plugin uses them.
 //!
+//! The user is asked before a download (see download_consent.rs), by the declaration's version,
+//! size and licence and by what `component` (`{name, why?, setting?, wanted?}`) adds.
+//!
 //! Errors: `plugin.resource.unknown` (`plugin`, `resource`), `task.cancelled`, and the
 //! store's `plugin.resource.*` codes.
 
@@ -26,10 +29,11 @@ use std::time::{Duration, Instant};
 use devforge_base::{CancellationToken, Error, PluginId, Result};
 use devforge_download::DownloadRequest;
 use devforge_plugin_manager::{Fetcher, ResourceStore};
-use devforge_plugin_manifest::Manifest;
+use devforge_plugin_manifest::{Manifest, ResourceDecl};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use crate::download_consent::{Component, DownloadConsent};
 use crate::downloads::Downloads;
 use crate::sessions::lock;
 use crate::settings::SettingsService;
@@ -43,6 +47,8 @@ struct EnsureParams {
     id: String,
     #[serde(default)]
     task: Option<String>,
+    #[serde(default)]
+    component: Component,
 }
 
 /// This machine's platform as resource declarations name it: `macos-aarch64`.
@@ -55,6 +61,7 @@ pub struct PluginResources {
     downloads: Arc<Downloads>,
     settings: Arc<SettingsService>,
     tasks: Option<Arc<Tasks>>,
+    consent: Option<Arc<DownloadConsent>>,
     /// Downloads running for plugins' tasks, to stop when the task is cancelled.
     running: Mutex<HashMap<(PluginId, String), CancellationToken>>,
 }
@@ -79,6 +86,7 @@ impl PluginResources {
             downloads,
             settings,
             tasks: None,
+            consent: None,
             running: Mutex::default(),
         })
     }
@@ -88,6 +96,24 @@ impl PluginResources {
     pub fn with_tasks(mut self, tasks: Arc<Tasks>) -> Self {
         self.tasks = Some(tasks);
         self
+    }
+
+    /// Has the user asked before a download.
+    #[must_use]
+    pub fn with_consent(mut self, consent: Arc<DownloadConsent>) -> Self {
+        self.consent = Some(consent);
+        self
+    }
+
+    /// `about` with what `manifest` declares of its resource `id`, and whether it is here.
+    pub fn component(
+        &self,
+        manifest: &Manifest,
+        id: &str,
+        about: Component,
+    ) -> Result<(Component, bool)> {
+        let decl = declared(manifest, id)?;
+        Ok((describe(decl, about), self.store.is_present(decl)))
     }
 
     pub fn store(&self) -> &ResourceStore {
@@ -112,11 +138,7 @@ impl PluginResources {
         params: Value,
     ) -> Result<Value> {
         let params: EnsureParams = crate::sessions::from_value(params)?;
-        let decl = manifest.resource(&params.id, &platform()).ok_or_else(|| {
-            Error::new("plugin.resource.unknown")
-                .with("plugin", owner.as_str())
-                .with("resource", params.id.as_str())
-        })?;
+        let decl = declared(manifest, &params.id)?;
         let token = CancellationToken::new();
         let key = params.task.clone().map(|task| (caller.clone(), task));
         if let Some(key) = &key {
@@ -138,7 +160,14 @@ impl PluginResources {
                 _ => Vec::new(),
             }
         };
-        let outcome = self.store.ensure(owner, decl, &settings, &fetcher, &token);
+        let agreed = match &self.consent {
+            Some(consent) if !self.store.is_present(decl) => {
+                consent.require(caller, describe(decl, params.component), &token)
+            }
+            _ => Ok(()),
+        };
+        let outcome =
+            agreed.and_then(|()| self.store.ensure(owner, decl, &settings, &fetcher, &token));
         if let Some(key) = &key {
             lock(&self.running).remove(key);
         }
@@ -165,6 +194,29 @@ impl PluginResources {
                 json!({ "key": task, "fraction": fraction }),
             );
         }
+    }
+}
+
+/// `manifest`'s resource `id` for this machine.
+fn declared<'a>(manifest: &'a Manifest, id: &str) -> Result<&'a ResourceDecl> {
+    manifest.resource(id, &platform()).ok_or_else(|| {
+        Error::new("plugin.resource.unknown")
+            .with("plugin", manifest.plugin.id.as_str())
+            .with("resource", id)
+    })
+}
+
+/// `about` with what `decl` says.
+fn describe(decl: &ResourceDecl, about: Component) -> Component {
+    Component {
+        name: Some(about.name)
+            .filter(|name| !name.is_empty())
+            .unwrap_or_else(|| decl.id.clone()),
+        version: Some(decl.version.clone()),
+        license: decl.license.clone(),
+        urls: vec![decl.url.clone()],
+        size: Some(decl.size),
+        ..about
     }
 }
 

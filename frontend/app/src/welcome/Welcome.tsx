@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { TitleBar } from "../chrome/TitleBar.tsx";
+import { DownloadQuestion } from "../downloads/DownloadQuestion.tsx";
 import { QuitDialog } from "../quit/QuitDialog.tsx";
 import { TelemetryQuestion } from "../telemetry/Telemetry.tsx";
 import { SearchPopup } from "../search/SearchPopup.tsx";
@@ -169,6 +170,7 @@ export function Welcome() {
       <SettingsDialog />
       <SearchPopup />
       <QuitDialog />
+      <DownloadQuestion />
       <TelemetryQuestion />
       <Onboarding />
       <NewProjectDialog open={creating} onOpenChange={setCreating} />

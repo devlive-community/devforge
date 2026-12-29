@@ -85,5 +85,6 @@
   "template.tsconfig": "tsconfig.json",
   "template.npmignore": ".npmignore",
   "template.prettierignore": ".prettierignore",
-  "template.eslintignore": ".eslintignore"
+  "template.eslintignore": ".eslintignore",
+  "download.typescript": "Understands JavaScript and TypeScript code: completion, checks, going to definitions"
 }

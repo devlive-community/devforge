@@ -580,7 +580,9 @@ impl Steps for HostSteps<'_> {
             checksum: Some(json!({ "algorithm": "sha256", "value": release.sha256 })),
             size: release.size,
             task: Some(self.task.key().to_string()),
-            on_behalf_of: None,
+            // The notice named it, and the user chose to download it.
+            asked: true,
+            ..DownloadRequest::default()
         })?;
         Ok(PathBuf::from(done.path))
     }

@@ -19,5 +19,6 @@
   "settings.spotbugs": "SpotBugs",
   "settings.spotbugs.hint": "Looks for bugs in the compiled classes; Check Project builds the project first. What spotbugs-exclude.xml in the project’s folder names is left out.",
   "settings.openFiles": "Check open files",
-  "settings.openFiles.hint": "Also check Java files as they are opened and saved, with the Checkstyle and PMD rules chosen for the project. It starts once Check Project has downloaded these tools."
+  "settings.openFiles.hint": "Also check Java files as they are opened and saved, with the Checkstyle and PMD rules chosen for the project. It starts once Check Project has downloaded these tools.",
+  "download.tool": "Checks the project’s Java code"
 }

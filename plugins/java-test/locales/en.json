@@ -77,5 +77,6 @@
   "error.java-test.benchmark-not-found": "No sources of the project hold the class {class}",
   "error.java-test.no-jmh": "The module does not use JMH: add org.openjdk.jmh:jmh-core to its dependencies, and jmh-generator-annprocess as an annotation processor",
   "error.java-test.benchmarks-not-generated": "The build made no benchmarks. Set jmh-generator-annprocess as an annotation processor of the compiler; since JDK 23, being on the class path is not enough. Then rebuild the project",
-  "error.java-test.benchmarks-folder": "The results of benchmarks cannot be kept in {path}: {reason}"
+  "error.java-test.benchmarks-folder": "The results of benchmarks cannot be kept in {path}: {reason}",
+  "download.launcher": "Runs the project’s JUnit tests"
 }

@@ -19,7 +19,9 @@ use devforge_base::{Error, Result};
 use devforge_native::chosen::{asked, chosen, detected, on_path as on_the_path};
 use devforge_native::programs::variable;
 use devforge_native::sdk::{self, REGISTRY, REGISTRY_TIMEOUT};
-use devforge_process_sdk::{Cx, DownloadRequest, Host, Plugin, SERVICE_NOTE, SETTINGS_CHANGED};
+use devforge_process_sdk::{
+    Cx, DownloadRequest, Host, Plugin, SERVICE_NOTE, SETTINGS_CHANGED, TASK_RETRY,
+};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -197,7 +199,7 @@ impl PythonPlugin {
 
     /// Downloads Pyright, then starts the servers that wait for it.
     fn prepare_server(&self, host: &Host) {
-        let outcome = self.fetch(host, PYRIGHT);
+        let outcome = self.fetch(host, PYRIGHT, false);
         let waiting = {
             let mut state = self.lock();
             state.preparing = false;
@@ -210,7 +212,7 @@ impl PythonPlugin {
     }
 
     /// Downloads `package` as a task the user sees.
-    fn fetch(&self, host: &Host, package: Package) -> Result<PathBuf> {
+    fn fetch(&self, host: &Host, package: Package, wanted: bool) -> Result<PathBuf> {
         let params = json!({ "name": package.name });
         let task = host.start_retryable_task(package.name, "task.prepare", params, true)?;
         let fetched = || -> Result<PathBuf> {
@@ -221,6 +223,7 @@ impl PythonPlugin {
                 path: format!("downloads/{}", package.file()),
                 checksum: Some(package.checksum()),
                 task: Some(package.name.into()),
+                component: Some(package.component(wanted)),
                 ..DownloadRequest::default()
             })?;
             task.progress(None, Some("task.prepare.unpack"))?;
@@ -252,7 +255,7 @@ impl PythonPlugin {
         let _one = self.fetching.lock().unwrap_or_else(PoisonError::into_inner);
         let entry = match DEBUGPY.installed(self.data()?) {
             Some(entry) => entry,
-            None => self.fetch(host, DEBUGPY)?,
+            None => self.fetch(host, DEBUGPY, true)?,
         };
         Ok(entry.parent().unwrap_or(&entry).to_path_buf())
     }
@@ -399,6 +402,24 @@ impl Plugin for PythonPlugin {
             if let Some(project) = project.filter(|p| self.lock().projects.contains(p)) {
                 configure(cx, &project);
             }
+            return;
+        }
+        if topic == TASK_RETRY && event["key"] == PYRIGHT.name {
+            let projects = {
+                let mut state = self.lock();
+                state.failed = None;
+                state.projects.clone()
+            };
+            start_servers(cx, projects);
+            return;
+        }
+        if topic == TASK_RETRY && event["key"] == DEBUGPY.name {
+            let (this, host) = (self.clone(), cx.host().clone());
+            std::thread::spawn(move || {
+                let _one = this.fetching.lock().unwrap_or_else(PoisonError::into_inner);
+                // Its task says how it ended.
+                let _ = this.fetch(&host, DEBUGPY, true);
+            });
             return;
         }
         if topic != SETTINGS_CHANGED {

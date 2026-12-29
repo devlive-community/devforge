@@ -240,6 +240,9 @@ impl install::Steps for HostSteps {
             size,
             task: Some(self.task.key().to_string()),
             on_behalf_of: Some(self.provider.plugin.clone()),
+            // The user picked this SDK to install.
+            asked: true,
+            ..DownloadRequest::default()
         })?;
         let _ = self
             .task

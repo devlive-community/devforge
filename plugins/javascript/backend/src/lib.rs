@@ -25,8 +25,8 @@ use devforge_native::chosen::{asked, chosen, detected};
 use devforge_native::programs::variable;
 use devforge_native::sdk::{self, REGISTRY, REGISTRY_TIMEOUT};
 use devforge_process_sdk::{
-    Cx, DownloadRequest, Host, NOTICE_ACTION, NOTICE_DISMISSED, PROJECT_OPENED, Plugin,
-    SERVICE_NOTE, SETTINGS_CHANGED,
+    Component, Cx, DownloadRequest, Host, NOTICE_ACTION, NOTICE_DISMISSED, PROJECT_OPENED, Plugin,
+    SERVICE_NOTE, SETTINGS_CHANGED, TASK_RETRY,
 };
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -76,6 +76,8 @@ struct State {
     without_vue: BTreeSet<PathBuf>,
     /// Why the program could not be had, told to each project that waited, once.
     failed: Option<(Error, BTreeSet<PathBuf>)>,
+    /// Those that go on without it until the download is started again.
+    without: BTreeSet<PathBuf>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -416,6 +418,9 @@ impl JavaScriptPlugin {
             state.preparing = false;
             let waiting = std::mem::take(&mut state.waiting);
             state.failed = outcome.err().map(|error| (error, waiting.clone()));
+            if state.failed.is_some() {
+                state.without.extend(waiting.iter().cloned());
+            }
             waiting
         };
         // Each asks `launch` again, which now answers how to start it or why it cannot.
@@ -440,6 +445,15 @@ impl JavaScriptPlugin {
             path: format!("downloads/typescript-{}.tgz", server::VERSION),
             checksum: Some(json!({ "algorithm": "sha512", "value": package.sha512 })),
             task: Some(TASK.into()),
+            component: Some(Component {
+                name: "TypeScript".into(),
+                version: Some(server::VERSION.into()),
+                license: Some("Apache-2.0".into()),
+                size: Some(package.size),
+                why: Some("download.typescript".into()),
+                setting: Some("javascript.server".into()),
+                ..Component::default()
+            }),
             ..DownloadRequest::default()
         })?;
         task.progress(None, Some("task.prepare.unpack"))?;
@@ -574,6 +588,20 @@ impl Plugin for JavaScriptPlugin {
         if topic == SERVICE_NOTE {
             if let Some(project) = another_sdk(&event) {
                 self.another_runtime(host, project);
+            }
+            return;
+        }
+        if topic == TASK_RETRY && text("key") == TASK {
+            let projects = {
+                let mut state = self.lock();
+                state.failed = None;
+                std::mem::take(&mut state.without)
+            };
+            for project in projects {
+                let args = json!({ "project": project, "server": SERVER });
+                if let Err(error) = host.request("language/start", args) {
+                    eprintln!("devforge-javascript: {error}");
+                }
             }
             return;
         }

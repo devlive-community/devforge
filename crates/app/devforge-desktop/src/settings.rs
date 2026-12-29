@@ -52,6 +52,8 @@ pub const BUILD_BEFORE_RUN: &str = "system.buildBeforeRun";
 pub const REOPEN_PROJECTS: &str = "system.reopenProjects";
 /// The network section: proxy, certificates and mirrors for downloads (see `downloads.rs`).
 pub const NETWORK: &str = "network";
+/// Whether third-party programs may be downloaded: `ask`, `always` or `never`.
+pub const DOWNLOADS: &str = "network.downloads";
 
 /// A page of the settings dialog.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -474,6 +476,15 @@ fn platform_pages() -> Vec<(&'static str, &'static str, Value)> {
                         "x-enumTitles": ["settings.network.proxy.none", "settings.network.proxy.environment", "settings.network.proxy.manual"],
                         "title": "settings.network.proxyMode",
                         "description": "settings.network.proxyModeHint", "x-order": 1
+                    },
+                    "downloads": {
+                        "type": "string", "enum": ["ask", "always", "never"], "default": "ask",
+                        "x-enumTitles": [
+                            "settings.network.downloads.ask", "settings.network.downloads.always",
+                            "settings.network.downloads.never"
+                        ],
+                        "title": "settings.network.downloads.title",
+                        "description": "settings.network.downloads.hint", "x-order": 0
                     },
                     "proxyUrl": {
                         "type": "string", "default": "",

@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use devforge_base::{Error, Result};
-use devforge_process_sdk::{Cx, DownloadRequest, Host, Plugin};
+use devforge_process_sdk::{Component, Cx, DownloadRequest, Host, Plugin};
 use serde_json::{Value, json};
 
 use crate::project::Choices;
@@ -72,6 +72,24 @@ impl QualityPlugin {
         }
         let key = format!("download-{}", tool.id);
         let task = host.start_task(&key, "task.download", json!({ "tool": tool.title }), true)?;
+        // Asked about once: the tool with all it needs.
+        let missing: Vec<_> = tool
+            .libraries
+            .iter()
+            .filter(|library| {
+                let local = library.local(self.data.as_deref(), self.maven.as_deref());
+                local.is_none()
+            })
+            .collect();
+        let component = Component {
+            name: tool.title.into(),
+            license: Some(tool.license.into()),
+            why: Some("download.tool".into()),
+            urls: missing.iter().map(|library| library.url()).collect(),
+            size: Some(missing.iter().map(|library| library.size).sum()),
+            wanted: true,
+            ..Component::default()
+        };
         let jars = tool
             .libraries
             .iter()
@@ -85,7 +103,8 @@ impl QualityPlugin {
                     checksum: Some(json!({ "algorithm": "sha256", "value": library.sha256 })),
                     size: Some(library.size),
                     task: Some(key.clone()),
-                    on_behalf_of: None,
+                    component: Some(component.clone()),
+                    ..DownloadRequest::default()
                 })?;
                 Ok(PathBuf::from(done.path))
             })

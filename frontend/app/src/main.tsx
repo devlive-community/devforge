@@ -21,6 +21,7 @@ import { connectMovedPlugins } from "./plugins/Marketplace.tsx";
 import { connectPluginsPage } from "./plugins/PluginsPage.tsx";
 import { connectWindowProjects } from "./projects/store.ts";
 import { dragInFrame, framed, host } from "./shell.ts";
+import { connectDownloadQuestion } from "./downloads/DownloadQuestion.tsx";
 import { connectQuit } from "./quit/QuitDialog.tsx";
 import { connectDebug } from "./debug/store.ts";
 import { connectRemote } from "./remote/ConnectionLost.tsx";
@@ -97,6 +98,7 @@ if (root) {
   void connectSearch();
   void connectKeymap();
   void connectQuit();
+  void connectDownloadQuestion();
   void connectMenuRoles();
   if (boot().view.kind === "project") {
     void connectRemote();

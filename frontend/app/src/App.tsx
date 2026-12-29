@@ -27,6 +27,7 @@ import { EditPrompt } from "./ai/EditPrompt.tsx";
 import { SafeDeleteDialog } from "./editor/SafeDeleteDialog.tsx";
 import { SignatureDialog } from "./editor/SignatureDialog.tsx";
 import { RenameBox } from "./editor/RenameBox.tsx";
+import { DownloadQuestion } from "./downloads/DownloadQuestion.tsx";
 import { QuitDialog } from "./quit/QuitDialog.tsx";
 import { TelemetryQuestion } from "./telemetry/Telemetry.tsx";
 import { RefactorPreview } from "./refactor/RefactorPreview.tsx";
@@ -86,6 +87,7 @@ export function App({ project }: { project: ProjectInfo }) {
       <MacrosDialog />
       <CodePictureDialog />
       <QuitDialog />
+      <DownloadQuestion />
       <TelemetryQuestion />
       <ConnectionLost />
       <ProjectFrames />

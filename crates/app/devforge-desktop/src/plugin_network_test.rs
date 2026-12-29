@@ -424,3 +424,41 @@ fn a_body_may_be_bytes_that_are_not_text() {
     let wrong = send("not base64!").expect_err("refused");
     assert_eq!(wrong.code(), "download.request-invalid");
 }
+
+#[test]
+fn a_download_needs_the_user_s_agreement_unless_they_just_chose_it() {
+    use crate::download_consent::DownloadConsent;
+
+    let platform = PluginId::parse(crate::i18n::PLATFORM).expect("id");
+    let settings = Arc::new(SettingsService::new(&platform, None).expect("settings"));
+    let never = Some(json!("never"));
+    settings
+        .settings()
+        .set(Layer::User, crate::settings::DOWNLOADS, never)
+        .expect("set");
+    let consent = DownloadConsent::new(Arc::clone(&settings), Arc::default());
+    let net = PluginNetwork::new(Arc::new(Downloads::new(Arc::clone(&settings))), settings)
+        .with_consent(Arc::new(consent));
+    let data = tempfile::tempdir().expect("dir");
+    let url = server("hello");
+    let get = |more: Value| {
+        let mut params = json!({ "url": format!("{url}/tool.zip"), "path": "tool.zip" });
+        let all = params.as_object_mut().expect("object");
+        all.extend(more.as_object().cloned().unwrap_or_default());
+        net.download(
+            &plugin(),
+            &grants(&["127.0.0.1"]),
+            Some(data.path()),
+            params,
+        )
+    };
+    // By its file's name when the plugin says nothing of it.
+    let refused = get(json!({})).expect_err("not allowed");
+    assert_eq!(refused.code(), "download.not-allowed");
+    assert!(refused.to_string().contains("tool.zip"), "{refused}");
+    let named = json!({ "component": { "name": "Tool", "urls": ["https://example.org/other"] } });
+    let refused = get(named).expect_err("not allowed");
+    assert!(refused.to_string().contains("Tool"), "{refused}");
+    assert!(!data.path().join("tool.zip").exists());
+    get(json!({ "asked": true })).expect("chosen by the user");
+}

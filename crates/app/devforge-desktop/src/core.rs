@@ -22,6 +22,7 @@ use crate::debugger::{DebugAdapters, Debugger};
 use crate::declared_indexes::DeclaredIndexes;
 use crate::decorations::Decorations;
 use crate::documents::Documents;
+use crate::download_consent::DownloadConsent;
 use crate::downloads::Downloads;
 use crate::editor_keys::EditorKeys;
 use crate::executions::Executions;
@@ -135,6 +136,7 @@ pub struct Core {
     downloads: Arc<Downloads>,
     decorations: Arc<Decorations>,
     windows: Arc<Windows>,
+    download_consent: Arc<DownloadConsent>,
     menus: Arc<Menus>,
     plugins: Arc<Plugins>,
     grammars: Arc<Grammars>,
@@ -922,9 +924,14 @@ impl Core {
             )?;
             Ok(true)
         });
+        let download_consent = Arc::new(DownloadConsent::new(
+            Arc::clone(&settings),
+            Arc::clone(&windows),
+        ));
         let network = Arc::new(
             PluginNetwork::new(Arc::clone(&downloads), Arc::clone(&settings))
-                .with_tasks(Arc::clone(&tasks)),
+                .with_tasks(Arc::clone(&tasks))
+                .with_consent(Arc::clone(&download_consent)),
         );
         let cancelled = Arc::downgrade(&plugins);
         let stopping = Arc::downgrade(&network);
@@ -944,7 +951,14 @@ impl Core {
             }
         });
         let retried = Arc::downgrade(&plugins);
+        let named = Arc::downgrade(&plugins);
+        download_consent.set_names(move |plugin| {
+            let record = named.upgrade()?.registry().get(plugin)?;
+            Some(record.manifest.plugin.name.clone())
+        });
+        let retried_consent = Arc::clone(&download_consent);
         tasks.set_retry_hook(move |plugin, key| {
+            retried_consent.ask_again(plugin);
             if let Some(plugins) = retried.upgrade() {
                 plugins.send_event(
                     plugin,
@@ -1457,6 +1471,7 @@ impl Core {
             icon_themes,
             tasks,
             quit,
+            download_consent,
             views,
             files,
             settings,
@@ -1511,7 +1526,8 @@ impl Core {
             Arc::clone(&self.downloads),
             Arc::clone(&self.settings),
         )?
-        .with_tasks(Arc::clone(&self.tasks));
+        .with_tasks(Arc::clone(&self.tasks))
+        .with_consent(Arc::clone(&self.download_consent));
         self.plugins.set_resources(Arc::new(resources));
         Ok(())
     }
@@ -1754,6 +1770,7 @@ impl Core {
         self.tasks
             .serve(window, self.projects.shell(), &mut router)?;
         self.quit.serve(&mut router)?;
+        self.download_consent.serve(&mut router)?;
         self.views.serve(window, &mut router)?;
         self.settings.serve(&mut router)?;
         self.setting_paths.serve(window, &mut router)?;

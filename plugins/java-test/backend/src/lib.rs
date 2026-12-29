@@ -21,7 +21,9 @@ use std::time::Duration;
 
 use devforge_base::{Error, Result};
 use devforge_process_sdk::test_folder::{TestFolder, shared_start};
-use devforge_process_sdk::{Cx, DownloadRequest, Host, Plugin, Reply, ServiceCall, UiCaller};
+use devforge_process_sdk::{
+    Component, Cx, DownloadRequest, Host, Plugin, Reply, ServiceCall, UiCaller,
+};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
@@ -131,15 +133,30 @@ impl TestPlugin {
                 .with("version", version)
                 .with("artifact", artifact.name));
         }
+        // The parts running JUnit 4 come together, and are asked about once.
+        let mut urls = vec![url.clone()];
+        if launcher::VINTAGE.contains(&(artifact, version)) {
+            urls = launcher::VINTAGE
+                .iter()
+                .map(|(artifact, version)| launcher::url(*artifact, version))
+                .collect();
+        }
         let done = host.download(&DownloadRequest {
             url,
             path: launcher::downloaded(artifact, version),
             checksum: Some(
                 json!({ "algorithm": "sha256", "value": launcher::parse_sha256(&digest.text)? }),
             ),
-            size: None,
-            task: None,
-            on_behalf_of: None,
+            component: Some(Component {
+                name: "JUnit Platform".into(),
+                version: Some(version.into()),
+                license: Some("EPL-2.0".into()),
+                why: Some("download.launcher".into()),
+                urls,
+                wanted: true,
+                ..Component::default()
+            }),
+            ..DownloadRequest::default()
         })?;
         Ok(PathBuf::from(done.path))
     }

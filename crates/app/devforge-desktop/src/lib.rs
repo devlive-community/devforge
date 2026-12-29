@@ -64,6 +64,7 @@ mod desktop;
 #[cfg(feature = "shell")]
 mod desktop_notice;
 mod documents;
+mod download_consent;
 mod downloads;
 mod editor_keys;
 mod env_files;

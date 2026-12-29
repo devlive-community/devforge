@@ -91,6 +91,8 @@ pub struct Tool {
     pub id: &'static str,
     /// Its name and version, as the console shows them.
     pub title: &'static str,
+    /// Shown before it is downloaded.
+    pub license: &'static str,
     pub libraries: &'static [Library],
 }
 
@@ -99,16 +101,19 @@ pub const TOOLS: [Tool; 3] = [
     Tool {
         id: "checkstyle",
         title: "Checkstyle 14.5.0",
+        license: "LGPL-2.1-or-later",
         libraries: CHECKSTYLE,
     },
     Tool {
         id: "pmd",
         title: "PMD 7.30.0",
+        license: "BSD-style",
         libraries: PMD,
     },
     Tool {
         id: "spotbugs",
         title: "SpotBugs 4.10.5",
+        license: "LGPL-2.1",
         libraries: SPOTBUGS,
     },
 ];

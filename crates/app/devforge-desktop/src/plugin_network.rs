@@ -12,7 +12,13 @@
 //! resumably, through the mirrors too when a checksum is given, into `path` inside the plugin's
 //! own data folder only. With `task` (the key of one of the plugin's running tasks), the task
 //! shows the progress, and cancelling it stops the download, keeping what arrived for later.
-//! The host must be granted as for `net/fetch`.
+//! The host must be granted as for `net/fetch`. The user is asked first (see
+//! download_consent.rs), by what `component` (`{name, version?, license?, why?, setting?,
+//! wanted?}`) says of it, else by the file's name. `asked` says they chose exactly this
+//! download just now, as when installing an SDK they picked, and is not for anything else.
+//!
+//! `net/allow` (`{components: [{name, urls, …} | {resource, onBehalfOf?, …}]}` → `{allowed:
+//! [bool]}`) asks about several at once, before they are downloaded.
 //!
 //! A plugin sends a request of its own with `net/request` (`{method, url, headers?: [[name,
 //! value]], body?, bodyBase64?, keepRedirects?, maxBytes?}`) and gets the server's answer whatever its status: `{status,
@@ -52,6 +58,7 @@ use devforge_plugin_manifest::{HostGrant, setting_hosts, url_host};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use crate::download_consent::{Component as Wanted, DownloadConsent};
 use crate::downloads::Downloads;
 use crate::sessions::lock;
 use crate::settings::SettingsService;
@@ -136,6 +143,10 @@ struct DownloadParams {
     size: Option<u64>,
     #[serde(default)]
     task: Option<String>,
+    #[serde(default)]
+    component: Option<Wanted>,
+    #[serde(default)]
+    asked: bool,
 }
 
 #[derive(Debug)]
@@ -144,6 +155,8 @@ pub struct PluginNetwork {
     settings: Arc<SettingsService>,
     /// Where downloads report progress; none in tests that do not look.
     tasks: Option<Arc<Tasks>>,
+    /// Asks the user before anything is downloaded; none in tests that do not look.
+    consent: Option<Arc<DownloadConsent>>,
     /// Downloads running for plugins' tasks, to stop when the task is cancelled.
     running: Mutex<HashMap<(PluginId, String), CancellationToken>>,
     /// Streams being read for plugins, by the name each plugin gave.
@@ -156,6 +169,7 @@ impl PluginNetwork {
             downloads,
             settings,
             tasks: None,
+            consent: None,
             running: Mutex::new(HashMap::new()),
             streams: Mutex::new(HashMap::new()),
         }
@@ -166,6 +180,17 @@ impl PluginNetwork {
     pub fn with_tasks(mut self, tasks: Arc<Tasks>) -> Self {
         self.tasks = Some(tasks);
         self
+    }
+
+    /// Has the user asked before a download.
+    #[must_use]
+    pub fn with_consent(mut self, consent: Arc<DownloadConsent>) -> Self {
+        self.consent = Some(consent);
+        self
+    }
+
+    pub fn consent(&self) -> Option<&Arc<DownloadConsent>> {
+        self.consent.as_ref()
     }
 
     /// The user cancelled `plugin`'s task `key`: stops the download running for it.
@@ -188,6 +213,7 @@ impl PluginNetwork {
         self.check(plugin, grants, &params.url)?;
         let data = data.ok_or_else(|| Error::new("net.no-data").with("plugin", plugin.as_str()))?;
         let dest = inside(data, &params.path)?;
+        let there = dest.is_file();
         let mut request = DownloadRequest::new(params.url.clone(), dest);
         request.size = params.size;
         if let Some(checksum) = &params.checksum {
@@ -205,6 +231,12 @@ impl PluginNetwork {
         if let Some(key) = &key {
             lock(&self.running).insert(key.clone(), token.clone());
         }
+        let agreed = match &self.consent {
+            Some(consent) if !params.asked && !there => {
+                consent.require(plugin, wanted(&params), &token)
+            }
+            _ => Ok(()),
+        };
         let mut last = Instant::now() - PROGRESS_EVERY;
         let mut progress = |p: devforge_download::Progress| {
             let (Some(tasks), Some(task)) = (&self.tasks, &params.task) else {
@@ -226,9 +258,8 @@ impl PluginNetwork {
                 json!({ "key": task, "fraction": fraction }),
             );
         };
-        let outcome = self
-            .downloads
-            .downloader()
+        let outcome = agreed
+            .and_then(|()| self.downloads.downloader())
             .and_then(|downloader| downloader.download(&request, &token, &mut progress));
         if let Some(key) = &key {
             lock(&self.running).remove(key);
@@ -454,6 +485,23 @@ pub fn granted_to(caller: &PluginId, params: &Value) -> Result<PluginId> {
         Some(other) => PluginId::parse(other),
         None => Ok(caller.clone()),
     }
+}
+
+/// What the user is asked about before `params` are downloaded.
+fn wanted(params: &DownloadParams) -> Wanted {
+    let mut wanted = params.component.clone().unwrap_or_default();
+    if wanted.name.is_empty() {
+        let path = params.url.split(['?', '#']).next().unwrap_or_default();
+        wanted.name = path.rsplit('/').next().unwrap_or_default().to_string();
+    }
+    if wanted.urls.is_empty() {
+        wanted.size = wanted.size.or(params.size);
+    }
+    // Exactly what is downloaded, whatever the component says of itself.
+    if !wanted.urls.contains(&params.url) {
+        wanted.urls = vec![params.url.clone()];
+    }
+    wanted
 }
 
 /// `path` (relative, without `..`) inside `data`.
