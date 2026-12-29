@@ -3,6 +3,7 @@
     "platform.searchEverywhere": ["CmdOrCtrl+3"],
     "platform.gotoClass": ["CmdOrCtrl+Shift+T"],
     "platform.gotoFile": ["CmdOrCtrl+Shift+R"],
+    "platform.reopenClosedTab": [],
     "platform.fileStructure": ["CmdOrCtrl+O"],
     "platform.openProject": [],
     "platform.newFile": ["CmdOrCtrl+N"],

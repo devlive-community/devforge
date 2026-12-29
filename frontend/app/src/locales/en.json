@@ -1020,6 +1020,7 @@
     "extractMethod": "Method…",
     "closeOtherTabs": "Close Other Tabs",
     "closeTabsToRight": "Close Tabs to the Right",
+    "reopenClosedTab": "Reopen Closed Tab",
     "closeAllTabs": "Close All Tabs",
     "copyPath": "Copy Path",
     "newFile": "File…",
@@ -1143,6 +1144,7 @@
     "formatted": "The file is formatted already",
     "noEditor": "Open a file first",
     "noTabsToClose": "There are no other tabs to close",
+    "noClosedTabs": "No tab was closed",
     "noChanges": "The file has no uncommitted changes",
     "noGenerator": "No installed plugin generates code in this file",
     "surround": {

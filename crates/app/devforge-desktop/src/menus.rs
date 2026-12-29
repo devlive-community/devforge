@@ -168,7 +168,7 @@ const FILE_COMMANDS: [(&str, &str); 10] = [
 const PAGE_ROLE: &str = "menus/role";
 
 /// Commands the window's editors carry out: (command id, what the page is told).
-const EDITOR_COMMANDS: [(&str, &str); 73] = [
+const EDITOR_COMMANDS: [(&str, &str); 74] = [
     ("platform.editor.find", "find"),
     ("platform.editor.replace", "replace"),
     ("platform.editor.findNext", "findNext"),
@@ -191,6 +191,7 @@ const EDITOR_COMMANDS: [(&str, &str); 73] = [
     ("platform.editor.closeOtherTabs", "closeOtherTabs"),
     ("platform.editor.closeTabsToRight", "closeTabsToRight"),
     ("platform.editor.closeAllTabs", "closeAllTabs"),
+    ("platform.editor.reopenClosedTab", "reopenClosedTab"),
     ("platform.editor.copyPath", "copyPath"),
     ("platform.editor.selectInProject", "selectInProject"),
     ("platform.editor.splitRight", "splitRight"),
@@ -2133,6 +2134,15 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
         )
         .when("window.kind == 'project'")
         .in_group("EditorTab.Popup.Close"),
+        command(
+            "platform.reopenClosedTab",
+            "action.reopenClosedTab",
+            "platform.editor.reopenClosedTab",
+        )
+        .keys("CmdOrCtrl+Shift+T")
+        .when("window.kind == 'project'")
+        .in_group("File.Close@first")
+        .also_in(&["EditorTab.Popup.Close"]),
         command(
             "platform.newFile",
             "action.newFile",

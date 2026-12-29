@@ -19,6 +19,7 @@ import i18n, { hasPluginText, pluginText } from "../i18n.ts";
 import { isPicture } from "../preview/kinds.ts";
 import { useWorkbench } from "../workbench/store.ts";
 import { selectInProject } from "../workbench/selectIn.ts";
+import { remember, takeLast, type ClosedFile } from "./closed.ts";
 import { showFileStructure } from "./FileStructure.tsx";
 import { requestReveal, type Position } from "./reveals.ts";
 import { saved, whileSaving } from "./saving.ts";
@@ -227,15 +228,19 @@ export function activeCommands(): EditorCommands | undefined {
   return tab ? commanders.get(tab.key) : undefined;
 }
 
-/** Opens `path` in the active group; a preview is replaced by the next preview. */
-export async function openFile(path: string, options: { preview?: boolean; reveal?: Position } = {}): Promise<void> {
-  const tab = await newTab(path, options.preview ?? false);
-  if (!tab) return;
+/**
+ * Opens `path` in the active group; a preview is replaced by the next preview. Gives whether it
+ * could be opened; `quiet`: without telling the user when not.
+ */
+export async function openFile(path: string, options: { preview?: boolean; reveal?: Position; quiet?: boolean } = {}): Promise<boolean> {
+  const tab = await newTab(path, options.preview ?? false, options.quiet);
+  if (!tab) return false;
   const outcome = open(useEditor.getState().layout, tab);
   useEditor.setState({ layout: outcome.layout });
   release(outcome.closed);
   const shown = activeTab(outcome.layout);
   if (options.reveal && shown) requestReveal(shown.key, options.reveal);
+  return true;
 }
 
 /** Shows the text of the binary file of tab `key` in its place, whatever it looks like. */
@@ -308,6 +313,33 @@ function losesChanges(state: EditorStore, tab: Tab, typed: ReadonlySet<string>):
   return !allTabs(state.layout).some((other) => other.key !== tab.key && other.document.id === tab.document.id);
 }
 
+/** The files whose tabs the user closed, the last one at the end. */
+let closedFiles: ClosedFile[] = [];
+
+/** Closes the tab as the user wants it, so that it can be opened again. */
+function closeForNow(groupId: string, tab: Tab): void {
+  const line = commanders.get(tab.key)?.place().line;
+  closedFiles = remember(closedFiles, { path: tab.document.path, ...(line === undefined ? {} : { line }) });
+  const outcome = close(useEditor.getState().layout, groupId, tab.key);
+  useEditor.setState({ layout: outcome.layout });
+  release(outcome.closed);
+}
+
+/** Opens the file closed last again, at its line; files that are gone are passed over. */
+export async function reopenClosed(): Promise<void> {
+  for (;;) {
+    const open = new Set(allTabs(useEditor.getState().layout).map((tab) => tab.document.path));
+    const { file, rest } = takeLast(closedFiles, open);
+    closedFiles = rest;
+    if (!file) {
+      toast({ title: i18n.t("editor.noClosedTabs") });
+      return;
+    }
+    const { path, line } = file;
+    if (await openFile(path, { quiet: true, ...(line === undefined ? {} : { reveal: { line, from: 0, to: 0 } }) })) return;
+  }
+}
+
 /** Closes a tab, first asking what to do with unsaved changes it would take along. */
 export async function closeTab(groupId: string, key: string): Promise<void> {
   await saved();
@@ -319,9 +351,7 @@ export async function closeTab(groupId: string, key: string): Promise<void> {
     useEditor.setState({ pendingClose: { groupId, tab } });
     return;
   }
-  const outcome = close(state.layout, groupId, key);
-  useEditor.setState({ layout: outcome.layout });
-  release(outcome.closed);
+  closeForNow(groupId, tab);
 }
 
 /**
@@ -341,9 +371,7 @@ export async function closeTabs(groupId: string, keys: string[]): Promise<void> 
       asked = true;
       continue;
     }
-    const outcome = close(state.layout, groupId, key);
-    useEditor.setState({ layout: outcome.layout });
-    release(outcome.closed);
+    closeForNow(groupId, tab);
   }
 }
 
@@ -356,9 +384,7 @@ export async function resolvePendingClose(choice: "save" | "discard" | "cancel")
     const saved = await request<null>("document/save", { id: pending.tab.document.id });
     if (saved === undefined) return;
   }
-  const outcome = close(useEditor.getState().layout, pending.groupId, pending.tab.key);
-  useEditor.setState({ layout: outcome.layout });
-  release(outcome.closed);
+  closeForNow(pending.groupId, pending.tab);
 }
 
 /** Puts `text` on the clipboard and says so. */
@@ -477,6 +503,8 @@ export async function connectEditor(): Promise<void> {
       const closing = tabsToClose(group, tabKey, which);
       if (closing.length > 0) void closeTabs(groupId, closing);
       else toast({ title: i18n.t("editor.noTabsToClose") });
+    } else if (command === "reopenClosedTab") {
+      void reopenClosed();
     } else if (command === "selectInProject") {
       const path = args?.path ?? (tabKey ? layout.groups[groupId]?.tabs.find((t) => t.key === tabKey)?.document.path : undefined);
       if (path) void selectInProject(path);

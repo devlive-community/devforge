@@ -73,7 +73,10 @@ const goers = new Map<string, () => boolean>();
 
 /** Shows `path` in the editor, at `text` when it still holds it, else at its first change. */
 export async function openAt(path: string, text?: string): Promise<void> {
-  if (text) return openFile(path, { reveal: { line: 0, from: 0, to: 0, text } });
+  if (text) {
+    await openFile(path, { reveal: { line: 0, from: 0, to: 0, text } });
+    return;
+  }
   wanted.add(path);
   await openFile(path);
   if (goers.get(path)?.()) wanted.delete(path);
