@@ -2403,6 +2403,10 @@
     "changes": "改动",
     "choose": "选择一个文件进行比较",
     "moves": "{from} 将移动到 {to}",
+    "files": {
+      "renames": "将 {name} 重命名为 {to}",
+      "moves": "将 {name} 移动到 {to}"
+    },
     "summary": "{count, plural, other {将改动 # 个文件}}",
     "errors": "{count, plural, other {有 # 个问题导致无法重构}}",
     "warnings": "{count, plural, other {有 # 处需要留意}}",
@@ -2449,6 +2453,10 @@
     "move": "移动 {name}",
     "moveHint": "目标文件夹，相对于项目；留空表示项目根目录",
     "moveApply": "移动",
+    "preview": "预览",
+    "references": "同时更新使用它的代码",
+    "referencesHint": "包名、导入语句和配置文件里的完整名称一起修改，保证项目仍能编译",
+    "mentions": "注释、字符串和文档中的也修改",
     "newFromTemplate": "新建",
     "templateFile": "将创建 {file}"
   },
