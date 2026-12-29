@@ -99,6 +99,10 @@ The Spelling plugin marks English words its dictionary does not have, in comment
 
 **File > Reopen Closed Tab** (`Cmd/Ctrl+Shift+T`) opens the file you closed last, at the line you left. Choose it again for the ones closed before. It is also in the context menu of a tab. The last 50 files are remembered until the window closes.
 
+## Indent guides and bracket colors
+
+Thin lines show how deep code is indented, and the block the cursor is in has a stronger one. Brackets are colored by depth, so both of a pair have the same color; brackets in strings and comments stay plain. Turn either off in **Settings > Editor**. In files over 500,000 characters, brackets are not colored.
+
 ## Find and replace in a file
 
 **Edit > Find…** (`Cmd/Ctrl+F`) opens a bar above the text. What you type is found at once, starting from the cursor, and the bar says how many places there are and which one is selected. Selected text is filled in for you. The buttons in the field match case, whole words, or a regular expression.
