@@ -32,9 +32,17 @@ Typing `(` or `,` in a call shows the parameters of the methods it may call, the
 
 ## Preview Markdown
 
-In a Markdown file, the eye at the top right of the editor (or **Window > Preview Markdown**) shows the text as it reads, beside the editor. The preview follows what you type and scrolls with it. Links to headings and to files of the project work, and web addresses open in your browser. Pictures in the project are shown; pictures from the web are not loaded, and their description appears instead.
+In a Markdown file, the buttons at the right end of the tabs (or **Window > Preview**) show the text as it reads. The preview follows what you type, and the editor and the preview scroll together. Links to headings and to files of the project work, and web addresses open in your browser. Pictures in the project are shown; pictures from the web are not loaded, and their description appears instead.
 
 Install the **Mermaid Diagrams** plugin from the marketplace to see `mermaid` code blocks as diagrams, here and in what the AI answers. A diagram follows what you type and the theme. When it cannot be drawn, the reason is shown below the last picture. Files that end in `.mmd` or `.mermaid` have a preview of their own, with buttons to enlarge it.
+
+## Choose where the preview is shown
+
+Markdown, CSV, TSV, SVG and diagram files have four layouts: **Editor only**, **Side by side**, **Editor above preview**, and **Preview only**. The layout you choose and the size of the preview are remembered for each file on this computer, also after a restart. **Show or Hide Preview** switches between the editor alone and the layout you used last.
+
+Files you never changed use the layout of their type, which is **Editor only** at first. To change it, choose **Window > Preview > Use This Layout for Files of This Type**, or open **Settings > Editor > Previews**.
+
+With **Preview only**, going to a place in the file, such as a search result or an error, shows the editor beside the preview. Choose **Preview only** again to hide it.
 
 ## Write Markdown
 
@@ -65,7 +73,7 @@ Pictures open in a tab of their own: PNG, JPEG, GIF, WebP, AVIF, BMP, and ICO fi
 
 Compare two versions of a picture where you compare other files: in the Commit and Git Log windows, or with **Edit > Compare With File**. **Side by side** shows both, **Swipe** uncovers one over the other as you drag, **Overlay** lets one show through, and **Difference** is black wherever they are the same. The size in points and in bytes of each stands above it.
 
-CSV and TSV files can show a table beside the text, and SVG files their drawing: click the eye at the top right of the editor. In a table, click a column’s name to order by it, type to filter, and click a row to go to its line. The table is for reading; change the values in the text.
+CSV and TSV files can show a table beside the text, and SVG files their drawing: use the buttons at the right end of the tabs. In a table, click a column’s name to order by it, type to filter, and click a row to go to its line. The table is for reading; change the values in the text.
 
 ## Colors
 
