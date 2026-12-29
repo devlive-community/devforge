@@ -100,6 +100,30 @@ type = "toy"
 impl = "adapter"
 ```
 
+## 语言的 SDK
+
+带代码的插件可以让用户在「设置 → 工具链」中为每个项目选择 SDK。先依赖 `org.devlive.devforge.toolchains`，再贡献一个提供者：
+
+```toml
+[[extensions."org.devlive.devforge.toolchains.provider"]]
+id = "toy"
+impl = "sdk"
+kind = "toy"
+product = "Toy"
+files = ["*.toy", "toy.toml"]
+downloads = false
+```
+
+`files` 写明该 SDK 对应的项目文件：完整文件名，或星号加后缀。只有包含这些文件的项目才会询问它，其他语言的项目不会受到影响。请务必填写。
+
+| 方法 | 参数 | 返回 |
+| --- | --- | --- |
+| `detect` | 无 | `{toolchains: [...]}`，本机已有的 SDK |
+| `requirements` | `{project}` | `{requirements: [{kind, version, recommended?, source: {file, detail}}]}`，项目版本文件的要求 |
+| `verify` | `{dir}` | `{toolchain}`，用户添加的文件夹 |
+
+启动程序前，用 `bound` 和 `{project, kind}` 询问服务 `devforge:toolchains/registry@1.0.0`，得到项目使用的 SDK。用户的选择保存在项目的 `.devforge/toolchains.toml` 中。
+
 ## 补全、跳转与问题
 
 语言服务器可以一次带来其中的大部分功能。`command` 启动插件包中的服务器；使用 `impl` 时，由插件代码说明如何启动用户已安装的服务器：

@@ -100,6 +100,30 @@ type = "toy"
 impl = "adapter"
 ```
 
+## The SDK of a language
+
+A plugin with code can let the user choose an SDK for each project in Settings → Toolchains. Depend on `org.devlive.devforge.toolchains` and contribute a provider:
+
+```toml
+[[extensions."org.devlive.devforge.toolchains.provider"]]
+id = "toy"
+impl = "sdk"
+kind = "toy"
+product = "Toy"
+files = ["*.toy", "toy.toml"]
+downloads = false
+```
+
+`files` names the files of a project the SDK is for: whole names, or an ending after a star. Only projects with one of them are asked about it, so that a project in another language never hears of yours. Always give it.
+
+| Method | Gets | Answers |
+| --- | --- | --- |
+| `detect` | nothing | `{toolchains: [...]}`, those on this computer |
+| `requirements` | `{project}` | `{requirements: [{kind, version, recommended?, source: {file, detail}}]}`, what the project's version files ask for |
+| `verify` | `{dir}` | `{toolchain}`, for a folder the user adds |
+
+Ask the service `devforge:toolchains/registry@1.0.0` with `bound` and `{project, kind}` which SDK a project uses before you start a program. The choice itself is kept in the project's `.devforge/toolchains.toml`.
+
 ## Completion, navigation, and problems
 
 A language server brings most of it at once. `command` starts one from the package; with `impl` your code says how to start one the user has:

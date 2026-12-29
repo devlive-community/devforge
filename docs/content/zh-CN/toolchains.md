@@ -17,6 +17,35 @@
 
 检测也会查找 pyenv、conda、uv、nvm、fnm、Volta、n、asdf、mise、goenv、rustup 等版本管理器保存的版本。选择变化后，已打开项目的语言服务会随之切换；用其他编译器配置过的 CMake 构建目录会重新配置。
 
+页面会直接打开项目所用的语言；如果还没有该语言的 SDK 记录，会自动查找。**检测**只查找当前显示的类型。项目里有哪种语言的文件，才会处理哪种语言的 SDK。
+
+选择保存在项目的 `.devforge/toolchains.toml` 中。你也可以自己编写并提交这个文件；修改选择时，文件的其他内容保持不变：
+
+```toml
+[python]
+version = "3.12"
+
+[jdk]
+version = "21"
+vendor = "temurin"    # 仅在有多个厂商时需要
+```
+
+没有选择时，如果项目默认会用到的 SDK 不符合要求，则按项目的版本文件选择：
+
+| 语言 | 文件 |
+| --- | --- |
+| Java | `.java-version`、`.sdkmanrc` 和构建文件 |
+| Python | `.python-version`、`pyproject.toml`、`setup.cfg`；项目有虚拟环境时不读取 |
+| Node.js | `.nvmrc`、`.node-version`、`package.json`（`volta`、`engines`） |
+| Go | `.go-version`、`go.work`、`go.mod`；Go 1.21 及以上会自行获取模块要求的版本 |
+| Rust | `Cargo.toml`（`rust-version`）；`rust-toolchain.toml` 由 rustup 处理 |
+| Ruby | `Gemfile`、`.ruby-version` |
+| PHP | `.php-version`、`composer.json` |
+| Lua | `.lua-version` |
+| .NET | `global.json` |
+
+除 Java、Rust 和 .NET 外，还会读取 `.tool-versions` 和 `mise.toml`。只读取项目根目录中的文件。本机没有符合要求的 SDK 时，会提示需要的版本。
+
 ## 查找下载和导入进度
 
 工具链安装经过查找下载、下载、解包与校验，任务面板会显示当前步骤。某些 Java 服务也会单独准备自己的运行时。选择好项目 JDK 后，项目仍可能需要等待后台依赖解析或语言服务启动。

@@ -17,6 +17,35 @@ For Python, Go, Node.js, Rust, PHP, Ruby, Lua, .NET, and C/C++, DevForge takes t
 
 Detection also looks where version managers keep theirs, such as pyenv, conda, uv, nvm, fnm, Volta, n, asdf, mise, goenv, and rustup. When the choice changes, the language service of the open project follows. A CMake build folder configured with another compiler is configured again.
 
+The page opens at the language of the project, and looks for its SDKs when none is known yet. **Detect** looks only for the kind that is shown. A project is asked only about the languages it has files of.
+
+The choice is kept with the project, in `.devforge/toolchains.toml`. You can write the file yourself and commit it; the rest of it stays as it is when a choice changes:
+
+```toml
+[python]
+version = "3.12"
+
+[jdk]
+version = "21"
+vendor = "temurin"    # only where there are several
+```
+
+Without a choice, a version file of the project counts when the SDK it would use by itself does not fit:
+
+| Language | Files |
+| --- | --- |
+| Java | `.java-version`, `.sdkmanrc`, and the build files |
+| Python | `.python-version`, `pyproject.toml`, `setup.cfg`; none when the project has a virtual environment |
+| Node.js | `.nvmrc`, `.node-version`, `package.json` (`volta`, `engines`) |
+| Go | `.go-version`, `go.work`, `go.mod`; Go 1.21 and later gets the version of a module by itself |
+| Rust | `Cargo.toml` (`rust-version`); `rust-toolchain.toml` is followed by rustup |
+| Ruby | `Gemfile`, `.ruby-version` |
+| PHP | `.php-version`, `composer.json` |
+| Lua | `.lua-version` |
+| .NET | `global.json` |
+
+All but Java, Rust, and .NET also read `.tool-versions` and `mise.toml`. Only files in the project's own folder are read. When no SDK on this machine fits, a notice says which version is needed.
+
 ## Follow downloads and imports
 
 Toolchain installation resolves the download, fetches it, unpacks it, and verifies it. Read progress in the background tasks panel. Some Java services prepare their own runtime. After selecting a project JDK, allow background dependency resolution and language-service preparation to finish.
