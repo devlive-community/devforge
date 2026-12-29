@@ -12,7 +12,7 @@ use std::sync::atomic::AtomicU64;
 
 use devforge_ai::Route;
 use devforge_base::{Error, Result};
-use devforge_desktop::ai_eval::{cases, run_live};
+use devforge_desktop::ai_eval::{cases, reread, run_live};
 use devforge_desktop::headless::Headless;
 use serde_json::json;
 
@@ -82,12 +82,13 @@ fn main() -> Result<()> {
         let (outcome, recording) = run_live(&case, work.path(), core.ai(), &route, &left)?;
         let together = recording.turns.iter().map(|turn| turn.calls.len()).max();
         eprintln!(
-            "{}: {} in {} s, {} turns, up to {} calls in one",
+            "{}: {} in {} s, {} turns, up to {} calls in one, {} files read again",
             outcome.case,
             if outcome.passed { "pass" } else { "FAIL" },
             began.elapsed().as_secs(),
             outcome.turns,
             together.unwrap_or_default(),
+            reread(&recording.turns).len(),
         );
         let write = |file: String, text: serde_json::Result<String>| {
             std::fs::write(results.join(file), text.map_err(failed)?).map_err(failed)

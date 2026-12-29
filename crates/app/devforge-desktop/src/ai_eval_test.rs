@@ -229,3 +229,26 @@ fn a_tool_the_run_had_to_use_is_missed() {
         ["it never used investigate"]
     );
 }
+
+#[test]
+fn files_read_for_the_run_and_again_by_it_are_counted() {
+    let turn = |sub: bool, path: &str| super::Turn {
+        sub,
+        calls: vec![super::Call {
+            name: "read_file".into(),
+            input: json!({ "path": path }),
+        }],
+        ..super::Turn::default()
+    };
+    let turns = [
+        turn(false, "first.js"),
+        turn(true, "first.js"),
+        turn(true, "a.js"),
+        turn(false, "./a.js"),
+        turn(false, "own.js"),
+    ];
+    assert_eq!(super::reread(&turns), ["a.js"]);
+    assert!(super::wasted(Some(1), &turns).is_none());
+    assert!(super::wasted(None, &turns).is_none());
+    assert!(super::wasted(Some(0), &turns).is_some());
+}

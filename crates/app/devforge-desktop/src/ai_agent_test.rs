@@ -1066,6 +1066,7 @@ fn questions_are_looked_into_by_agents_that_only_read() {
         .expect("result");
     assert!(result.contains("## One\ndone:     1| alpha"), "{result}");
     assert!(result.contains("## Two\n"), "{result}");
+    assert!(result.contains("(Read for this: a.txt)"), "{result}");
     let steps = opened["steps"].as_array().expect("steps");
     let ended: Vec<&str> = steps
         .iter()

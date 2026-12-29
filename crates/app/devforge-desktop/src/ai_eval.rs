@@ -18,7 +18,8 @@
 //! absent = true
 //! ```
 //!
-//! `calls = ["investigate"]` names tools the run has to use, for cases about how it works.
+//! `calls = ["investigate"]` names tools the run has to use, for cases about how it works, and
+//! `rereads = 4` how many files it may read that agents of its own have read for it.
 //!
 //! A case whose task needs building or testing also names what may be run, and is checked by
 //! running it:
@@ -86,6 +87,9 @@ pub struct Case {
     /// Tools the run has to use.
     #[serde(default)]
     pub calls: Vec<String>,
+    /// How many files the run may read that agents of its own have read for it.
+    #[serde(default)]
+    pub rereads: Option<usize>,
     /// Programs the case cannot do without.
     #[serde(default)]
     pub needs: Vec<String>,
@@ -138,6 +142,9 @@ pub struct Turn {
     pub text: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub calls: Vec<Call>,
+    /// Whether it is a turn of an agent the run asked.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub sub: bool,
     #[serde(default)]
     pub usage: Usage,
 }
@@ -310,6 +317,7 @@ impl Backend for Live {
             });
         let mut turn = Turn {
             usage,
+            sub: is_sub(request),
             ..Turn::default()
         };
         for block in response.message.content {
@@ -563,6 +571,7 @@ pub fn run_case(dir: &Path, work: &Path) -> Result<Outcome> {
     let turns = replay.next.load(Ordering::SeqCst);
     let recorded = replay.turns.len();
     failures.extend(unused(&ran.calls, &replay.turns));
+    failures.extend(wasted(ran.rereads, &replay.turns));
     if failures.is_empty() && turns < recorded && !ran.skipped {
         failures.push(format!(
             "the run ended after {turns} of {recorded} recorded turns"
@@ -609,6 +618,7 @@ pub fn run_live(
     failures.extend(ran.wrong);
     let turns = std::mem::take(&mut *live.turns.lock().expect("turns"));
     failures.extend(unused(&ran.calls, &turns));
+    failures.extend(wasted(ran.rereads, &turns));
     let sum = |of: fn(&Usage) -> u64| turns.iter().map(|turn| of(&turn.usage)).sum();
     let outcome = Outcome {
         case: name_of(dir),
@@ -635,6 +645,39 @@ struct Ran {
     wrong: Vec<String>,
     /// The tools the run had to use.
     calls: Vec<String>,
+    rereads: Option<usize>,
+}
+
+/// Whether `request` is one of an agent the run asked: only those cannot ask others.
+fn is_sub(request: &Request) -> bool {
+    let name = crate::ai_subagents::TOOL;
+    !request.tools.is_empty() && request.tools.iter().all(|tool| tool.name != name)
+}
+
+/// The files the run read itself though agents it asked had read them before.
+pub fn reread(turns: &[Turn]) -> Vec<String> {
+    let mut theirs = std::collections::BTreeSet::new();
+    let mut again = std::collections::BTreeSet::new();
+    for turn in turns {
+        let reads = turn.calls.iter().filter(|call| call.name == "read_file");
+        for path in reads.filter_map(|call| call.input["path"].as_str()) {
+            let path = path.trim_start_matches("./").to_string();
+            if turn.sub {
+                theirs.insert(path);
+            } else if theirs.contains(&path) {
+                again.insert(path);
+            }
+        }
+    }
+    again.into_iter().collect()
+}
+
+fn wasted(most: Option<usize>, turns: &[Turn]) -> Option<String> {
+    let again = reread(turns);
+    most.filter(|most| again.len() > *most).map(|most| {
+        let (count, files) = (again.len(), again.join(", "));
+        format!("it read {count} files again, at most {most} are fine: {files}")
+    })
 }
 
 /// Tells which of `calls` are in none of `turns`.
@@ -722,6 +765,7 @@ fn carry_out(
         late,
         wrong,
         calls: case.calls,
+        rereads: case.rereads,
     })
 }
 

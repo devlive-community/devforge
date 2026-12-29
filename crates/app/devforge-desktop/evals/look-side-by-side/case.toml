@@ -3,6 +3,8 @@
 task = "I am new to this service. Write GUIDE.md with a section for each of orders, invoices, sessions and exports: how a request goes from its route to where it is kept, and the largest number its rules allow, worked out as a number."
 mode = "edit"
 calls = ["investigate"]
+# What each store.js does differs from what its comment says: looking at those again is fine.
+rereads = 4
 
 [[expect]]
 file = "GUIDE.md"

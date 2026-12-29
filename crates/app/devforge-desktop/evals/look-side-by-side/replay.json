@@ -38,7 +38,8 @@
       "usage": {
         "input": 900,
         "output": 40
-      }
+      },
+      "sub": true
     },
     {
       "sees": "from its route to where it is kept",
@@ -46,7 +47,8 @@
       "usage": {
         "input": 900,
         "output": 40
-      }
+      },
+      "sub": true
     },
     {
       "sees": "from its route to where it is kept",
@@ -54,7 +56,8 @@
       "usage": {
         "input": 900,
         "output": 40
-      }
+      },
+      "sub": true
     },
     {
       "sees": "from its route to where it is kept",
@@ -62,7 +65,8 @@
       "usage": {
         "input": 900,
         "output": 40
-      }
+      },
+      "sub": true
     },
     {
       "sees": "The limit is in limits.js",
