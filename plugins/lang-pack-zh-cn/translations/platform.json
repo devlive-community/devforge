@@ -559,6 +559,11 @@
       "move-failed": "无法移动 {path}：{reason}",
       "delete-failed": "无法删除 {path}：{reason}"
     },
+    "file-text": {
+      "failed": "无法读取 {path} 的文字：{reason}",
+      "no-window": "只有 IDE 的窗口打开时才能读取 {path} 的文字",
+      "timeout": "读取 {path} 的文字超时"
+    },
     "file": {
       "exists": "{path} 已存在",
       "name-invalid": "“{name}”不能作为文件名",
