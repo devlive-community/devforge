@@ -8,6 +8,16 @@ The [bundled catalog](../../plugins/) comes from the desktop bundle list and plu
 
 DevForge comes with a small set of plugins. The first run offers the languages and tools you work with; everything else is on the **Marketplace** page of the plugin window. Downloads continue where they stopped, and every package is checked against the marketplace’s signature before it is installed.
 
+## Third-party components
+
+Language servers, debuggers, database drivers, and similar programs made by others are not part of the installer. When one is needed for the first time, DevForge asks before it downloads it: what it is for and how large it is, and under **Details** its version, source, and licence. When several are needed together, choose which of them to download.
+
+- **Not Now** leaves out only what needs the component. You are asked again when you start such an action again, or when you start the failed task again from the background tasks.
+- **Use My Own…**, where a plugin supports it, opens its settings, to name a program you have already. Programs found on the computer are used without a question.
+- **Settings → Network → Third-party components** can also download without asking, or never.
+
+Nothing is asked about what you choose to download yourself, such as a JDK, nor about the libraries of your project, which its build tool downloads.
+
 Plugins marked **Ultimate** can only be downloaded once a license is active on this computer. Without one, DevForge says so and leads to the license page.
 
 When you open a file no installed plugin knows and the marketplace has one for it, the plugin is offered above the editor and can be installed from there. **Don’t suggest for …** turns this off for such files; to turn it on again, remove them from the list in **Settings › Marketplace**.

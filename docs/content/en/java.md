@@ -26,7 +26,7 @@ Choose **Dependency updates** in the Dependency Analyzer, or in the Gradle tool 
 
 ## Language service and dependency sources
 
-After enabling Java language support, opening the first Java file may download JDT LS and prepare a Java runtime. Once available, it provides completion, hover information, definitions, and diagnostics. Use the Maven tool window to request available dependency sources. The artifact index can look in local repositories or download source JARs on demand.
+After enabling Java language support, opening the first Java file asks to download JDT LS and prepares a Java runtime. Once available, it provides completion, hover information, definitions, and diagnostics. Use the Maven tool window to request available dependency sources. The artifact index can look in local repositories or download source JARs on demand.
 
 ## Go to declarations, implementations and types
 

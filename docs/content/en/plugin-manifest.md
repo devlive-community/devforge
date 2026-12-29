@@ -129,6 +129,8 @@ area = "app"                # app | project
 
 Large external components are declared, not packaged. They are downloaded on first use, checked against their hash, and shared between plugins.
 
+The user is asked before the download, by the `version`, `size`, and `license` declared here, so fill them in. In `resources/ensure`, `component` adds a `name`, `why` (the key of one of your texts that says what it is for), and `setting` (the setting that names a program of the user's own). `net/download` takes the same `component`, with `version`, `size`, and `license`, for a file that is not declared; without it the user sees only the name of the file. Set `wanted` when the user has started something that waits for the component: they are then asked again after declining. Set `asked` only when the user has just chosen exactly this download. `net/allow` with `components` asks about several at once. A download that was declined fails with `download.declined`: show the error, and keep the rest of the plugin working.
+
 ```toml
 [[resources]]
 id = "server"

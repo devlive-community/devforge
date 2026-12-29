@@ -129,6 +129,8 @@ area = "app"                # app | project
 
 大体积的外部组件只声明、不打包：首次使用时下载，按哈希校验，并在插件之间共享。
 
+下载前会询问用户，并展示这里声明的 `version`、`size` 和 `license`，所以请填写完整。调用 `resources/ensure` 时，可用 `component` 补充 `name`、`why`（插件文本的键，说明用途）和 `setting`（用来指定用户自有程序的设置项）。没有声明的文件用 `net/download` 下载，它接受同样的 `component`，还可以带上 `version`、`size` 和 `license`；不提供时，用户只能看到文件名。用户已经开始操作、正等着这个组件时，设置 `wanted`，这样拒绝后仍会再次询问。只有用户刚刚亲自选择了这项下载时，才能设置 `asked`。`net/allow` 通过 `components` 一次询问多个组件。用户拒绝时，下载会以 `download.declined` 失败：请显示该错误，并让插件的其他功能照常工作。
+
 ```toml
 [[resources]]
 id = "server"
