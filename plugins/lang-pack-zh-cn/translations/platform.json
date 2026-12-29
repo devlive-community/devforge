@@ -1431,6 +1431,10 @@
       "shadow": "与下一个提供者对比",
       "shadowHint": "同时在后台询问下一个提供者，把结果的差异写进日志。用于检验新的提供者，会更慢。",
       "auto": "自动",
+      "text": "任意文本",
+      "autoFirst": "自动：{name}",
+      "all": "同时显示只有一个提供者的语言",
+      "providers": "提供者：{names}",
       "off": "关闭",
       "noServers": "目前还没有语言有多个提供者。",
       "capability": {
