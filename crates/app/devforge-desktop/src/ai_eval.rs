@@ -18,6 +18,8 @@
 //! absent = true
 //! ```
 //!
+//! `calls = ["investigate"]` names tools the run has to use, for cases about how it works.
+//!
 //! A case whose task needs building or testing also names what may be run, and is checked by
 //! running it:
 //!
@@ -81,6 +83,9 @@ pub struct Case {
     pub mode: Option<AgentMode>,
     #[serde(default)]
     pub expect: Vec<Expect>,
+    /// Tools the run has to use.
+    #[serde(default)]
+    pub calls: Vec<String>,
     /// Programs the case cannot do without.
     #[serde(default)]
     pub needs: Vec<String>,
@@ -515,6 +520,7 @@ fn agents(
         }));
     }
     agents.add_tools(tools);
+    agents.add_tool(Arc::new(crate::ai_subagents::Investigate));
     agents.add_tool(Arc::new(crate::ai_skills::UseSkill(Arc::clone(
         agents.egress(),
     ))));
@@ -556,6 +562,7 @@ pub fn run_case(dir: &Path, work: &Path) -> Result<Outcome> {
     }
     let turns = replay.next.load(Ordering::SeqCst);
     let recorded = replay.turns.len();
+    failures.extend(unused(&ran.calls, &replay.turns));
     if failures.is_empty() && turns < recorded && !ran.skipped {
         failures.push(format!(
             "the run ended after {turns} of {recorded} recorded turns"
@@ -601,6 +608,7 @@ pub fn run_live(
     failures.extend(live.trouble.lock().expect("trouble").take());
     failures.extend(ran.wrong);
     let turns = std::mem::take(&mut *live.turns.lock().expect("turns"));
+    failures.extend(unused(&ran.calls, &turns));
     let sum = |of: fn(&Usage) -> u64| turns.iter().map(|turn| of(&turn.usage)).sum();
     let outcome = Outcome {
         case: name_of(dir),
@@ -625,6 +633,23 @@ struct Ran {
     late: Vec<String>,
     /// What the project is not as it should be.
     wrong: Vec<String>,
+    /// The tools the run had to use.
+    calls: Vec<String>,
+}
+
+/// Tells which of `calls` are in none of `turns`.
+fn unused(calls: &[String], turns: &[Turn]) -> Vec<String> {
+    let used = |name: &String| {
+        turns
+            .iter()
+            .flat_map(|turn| &turn.calls)
+            .any(|call| call.name == *name)
+    };
+    calls
+        .iter()
+        .filter(|name| !used(name))
+        .map(|name| format!("it never used {name}"))
+        .collect()
 }
 
 fn carry_out(
@@ -696,6 +721,7 @@ fn carry_out(
         finish,
         late,
         wrong,
+        calls: case.calls,
     })
 }
 

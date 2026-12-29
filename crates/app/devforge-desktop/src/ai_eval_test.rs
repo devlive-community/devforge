@@ -213,3 +213,19 @@ fn only_listed_commands_run_and_the_project_is_tried_out() {
     let skipped = outcome("needs = [\"no-such-program\"]\n");
     assert!(skipped.skipped && !skipped.passed && skipped.failures.is_empty());
 }
+
+#[test]
+fn a_tool_the_run_had_to_use_is_missed() {
+    let turns = [super::Turn {
+        calls: vec![super::Call {
+            name: "read_file".into(),
+            input: serde_json::Value::Null,
+        }],
+        ..super::Turn::default()
+    }];
+    let wanted = ["read_file".to_string(), "investigate".to_string()];
+    assert_eq!(
+        super::unused(&wanted, &turns),
+        ["it never used investigate"]
+    );
+}
