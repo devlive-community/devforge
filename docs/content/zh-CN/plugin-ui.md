@@ -178,6 +178,7 @@ export default function define(sdk) {
 ```js
 // file.path、file.name、file.size
 // await file.bytes(from, length)      Uint8Array，最多 1 MiB；失败时的 Error 可以直接显示
+// await file.entries()                ZIP 压缩包中的文件：{root, entries}；用 sdk.openFile(root + name) 打开
 ```
 
 扩展名在 `extensions` 中的文件，即使内容看起来像文本，也由它打开。如果这类文件含有文字，可以用 `textModule` 指定另一个模块，让 AI 能读到：Agent 的读文件工具和 `@file` 会使用它给出的文字。该模块的默认导出返回一个函数而不是组件，参数是同样的 `file`，结果是文字；没有文字时，以可以直接显示的 `Error` 拒绝。不打开编辑器也会运行。

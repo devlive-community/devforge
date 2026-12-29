@@ -81,6 +81,12 @@ With the **Office Viewer** plugin from the marketplace, `.docx`, `.xlsx`, and `.
 
 The AI reads these documents too: mention one with `@file`, or use **Ask the Agent** in the viewer for the selection or the whole document. Documents with a password and the formats from before 2007 (`.doc`, `.xls`, `.ppt`) cannot be shown.
 
+### Archives
+
+With the **Archive Viewer** plugin from the marketplace, `.zip`, `.jar`, `.war`, and other archives in the ZIP format open as a tree of their files with sizes and dates. Double-click a file, or press Enter, to open it for reading; pictures and archives inside the archive open too. **Find files** looks for words in the paths.
+
+The AI can read the list and the files: mention the archive with `@file`, or use **Ask the Agent**. Files your `.devforge/aiignore` keeps from the AI stay closed to it inside archives as well. Files with a password, and those larger than 256 MB, cannot be opened.
+
 ### PDF documents
 
 With the **PDF Viewer** plugin from the marketplace, PDF documents open as their pages. Go to a page, zoom, search with `⌘F` / `Ctrl+F` in the viewer, follow links and the document's contents, and select text to copy it. A search also finds words that go over the end of a line. A document with a password asks for it; the password is not kept after the tab is closed. When the file changes on disk, such as after building it anew, the viewer reads it again and stays at the same place.

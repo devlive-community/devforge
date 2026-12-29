@@ -178,6 +178,7 @@ For files that are not text, add `binary = true`; without `extensions` the edito
 ```js
 // file.path, file.name, file.size
 // await file.bytes(from, length)      a Uint8Array of at most 1 MiB; fails with an Error to show
+// await file.entries()                the files in a ZIP archive: {root, entries}; open one with sdk.openFile(root + name)
 ```
 
 Files with one of its `extensions` open in it even when their bytes look like text. If such files have a text, name a second module with `textModule`, so that the AI can read them: the Agent's file tool and `@file` then get what it gives. Its default export gives a function instead of a component, which takes the same `file` and resolves with the text, or rejects with an `Error` to show. It runs without the editor being open.
