@@ -5,6 +5,7 @@ import { boot, type ProjectInfo } from "./boot.ts";
 import { ClipboardPopup } from "./clipboard/ClipboardPopup.tsx";
 import { CompareDialogs } from "./compare/CompareDialogs.tsx";
 import { DiffDialog } from "./diff/DiffDialog.tsx";
+import { CodePictureDialog } from "./codePicture/CodePicture.tsx";
 import { MacrosDialog } from "./macros/MacrosDialog.tsx";
 import { ModeChips } from "./macros/ModeChips.tsx";
 import { MergeDialog } from "./merge/MergeDialog.tsx";
@@ -81,6 +82,7 @@ export function App({ project }: { project: ProjectInfo }) {
       <RunConfigurationsDialog />
       <PasteDialog />
       <MacrosDialog />
+      <CodePictureDialog />
       <QuitDialog />
       <TelemetryQuestion />
       <ConnectionLost />

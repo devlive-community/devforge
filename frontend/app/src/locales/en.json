@@ -551,6 +551,7 @@
     },
     "shell": {
       "save-failed": "Could not save {path}: {reason}",
+      "picture-invalid": "The picture could not be made",
       "url-invalid": "{url} is not a web address",
       "open-failed": "The browser could not be opened: {reason}",
       "reveal-failed": "The file manager could not be opened: {reason}"
@@ -1057,6 +1058,7 @@
     "closeAllTabs": "Close All Tabs",
     "openWith": "Open With…",
     "copyPath": "Copy Path",
+    "codePicture": "Copy as Picture…",
     "newFile": "File…",
     "newFolder": "Folder…",
     "renameFile": "Rename…",
@@ -1385,6 +1387,8 @@
       "colorsHint": "A swatch before each color in style sheets, and before strings that are colors in other code; click one to choose another",
       "overview": "Mark places beside the scroll bar",
       "overviewHint": "Shows where in the file its problems, uncommitted changes, notes such as TODO and search results are",
+      "minimap": "Show a small map of the file",
+      "minimapHint": "Shows the shape of the whole file at the right. Click it to go to a place, or drag to scroll",
       "indentGuides": "Show indent guides",
       "indentGuidesHint": "Lines along each indented block, the one the cursor is in stronger",
       "bracketColors": "Color brackets by depth",
@@ -2893,6 +2897,17 @@
       "reconnect": "Reconnect",
       "closeWindow": "Close Window"
     }
+  },
+  "codePicture": {
+    "title": "Code as a Picture",
+    "name": "File name",
+    "numbers": "Line numbers",
+    "framed": "Background",
+    "copy": "Copy Picture",
+    "save": "Save…",
+    "copied": "The picture was copied",
+    "saved": "Saved to {path}",
+    "left": "The picture shows {most} lines at most; {count, plural, one {# line is} other {# lines are}} left out"
   },
   "macros": {
     "title": "Macros",

@@ -10,6 +10,7 @@ import { type Extension, RangeSetBuilder, StateEffect, type Text } from "@codemi
 import { Decoration, type DecorationSet, type EditorView, ViewPlugin, type ViewUpdate } from "@codemirror/view";
 
 import { highlightClass } from "../decorations.ts";
+import { type Colored, lazyColors } from "../textColors.ts";
 import { styleOf } from "./styles.ts";
 import { type LineState, type Registry, sameState } from "./tokenizer.ts";
 
@@ -21,6 +22,9 @@ const FIRST_PAINT_MS = 30;
 const LOOKAHEAD = 200;
 /** Lines longer than this are left plain: tokenizing them costs more than it is worth. */
 const MAX_LINE = 20_000;
+/** Milliseconds colors that are wanted at once may take, and how many lines' are kept. */
+const AT_ONCE_MS = 500;
+const KEPT = 5000;
 
 const refresh = StateEffect.define<null>();
 
@@ -43,6 +47,10 @@ class Highlighter {
   #valid = 0;
   #timer: ReturnType<typeof setTimeout> | null = null;
   readonly #view: EditorView;
+  /** The last line whose colors were asked for before they were known. */
+  #wanted = 0;
+  /** The colors of lines out of sight, by their text, with the state they were found in. */
+  readonly #kept = new Map<string, { state: LineState; colors: Colored[] }>();
 
   constructor(view: EditorView, registry: Registry, initial: LineState) {
     this.#view = view;
@@ -76,6 +84,42 @@ class Highlighter {
       this.decorations = this.#build(update.view);
       this.#schedule();
     }
+  }
+
+  /** The colors of the lines of `from..to` as far as they are known; the rest is worked on. */
+  colorsIn(from: number, to: number, now: boolean): Colored[] {
+    const { doc } = this.#view.state;
+    const last = doc.lineAt(to).number;
+    if (now) this.#advance(doc, last, performance.now() + AT_ONCE_MS);
+    const found: Colored[] = [];
+    for (let number = doc.lineAt(from).number; number <= last; number += 1) {
+      if (number - 1 > this.#valid) {
+        this.#wanted = last;
+        this.#schedule();
+        break;
+      }
+      const line = doc.line(number);
+      for (const color of this.#colorsOf(line.text, this.#stateBefore(number))) {
+        const [start, end] = [Math.max(from, line.from + color.from), Math.min(to, line.from + color.to)];
+        if (start < end) found.push({ from: start, to: end, classes: color.classes });
+      }
+    }
+    return found;
+  }
+
+  #colorsOf(text: string, state: LineState): Colored[] {
+    const kept = this.#kept.get(text);
+    if (kept && sameState(kept.state, state)) return kept.colors;
+    const colors: Colored[] = [];
+    if (text.length <= MAX_LINE) {
+      for (const token of this.#registry.tokenizeLine(text, state).tokens) {
+        const style = styleOf(token.scopes);
+        if (style) colors.push({ from: token.start, to: token.end, classes: highlightClass(style) });
+      }
+    }
+    if (this.#kept.size >= KEPT) this.#kept.clear();
+    this.#kept.set(text, { state, colors });
+    return colors;
   }
 
   destroy(): void {
@@ -131,7 +175,7 @@ class Highlighter {
 
   #schedule(): void {
     if (this.#timer !== null) return;
-    const target = this.#lastVisible(this.#view) + LOOKAHEAD;
+    const target = Math.max(this.#lastVisible(this.#view) + LOOKAHEAD, this.#wanted);
     if (this.#valid >= Math.min(target, this.#view.state.doc.lines)) return;
     this.#timer = setTimeout(() => {
       this.#timer = null;
@@ -143,10 +187,12 @@ class Highlighter {
     const view = this.#view;
     const before = this.#valid;
     const visibleEnd = this.#lastVisible(view);
-    this.#advance(view.state.doc, visibleEnd + LOOKAHEAD, performance.now() + SLICE_MS);
-    // Redraw only when lines on screen just got the state they start in.
+    const there = this.#advance(view.state.doc, Math.max(visibleEnd + LOOKAHEAD, this.#wanted), performance.now() + SLICE_MS);
+    const awaited = there && this.#wanted > 0;
+    if (there) this.#wanted = 0;
+    // Redraw only when lines on screen just got the state they start in, or others asked for.
     const firstVisible = view.state.doc.lineAt(view.visibleRanges[0]?.from ?? 0).number;
-    if (before < visibleEnd && this.#valid > before && this.#valid >= firstVisible - 1) {
+    if (awaited || (before < visibleEnd && this.#valid > before && this.#valid >= firstVisible - 1)) {
       view.dispatch({ effects: refresh.of(null) });
     } else {
       this.#schedule();
@@ -178,7 +224,8 @@ class Highlighter {
 export function textmateHighlighting(registry: Registry, scopeName: string): Extension {
   const initial = registry.initial(scopeName);
   if (!initial) return [];
-  return ViewPlugin.define((view) => new Highlighter(view, registry, initial), {
-    decorations: (plugin) => plugin.decorations,
+  const plugin = ViewPlugin.define((view) => new Highlighter(view, registry, initial), {
+    decorations: (highlighter) => highlighter.decorations,
   });
+  return [plugin, lazyColors.of((view, from, to, now) => view.plugin(plugin)?.colorsIn(from, to, now) ?? [])];
 }

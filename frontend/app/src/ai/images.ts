@@ -24,7 +24,8 @@ export function urlOf(picture: Picture): string {
   return `data:${picture.mediaType};base64,${picture.data}`;
 }
 
-async function encoded(blob: Blob): Promise<Picture> {
+/** `blob` as it is sent to the core. */
+export async function encoded(blob: Blob): Promise<Picture> {
   const url = await new Promise<string>((done, fail) => {
     const reader = new FileReader();
     reader.onload = () => done(String(reader.result));

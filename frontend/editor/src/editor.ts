@@ -26,7 +26,8 @@ import { annotations, hasAnnotations, setAnnotations, type AnnotationLine } from
 import { coverage, setCoverage, type CoverageLines } from "./coverage.ts";
 import { refreshRunResults, runPlaces, setRunPlaces, type RunPlace, type RunPlaceHandlers } from "./runPlaces.ts";
 import { lineMarkers, setLineMarkers, type LineMarkerHandlers, type LineMarkerInfo } from "./lineMarkers.ts";
-import { overview } from "./overview.ts";
+import { minimap } from "./minimap.ts";
+import { WIDTH as STRIP, overview } from "./overview.ts";
 import { bracketColors } from "./bracketColors.ts";
 import { indentGuides } from "./indentGuides.ts";
 import { type ChangeHandlers, changeMarkers, gotoChange, rollbackChanges, rollbackSelected, setChangeBase } from "./changeMarkers.ts";
@@ -117,6 +118,8 @@ export interface EditorOptionsValues {
   colors: boolean;
   /** Whether problems, changes, notes and search results are marked beside the scroll bar. */
   overview: boolean;
+  /** Whether a small picture of the text is right of it. */
+  minimap: boolean;
   /** Whether lines show how deep the text is indented. */
   indentGuides: boolean;
   /** Whether brackets are colored by how deep they are. */
@@ -135,6 +138,7 @@ export const DEFAULT_OPTIONS: EditorOptionsValues = {
   stickyLines: true,
   colors: true,
   overview: true,
+  minimap: false,
   indentGuides: true,
   bracketColors: true,
   todoPattern: "\\bTODO\\b|\\bFIXME\\b",
@@ -152,6 +156,7 @@ export function optionExtensions(options: EditorOptionsValues, tabs = false): Ex
     options.stickyLines ? stickyLines() : [],
     options.colors ? colorSwatches() : [],
     options.overview ? overview() : [],
+    options.minimap ? minimap(options.overview ? STRIP : 0) : [],
     options.indentGuides ? indentGuides() : [],
     options.bracketColors ? bracketColors() : [],
     todoNotes(options.todoPattern),

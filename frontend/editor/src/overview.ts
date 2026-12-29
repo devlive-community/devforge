@@ -10,7 +10,8 @@ import { EditorView, ViewPlugin, type ViewUpdate } from "@codemirror/view";
 import { trackedChanges } from "./changeMarkers.ts";
 import { todoNotesOf } from "./todoNotes.ts";
 
-const WIDTH = 12;
+/** How wide the strip is. */
+export const WIDTH = 12;
 /** The least height of a mark, and how near a click must be to one, in pixels. */
 const LEAST = 3;
 const NEAR = 4;

@@ -6,6 +6,8 @@ use std::fmt::Debug;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD as BASE64;
 use devforge_base::{Error, Result};
 use devforge_protocol::{Endpoint, Router};
 use serde::{Deserialize, Serialize};
@@ -264,6 +266,30 @@ impl Projects {
             }
             Ok(json!({ "path": path }))
         })?;
+        let this = Arc::clone(self);
+        router.request("shell/savePicture", move |params, _context| {
+            #[derive(Deserialize)]
+            struct Args {
+                name: String,
+                data: String,
+            }
+            let Args { name, data } = from_value(params)?;
+            // Only pictures the page drew are written, not whatever it sends.
+            let picture = BASE64
+                .decode(data)
+                .ok()
+                .filter(|bytes| bytes.starts_with(PNG))
+                .ok_or_else(|| Error::new("shell.picture-invalid"))?;
+            let path = this.shell.save_file(&name);
+            if let Some(path) = &path {
+                std::fs::write(path, picture).map_err(|e| {
+                    Error::new("shell.save-failed")
+                        .with("path", path.display().to_string())
+                        .with("reason", e.to_string())
+                })?;
+            }
+            Ok(json!({ "path": path }))
+        })?;
         Ok(())
     }
 }
@@ -282,6 +308,9 @@ impl Projects {
         self.shell.open_url(url)
     }
 }
+
+/// What a PNG file begins with.
+const PNG: &[u8] = b"\x89PNG\r\n\x1a\n";
 
 /// The longest a line of a notice gets.
 const NOTICE_CHARS: usize = 200;

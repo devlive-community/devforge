@@ -110,6 +110,7 @@ export type {
 } from "./structure.ts";
 export { createCodeField, type CodeField, type CodeFieldOptions, type FieldCompletion, type FieldProblem } from "./codeField.ts";
 export { displayPath } from "./markdown.ts";
+export { MOST_PICTURED, drawCode, picturedCode, type PicturedCode, type PictureOptions } from "./codePicture.ts";
 export { performInEditor, type EditorRole } from "./roles.ts";
 export { problemsAt, type ProblemAt } from "./problems.ts";
 export { createDiffView, type DiffView } from "./diffView.ts";

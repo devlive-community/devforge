@@ -170,7 +170,7 @@ const FILE_COMMANDS: [(&str, &str); 10] = [
 const PAGE_ROLE: &str = "menus/role";
 
 /// Commands the window's editors carry out: (command id, what the page is told).
-const EDITOR_COMMANDS: [(&str, &str); 80] = [
+const EDITOR_COMMANDS: [(&str, &str); 81] = [
     ("platform.editor.find", "find"),
     ("platform.editor.replace", "replace"),
     ("platform.editor.findNext", "findNext"),
@@ -200,6 +200,7 @@ const EDITOR_COMMANDS: [(&str, &str); 80] = [
     ("platform.editor.closeAllTabs", "closeAllTabs"),
     ("platform.editor.reopenClosedTab", "reopenClosedTab"),
     ("platform.editor.copyPath", "copyPath"),
+    ("platform.editor.codePicture", "codePicture"),
     ("platform.editor.openWith", "openWith"),
     ("platform.editor.selectInProject", "selectInProject"),
     ("platform.editor.splitRight", "splitRight"),
@@ -2181,6 +2182,14 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
         role("platform.copy", "action.copy", "copy")
             .in_group("Edit.Clipboard")
             .also_in(&["Editor.Popup.Clipboard"]),
+        command(
+            "platform.codePicture",
+            "action.codePicture",
+            "platform.editor.codePicture",
+        )
+        .when("window.kind == 'project'")
+        .in_group("Edit.Clipboard@after:platform.copy")
+        .also_in(&["Editor.Popup.Clipboard@after:platform.copy"]),
         role("platform.paste", "action.paste", "paste")
             .in_group("Edit.Clipboard")
             .also_in(&["Editor.Popup.Clipboard"]),

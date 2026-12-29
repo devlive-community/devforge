@@ -40,6 +40,7 @@ import { errorText } from "../errors.ts";
 import { loadNamespaces, pluginText } from "../i18n.ts";
 import { Breadcrumbs } from "./Breadcrumbs.tsx";
 import { kindOf } from "./fileKinds.ts";
+import { showCodePicture } from "../codePicture/CodePicture.tsx";
 import { grammarFor } from "./grammars.ts";
 import type { Tab } from "./layout.ts";
 import { whileSaving } from "./saving.ts";
@@ -1072,6 +1073,7 @@ export function EditorPane({
       if (!WITHOUT_TEXT.has(command)) showText();
       if (command === "reformatCode") void reformat();
       else if (command === "annotate") void annotate();
+      else if (command === "codePicture") showCodePicture(created.view, tab.document.name);
       else if (command === "generate") void generate();
       else if (command === "surroundWith") void surroundWith();
       else if (command === "rename") void rename();

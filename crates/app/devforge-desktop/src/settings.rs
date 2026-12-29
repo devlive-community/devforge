@@ -290,15 +290,20 @@ fn platform_pages() -> Vec<(&'static str, &'static str, Value)> {
                         "title": "settings.editor.overview",
                         "description": "settings.editor.overviewHint", "x-order": 11
                     },
+                    "minimap": {
+                        "type": "boolean", "default": false,
+                        "title": "settings.editor.minimap",
+                        "description": "settings.editor.minimapHint", "x-order": 12
+                    },
                     "indentGuides": {
                         "type": "boolean", "default": true,
                         "title": "settings.editor.indentGuides",
-                        "description": "settings.editor.indentGuidesHint", "x-order": 12
+                        "description": "settings.editor.indentGuidesHint", "x-order": 13
                     },
                     "bracketColors": {
                         "type": "boolean", "default": true,
                         "title": "settings.editor.bracketColors",
-                        "description": "settings.editor.bracketColorsHint", "x-order": 13
+                        "description": "settings.editor.bracketColorsHint", "x-order": 14
                     },
                     // How files are opened by the ending of their names; see file_types.rs.
                     "fileTypes": {
@@ -307,7 +312,7 @@ fn platform_pages() -> Vec<(&'static str, &'static str, Value)> {
                         "default": {},
                         "title": "settings.editor.fileTypes",
                         "description": "settings.editor.fileTypesHint",
-                        "x-control": "fileTypes", "x-order": 15
+                        "x-control": "fileTypes", "x-order": 16
                     },
                     // Where the previews of files are shown, by the ending of their names.
                     "previews": {
@@ -318,14 +323,14 @@ fn platform_pages() -> Vec<(&'static str, &'static str, Value)> {
                         "default": {},
                         "title": "settings.editor.previews",
                         "description": "settings.editor.previewsHint",
-                        "x-control": "previews", "x-order": 16
+                        "x-control": "previews", "x-order": 17
                     },
                     // The words the TODO window lists.
                     "todoWords": {
                         "type": "array", "items": { "type": "string", "minLength": 1 },
                         "default": ["TODO", "FIXME"],
                         "title": "settings.editor.todoWords",
-                        "description": "settings.editor.todoWordsHint", "x-order": 14
+                        "description": "settings.editor.todoWordsHint", "x-order": 15
                     },
                     "autoSave": {
                         "type": "string", "enum": ["off", "leave", "pause"], "default": "leave",
@@ -334,7 +339,7 @@ fn platform_pages() -> Vec<(&'static str, &'static str, Value)> {
                             "settings.editor.autoSaves.pause"
                         ],
                         "title": "settings.editor.autoSave",
-                        "description": "settings.editor.autoSaveHint", "x-order": 17
+                        "description": "settings.editor.autoSaveHint", "x-order": 18
                     }
                 }
             }),
