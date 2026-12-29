@@ -71,6 +71,7 @@ description = "run.script.description"
 icon = "play"
 impl = "script"
 sdk = "php"
+debugger = "xdebug"
 produces = true
 places = [".php", ".phtml"]
 
@@ -93,6 +94,7 @@ description = "run.web.description"
 icon = "play"
 impl = "web"
 sdk = "php"
+debugger = "xdebug"
 addresses = ["(?P<scheme>https?)://(?:localhost|127\\.0\\.0\\.1|0\\.0\\.0\\.0|\\[::1?\\]):(?P<port>\\d+)(?P<path>/[^\\s\"'\\x1b)]*)?"]
 
 [extensions."org.devlive.devforge.platform.runConfigurationType".schema]
@@ -112,6 +114,7 @@ description = "run.test.description"
 icon = "test"
 impl = "test"
 sdk = "php"
+debugger = "xdebug"
 tests = true
 produces = true
 insteadOf = ["org.devlive.devforge.php/script"]
@@ -128,6 +131,13 @@ folder = { type = "string", default = "", "x-choices" = "directory", title = "ru
 phpunit = { type = "string", default = "", "x-choices" = "file", title = "run.test.phpunit", description = "run.test.phpunitHint", "x-order" = 4 }
 arguments = { type = "array", items = { type = "string" }, default = [], title = "run.arguments", description = "run.oneArgumentPerLine", "x-order" = 5 }
 environment = { type = "array", items = { type = "string" }, default = [], title = "run.environment", description = "run.environmentHint", "x-order" = 6 }
+
+# Between the IDE and Xdebug, in the plugin's program.
+[[extensions."org.devlive.devforge.platform.debugAdapter"]]
+id = "xdebug"
+type = "xdebug"
+impl = "debugger"
+exceptions = [{ id = "thrown", title = "debug.exceptions.thrown", default = false }]
 
 # `in /work/a.php on line 3` and `/work/a.php:3`, and the frames of a trace: `#0 /work/a.php(3)`.
 [[extensions."org.devlive.devforge.platform.consoleFilter"]]
@@ -157,6 +167,15 @@ x-detect = "settings"
 default = ""
 title = "settings.server"
 description = "settings.server.hint"
+
+[[settings.properties]]
+key = "xdebug"
+type = "string"
+x-choices = "file"
+x-detect = "settings"
+default = ""
+title = "settings.xdebug"
+description = "settings.xdebug.hint"
 
 # What New in the project view makes.
 [[extensions."org.devlive.devforge.platform.actionGroup"]]

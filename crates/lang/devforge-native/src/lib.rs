@@ -15,6 +15,8 @@
 pub mod chosen;
 pub mod line_adapter;
 pub mod lldb;
+/// The messages between the IDE and a debug adapter.
+pub use devforge_dap_bridge::wire;
 pub mod programs;
 pub mod sdk;
 pub mod tests;

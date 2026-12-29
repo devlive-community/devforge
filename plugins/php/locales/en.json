@@ -44,5 +44,10 @@
   "error.php.io": "PHP could not be started: {reason}",
   "template.file": "PHP File…",
   "template.class": "PHP Class…",
-  "template.interface": "PHP Interface…"
+  "template.interface": "PHP Interface…",
+  "settings.xdebug": "Xdebug",
+  "settings.xdebug.hint": "The file of the Xdebug extension, xdebug.so or php_xdebug.dll. When empty, DevForge uses the Xdebug that is installed for PHP",
+  "debug.exceptions.thrown": "All thrown exceptions and errors",
+  "error.php.xdebug-missing": "Debugging PHP needs the Xdebug extension, which is not installed for {path}. Install it, for example with: pecl install xdebug, or choose its file in the settings",
+  "error.php.xdebug-unfit": "{php} cannot load the Xdebug extension {path}. It has to be built for this version of PHP"
 }

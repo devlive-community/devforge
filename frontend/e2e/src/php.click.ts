@@ -138,3 +138,60 @@ test("a PHP file runs, and tests show as a tree", { skip: php }, async () => {
     await app.close();
   }
 });
+
+// Xdebug is built for one version of PHP, so it is not brought: the one PHP has is used, or the
+// file DEVFORGE_TEST_XDEBUG names.
+const ownXdebug = process.env.DEVFORGE_TEST_XDEBUG ?? "";
+const hasXdebug = !php && execFileSync("php", ["-m"], { encoding: "utf8" }).includes("Xdebug");
+const xdebug = php || (hasXdebug || ownXdebug ? false : "Xdebug is not installed");
+
+async function stopAt(page: Page, text: string): Promise<void> {
+  const line = await page.locator(".cm-line:visible", { hasText: text }).boundingBox();
+  const gutter = await page.locator(".cm-df-breakpoints:visible").boundingBox();
+  if (!line || !gutter) throw new Error("the line has no place");
+  await page.mouse.click(gutter.x + gutter.width / 2, line.y + line.height / 2);
+  await page.locator(".cm-df-breakpoint").first().waitFor();
+}
+
+test("a PHP script and a test are debugged", { skip: xdebug }, async () => {
+  const app = await open(FILES, { settings: { "php.xdebug": ownXdebug } });
+  const { page } = app;
+  try {
+    await show(page, "Order.php");
+    await page.locator(".cm-line:visible", { hasText: "* $count" }).waitFor(patient);
+    await stopAt(page, "* $count");
+    await show(page, "main.php");
+    await page.locator(".cm-df-runPlace:visible").first().click(patient);
+    await page.getByRole("menuitem", { name: /^Debug “main.php”$/ }).click();
+    const variables = page.getByRole("list", { name: "Variables", exact: true });
+    await variables.getByText("$count", { exact: true }).waitFor(patient);
+    await page.getByRole("button", { name: /^Resume/ }).first().click();
+    await variables.waitFor({ state: "detached", ...patient });
+    await page.getByRole("button", { name: "Run", exact: true }).last().click();
+    await page.getByText("total 42").first().waitFor(patient);
+
+    await show(page, "OrderTest.php");
+    await page.locator(".cm-line:visible", { hasText: "class OrderTest" }).waitFor();
+    await page.locator(".cm-df-runPlace:visible").first().click(patient);
+    await page.getByRole("menuitem", { name: /^Debug “OrderTest”$/ }).click();
+    await variables.getByText("$count", { exact: true }).waitFor(patient);
+    await page.getByRole("button", { name: /^Resume/ }).first().click();
+    await page.getByRole("button", { name: "Run", exact: true }).last().click();
+    await page.getByText("1 passed, 1 failed, 0 skipped of 2").waitFor(patient);
+  } finally {
+    await app.close();
+  }
+});
+
+test("debugging PHP without Xdebug says how to get it", { skip: php || hasXdebug }, async () => {
+  const app = await open(FILES);
+  const { page } = app;
+  try {
+    await show(page, "main.php");
+    await page.locator(".cm-df-runPlace:visible").first().click(patient);
+    await page.getByRole("menuitem", { name: /^Debug “main.php”$/ }).click();
+    await page.getByText(/pecl install xdebug/).first().waitFor(patient);
+  } finally {
+    await app.close();
+  }
+});

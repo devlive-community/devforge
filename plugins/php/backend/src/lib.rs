@@ -5,12 +5,15 @@
 
 pub mod builtin;
 pub mod check;
+pub mod debugging;
+pub mod engine;
 pub mod lex;
 pub mod programs;
 pub mod read;
 pub mod run;
 pub mod runner;
 pub mod wanted;
+pub mod xml;
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
@@ -19,6 +22,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use devforge_base::{Error, Result};
 use devforge_classes::{File, World, service, structure};
 use devforge_native::chosen::{asked, chosen, detected, on_path};
+use devforge_native::lldb;
 use devforge_native::sdk::{self, REGISTRY, REGISTRY_TIMEOUT};
 use devforge_process_sdk::project_files::ProjectFiles;
 use devforge_process_sdk::{Cx, Host, Plugin, SERVICE_NOTE, SETTINGS_CHANGED};
@@ -34,6 +38,9 @@ const SERVER: &str = "php";
 /// The settings naming the user's own programs.
 const OWN_PHP: &str = "php.interpreter";
 const OWN_SERVER: &str = "php.server";
+const OWN_XDEBUG: &str = "php.xdebug";
+/// The implementation of the debug adapter.
+const DEBUGGER: &str = "debugger";
 
 #[derive(Debug)]
 struct State {
@@ -167,6 +174,13 @@ fn detect(args: &Value) -> Value {
         );
     }
     let found: Vec<PathBuf> = programs::all().into_iter().map(|(_, php)| php).collect();
+    if args["key"] == OWN_XDEBUG {
+        let folders = found.iter().filter_map(|php| debugging::extensions(php));
+        let there: Vec<PathBuf> = folders
+            .filter_map(|dir| debugging::installed(&dir))
+            .collect();
+        return detected(&there, asked(args).filter(|path| path.is_file()));
+    }
     detected(
         &found,
         asked(args).and_then(|path| chosen(&path, &[programs::PHP])),
@@ -259,22 +273,26 @@ impl Plugin for PhpPlugin {
                 let args: RunArgs = parse(args)?;
                 php(cx, &args.project).map(|_| Value::Null)
             }
-            ("script" | "web" | "test", "launch") => {
+            (DEBUGGER, "adapter") => Ok(lldb::reached(&args["arguments"])),
+            ("script" | "web" | "test", "launch" | "debug") => {
                 let RunArgs {
                     project,
                     configuration: Configuration { options },
                     tests,
                 } = parse(args)?;
                 let php = php(cx, &project)?;
-                match implementation {
+                let own = std::env::current_exe()
+                    .map_err(|e| Error::new("php.io").with("reason", e.to_string()))?;
+                let launch = match implementation {
                     "script" => run::script(&project, &parse(options)?, &php),
                     "web" => run::server(&project, &parse(options)?, &php),
-                    _ => {
-                        let own = std::env::current_exe()
-                            .map_err(|e| Error::new("php.io").with("reason", e.to_string()))?;
-                        run::tests(&project, &parse(options)?, &tests, &php, &own)
-                    }
+                    _ => run::tests(&project, &parse(options)?, &tests, &php, &own),
+                }?;
+                if method == "launch" {
+                    return Ok(launch);
                 }
+                let xdebug = debugging::xdebug(&php, &setting(cx, OWN_XDEBUG))?;
+                debugging::answer(launch, &own, &xdebug)
             }
             ("script" | "test", "places") => {
                 let SourceArgs { path, text, .. } = parse(args)?;
