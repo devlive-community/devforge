@@ -1008,7 +1008,8 @@ test("the agent looks at a page this computer serves, and is told of its errors"
   const site = createServer((request, response) => {
     if (request.url !== "/") return;
     response.setHeader("content-type", "text/html");
-    response.end(`<body style="background:#0a7;color:#fff;font:48px sans-serif"><p id="p">wait</p><p>价</p>
+    response.end(`<!doctype html><html><head
+      <meta charset="utf-8"><title>价格</title></head><body style="background:#0a7;color:#fff;font:48px sans-serif"><p id="p">wait</p><p>价</p>
       <script>setTimeout(() => { p.textContent = "Shop " + innerWidth; console.error("no prices"); }, 500); fetch("/never");</script>`);
   });
   await new Promise<void>((done) => site.listen(0, "127.0.0.1", done));
@@ -1044,8 +1045,8 @@ test("the agent looks at a page this computer serves, and is told of its errors"
     assert.deepEqual(drawn, { width: 480, height: 320, corner: [0, 170, 119, 255] });
     const told = JSON.stringify(seen?.messages);
     assert.match(told, /error: no prices/);
-    // Nothing said how it is written: the browser guessed, and the model hears of it.
-    assert.match(told, /The browser read the page as .+, not UTF-8/);
+    // The tag that swallows the next one leaves the browser guessing: the model hears that first.
+    assert.match(told, /THE PAGE IS BROKEN: .+ Write <head>\./);
     assert.match(told, /data:image\/png;base64,/);
     // It is kept with the session.
     await app.reload();

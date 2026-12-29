@@ -166,6 +166,7 @@ pub struct Core {
     find_history: Arc<crate::find_history::FindHistory>,
     workspaces: Arc<Workspaces>,
     themes: Arc<Themes>,
+    icon_themes: Arc<crate::icon_themes::IconThemes>,
     tasks: Arc<Tasks>,
     quit: Arc<QuitGuard>,
     views: Arc<Views>,
@@ -381,6 +382,7 @@ impl Core {
         });
         let grammars = Arc::new(Grammars::new());
         let themes = Arc::new(Themes::new());
+        let icon_themes = Arc::new(crate::icon_themes::IconThemes::default());
         let views = Arc::new(Views::new());
         let files = Arc::new(PluginFiles::new());
         let structures = Arc::new(Structures::new());
@@ -486,6 +488,7 @@ impl Core {
             workbench: Arc::clone(&workbench),
             grammars: Arc::clone(&grammars),
             themes: Arc::clone(&themes),
+            icon_themes: Arc::clone(&icon_themes),
             views: Arc::clone(&views),
             files: Arc::clone(&files),
             settings: Arc::clone(&settings),
@@ -1451,6 +1454,7 @@ impl Core {
             find_history,
             workspaces,
             themes,
+            icon_themes,
             tasks,
             quit,
             views,
@@ -1649,6 +1653,7 @@ impl Core {
         self.workspaces.listen(endpoint.clone());
         self.views.listen(endpoint.clone());
         self.themes.listen(endpoint.clone());
+        self.icon_themes.listen(endpoint.clone());
         let shell = Arc::clone(self.projects.shell());
         self.tasks.listen(window, shell, endpoint.clone());
         self.settings.listen(endpoint.clone());
@@ -1745,6 +1750,7 @@ impl Core {
         self.workspaces
             .serve(window, self.projects.shell(), &mut router)?;
         self.themes.serve(&mut router)?;
+        self.icon_themes.serve(&mut router)?;
         self.tasks
             .serve(window, self.projects.shell(), &mut router)?;
         self.quit.serve(&mut router)?;

@@ -1,5 +1,6 @@
 import { cn, toast } from "@devforge/ui";
-import { Bookmark, FileText, Search, X } from "lucide-react";
+import { ItemIcon } from "@devforge/plugin-ui";
+import { Bookmark, Search, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -118,7 +119,7 @@ export function VisitedPopup() {
               onClick={() => go(row)}
               className={cn("group flex h-8 cursor-default items-center gap-2 rounded-control px-2 text-[13px]", index === active && "bg-primary-soft", row.exists ? "text-fg" : "text-fg-subtle")}
             >
-              <span className="shrink-0 text-fg-muted">{recent ? <FileText size={14} /> : <Bookmark size={14} />}</span>
+              <span className="shrink-0 text-fg-muted">{recent ? <ItemIcon name="file-text" file={row.name} /> : <Bookmark size={14} />}</span>
               <span className={cn("shrink-0 truncate", row.exists && decorationClass(decorationOf(marks, row.path)))}>
                 {row.name}
                 {row.line !== undefined && <span className="text-fg-muted">:{row.line}</span>}

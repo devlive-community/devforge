@@ -987,8 +987,12 @@ impl Executions {
         mode: impl Into<Mode>,
     ) -> Result<Value> {
         let root = self.root(window)?;
+        let (line, around) = match kind {
+            Some(_) => (line, None),
+            None => self.around(window, path, text, line),
+        };
         let made = self
-            .produce(&root, path, text, line, kind)?
+            .produce(&root, path, text, line, kind.or(around.as_deref()))?
             .ok_or_else(|| Error::new("run.here.nothing"))?;
         self.start_made(window, made, mode.into())
     }

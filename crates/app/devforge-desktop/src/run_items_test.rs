@@ -191,3 +191,29 @@ fn nothing_starts_without_its_sdk() {
         runs.start_made(WINDOW, made(), Mode::Run).expect("starts");
     }
 }
+
+#[test]
+fn a_line_belongs_to_the_block_around_it() {
+    let python = "class A:\n    def test_a(self):\n        one()\n\n        two()\n\n    def helper(self):\n        pass\n\ndef other():\n    pass\n";
+    let at = |line| enclosing(python, &[0, 1], line);
+    assert_eq!(
+        [at(0), at(1), at(2), at(3), at(4)],
+        [0, 1, 1, 1, 1].map(Some)
+    );
+    // The class, not the test above.
+    assert_eq!([at(6), at(7)], [Some(0), Some(0)]);
+    assert_eq!([at(9), at(10)], [None, None]);
+
+    let java =
+        "class A {\n  @Test\n  void a(\n      int b\n  ) {\n    one();\n  }\n\n  int c;\n}\n";
+    let at = |line| enclosing(java, &[0, 2], line);
+    assert_eq!([at(1), at(3), at(5), at(6)], [Some(2); 4]);
+    assert_eq!([at(8), at(9)], [Some(0), Some(0)]);
+
+    let ruby = "describe 'a' do\n  it 'b' do\n    c\n  end\nend\nputs 1\n";
+    let at = |line| enclosing(ruby, &[0, 1], line);
+    assert_eq!(
+        [at(2), at(3), at(4), at(5)],
+        [Some(1), Some(1), Some(0), None]
+    );
+}

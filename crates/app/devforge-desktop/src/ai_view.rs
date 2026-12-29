@@ -337,7 +337,8 @@ impl Browser {
     }
 
     fn evaluate(&mut self, expression: &str, watch: &Watch<'_>) -> Result<Value> {
-        let asked = json!({ "expression": expression, "returnByValue": true });
+        let asked =
+            json!({ "expression": expression, "returnByValue": true, "awaitPromise": true });
         let mut answer = self.ask("Runtime.evaluate", &asked, watch)?;
         if let Some(thrown) = answer["exceptionDetails"]["exception"]["description"].as_str() {
             return Err(failed(thrown.lines().next().unwrap_or(thrown)));
@@ -486,26 +487,47 @@ struct Input {
     steps: Vec<Step>,
 }
 
-/// The encoding a page was read in, null when it is UTF-8 or the page is all ASCII, where it makes
-/// no difference.
-const ENCODING: &str = r"document.characterSet === 'UTF-8' || !/[^\x00-\x7f]/.test(document.documentElement?.textContent ?? '') ? null : document.characterSet";
+/// Whether the page's text is garbled: it is UTF-8, as its bytes tell when they are read again,
+/// but the browser read it as something else. `{encoding, sample, tag, lost}`, the last two when
+/// a tag is not closed and swallows the next one, which then declares nothing; else null.
+const GARBLED: &str = r"(async () => {
+  const text = document.documentElement?.textContent ?? '';
+  if (document.characterSet === 'UTF-8' || !/[^\x00-\x7f]/.test(text)) return null;
+  try {
+    const limit = AbortSignal.timeout(3000);
+    const bytes = await (await fetch(location.href, { signal: limit })).arrayBuffer();
+    new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch { return null; }
+  const named = (e) => [...e.attributes].find((a) => a.name.startsWith('<'));
+  const open = [...document.querySelectorAll('*')].find(named);
+  const sample = (document.title || document.body?.innerText || '').trim().slice(0, 40);
+  return { encoding: document.characterSet, sample, tag: open?.localName, lost: open && named(open).name };
+})()";
 
-/// What the model is told of a page the browser did not read as UTF-8.
-fn misread(encoding: &str) -> String {
-    format!(
-        "\nThe browser read the page as {encoding}, not UTF-8. If the file is UTF-8, its text is \
-         garbled for everyone: nothing told the browser. Check that <head> is well formed \
-         (a missing \">\" hides what follows) and that <meta charset=\"utf-8\"> comes first in it, \
-         then look again."
-    )
+/// What the model is told of a page whose text is garbled.
+fn garbled(found: &Value) -> Option<String> {
+    let encoding = found["encoding"].as_str()?;
+    let sample = found["sample"].as_str().unwrap_or_default();
+    let why = match (found["tag"].as_str(), found["lost"].as_str()) {
+        (Some(tag), Some(lost)) => format!(
+            "The cause is in the HTML: the tag <{tag} has no closing \">\", so the {lost} after it \
+             is read as part of it and declares nothing. Write <{tag}>."
+        ),
+        _ => "Nothing tells the browser: put <meta charset=\"utf-8\"> first in <head>.".into(),
+    };
+    Some(format!(
+        "THE PAGE IS BROKEN: its text is garbled, also in the picture, for everyone who opens it \
+         (it shows \"{sample}\"). This was checked: the file is UTF-8, but the browser read it as \
+         {encoding}. {why} Correct the file and look again before you say that the page works.\n\n"
+    ))
 }
 
 /// What came of looking at a page.
 struct Look {
     picture: String,
     console: Vec<String>,
-    /// How the browser read the page's bytes, where that shows in its text and is not UTF-8.
-    encoding: Option<String>,
+    /// See [`GARBLED`].
+    garbled: Value,
     /// What came of the steps.
     told: Vec<String>,
     /// What can be acted on, and how much more there is.
@@ -587,8 +609,9 @@ impl AgentTool for ViewPage {
                 text.push_str(&format!("\n({more} more)"));
             }
         }
-        if let Some(encoding) = &look.encoding {
-            text.push_str(&misread(encoding));
+        // First, or it is passed over.
+        if let Some(broken) = garbled(&look.garbled) {
+            text.insert_str(0, &broken);
         }
         if said.is_empty() {
             text.push_str("\nIt wrote nothing to the console.");
@@ -671,9 +694,9 @@ fn draw(
         browser.open(url, size, wait, &watch)?;
         let told = browser.act(steps, &watch)?;
         let address = browser.evaluate("location.href", &watch)?;
-        let encoding = browser.evaluate(ENCODING, &watch)?;
+        let garbled = browser.evaluate(GARBLED, &watch)?;
         Ok(Look {
-            encoding: encoding.as_str().map(str::to_string),
+            garbled,
             list: browser.page("list", &[], &watch)?,
             picture: browser.picture(&watch)?,
             told,

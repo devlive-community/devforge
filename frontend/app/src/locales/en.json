@@ -873,6 +873,10 @@
     "structure": {
       "document-unknown": "The document is no longer open"
     },
+    "icon-theme": {
+      "invalid": "The icons {path} are not valid: {reason}",
+      "unknown": "There are no icons called {theme}"
+    },
     "theme": {
       "import": {
         "unreadable": "{path} cannot be read as a color theme: {reason}",
@@ -1377,6 +1381,9 @@
     "appearance": {
       "theme": "Theme",
       "themeHint": "How windows are colored. System follows the operating system. Import reads color themes made for other editors (.json, .tmTheme).",
+      "icons": "File icons",
+      "iconsHint": "What files and folders look like. Plugins add sets of icons.",
+      "iconsPlain": "Plain",
       "themeImport": "Import…",
       "themeRemove": "Remove the theme {name}",
       "themeSystem": "System",

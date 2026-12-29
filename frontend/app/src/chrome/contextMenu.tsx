@@ -10,7 +10,7 @@ import { boot } from "../boot.ts";
 import { core } from "../dfp.ts";
 import { errorText } from "../errors.ts";
 import { entries, type MenuNode } from "./menu.ts";
-import { withGroup } from "./menuGroups.ts";
+import { withGroup, without } from "./menuGroups.ts";
 
 /** What a context menu was opened on: keys its `when` conditions see, and the actions' args. */
 export interface ContextTarget {
@@ -30,16 +30,18 @@ const mac = boot().os === "macos";
 
 /**
  * Opens the context menu `menu` at `at` (where the pointer was) for `target`. Nothing opens
- * when no action fits there. The entries `more` are a group of their own after the first. With
- * `search`, a field above finds actions by their names.
+ * when no action fits there. The entries `more` are a group of their own after the first, in place
+ * of the actions `instead`; null leaves those. With `search`, a field above finds actions by their
+ * names.
  */
 export async function openContextMenu(
   menu: string,
   at: { x: number; y: number },
   target: ContextTarget = {},
   keyboard = false,
-  more: Promise<MenuEntry[]> | null = null,
+  more: Promise<MenuEntry[] | null> | null = null,
   search?: MenuSearch,
+  instead: readonly string[] = [],
 ): Promise<void> {
   const client = await core();
   if (!client) return;
@@ -51,7 +53,7 @@ export async function openContextMenu(
         .request("actions/run", { id, args: target.args ?? null, context })
         .catch((reason: unknown) => toast({ title: errorText(reason), tone: "danger" }));
     };
-    const shown = withGroup(entries(nodes, mac, run, (name) => <ItemIcon name={name} plain />), added);
+    const shown = withGroup(entries(added ? without(nodes, instead) : nodes, mac, run, (name) => <ItemIcon name={name} plain />), added ?? []);
     useContextMenu.setState({ open: shown.length > 0 ? { at, entries: shown, keyboard, search } : null });
   } catch (reason) {
     toast({ title: errorText(reason), tone: "danger" });

@@ -1247,6 +1247,37 @@ impl<'a> Entry<'a> {
     }
 }
 
+/// The icon context menus show beside an action of the platform.
+fn icon_of(id: &str) -> Option<&'static str> {
+    Some(match id.strip_prefix("platform.")? {
+        "runFile" => "run",
+        "debugFile" => "debug",
+        "cut" | "cutFile" => "cut",
+        "copy" | "copyFile" => "copy",
+        "copyPath" => "copy-path",
+        "paste" | "pasteFile" => "paste",
+        "pasteFromHistory" => "history",
+        "rename" | "renameFile" => "rename",
+        "deleteFile" | "safeDelete" => "delete",
+        "move" | "moveFile" => "move",
+        "reformatCode" => "format",
+        "generate" => "generate",
+        "gotoDeclaration" => "go-to",
+        "findUsages" | "findInFolder" => "search",
+        "annotate" => "annotate",
+        "rollbackChanges" => "rollback",
+        "compareWithClipboard" | "compareWithFile" | "compareWithFolder" => "compare",
+        "splitRight" => "split-right",
+        "splitDown" => "split-down",
+        "closeTab" => "close",
+        "openWith" => "open-with",
+        "revealFile" | "selectInProject" => "locate",
+        "codePicture" => "file-image",
+        "aiExplain" | "aiTests" | "aiDocument" | "aiEdit" | "aiFix" => "sparkles",
+        _ => return None,
+    })
+}
+
 /// The platform's menus: `(id, text key, popup, placement)` for groups, then the actions.
 fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
     let groups: [(&str, Option<&str>, bool, &str); 61] = [
@@ -2402,7 +2433,10 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
             role: entry.role.map(ToString::to_string),
             when: entry.when.map(WhenExpr::parse).transpose()?,
             keybinding: entry.keybinding.map(ToString::to_string),
-            icon: entry.icon.map(ToString::to_string),
+            icon: entry
+                .icon
+                .or_else(|| icon_of(entry.id))
+                .map(ToString::to_string),
             placements: std::iter::once(entry.group)
                 .chain(entry.also.iter().copied())
                 .filter(|group| !group.is_empty())

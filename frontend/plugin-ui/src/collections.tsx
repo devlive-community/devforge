@@ -225,6 +225,13 @@ function contextHandler(
   };
 }
 
+/** The name of the file or folder `item` is, if its icon says that it is one. */
+function fileOf(item: Item, icon: string): string | undefined {
+  const { path } = item;
+  if (typeof path !== "string" || !/^(file|folder)/.test(icon)) return undefined;
+  return path.split(/[\\/]/).pop() || undefined;
+}
+
 function emptyText(host: ViewHost, empty: string | null | undefined): string {
   return empty ? host.text(empty) : "";
 }
@@ -264,7 +271,7 @@ export function ListView({ host, id, query, refresh, item, onSelect, onActivate,
               return [entry];
             })}
           >
-            {item.icon && <ItemIcon name={field(entry, item.icon)} />}
+            {item.icon && <ItemIcon name={field(entry, item.icon)} file={fileOf(entry, field(entry, item.icon))} />}
             <span className="truncate">{field(entry, item.text)}</span>
             {item.description && <span className="truncate text-xs text-fg-muted">{field(entry, item.description)}</span>}
           </div>
@@ -765,7 +772,7 @@ export function TreeView({
             >
               {parent && (open ? <ChevronDown size={14} /> : <ChevronRight size={14} />)}
             </span>
-            {item.icon && <ItemIcon name={field(row.item, item.icon)} open={open} />}
+            {item.icon && <ItemIcon name={field(row.item, item.icon)} file={fileOf(row.item, field(row.item, item.icon))} open={open} />}
             <span className={cn("shrink-0 whitespace-nowrap", reveal && host.fileClass?.(field(row.item, reveal)))}>{field(row.item, item.text)}</span>
             {item.description && <span className="shrink-0 text-xs whitespace-nowrap text-fg-muted">{field(row.item, item.description)}</span>}
             {details && <span className="shrink-0 pl-1 text-xs whitespace-nowrap text-fg-muted">{details}</span>}

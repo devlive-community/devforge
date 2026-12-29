@@ -200,6 +200,16 @@ fn platform_pages() -> Vec<(&'static str, &'static str, Value)> {
                         "x-control": "theme",
                         "x-order": 1
                     },
+                    // `auto`, `none` or a contributed set (see icon_themes.rs).
+                    "icons": {
+                        "type": "string",
+                        "minLength": 1,
+                        "default": "auto",
+                        "title": "settings.appearance.icons",
+                        "description": "settings.appearance.iconsHint",
+                        "x-control": "iconTheme",
+                        "x-order": 2
+                    },
                     // `system` or a locale; the page offers the languages packs provide.
                     "language": {
                         "type": "string",

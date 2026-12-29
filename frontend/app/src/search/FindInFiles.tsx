@@ -1,5 +1,6 @@
 import { Button, IconButton, Input, Select, Spinner, cn, toast } from "@devforge/ui";
-import { CaseSensitive, ChevronDown, ChevronRight, FileText, FolderOpen, History, Regex, Search, WholeWord } from "lucide-react";
+import { ItemIcon } from "@devforge/plugin-ui";
+import { CaseSensitive, ChevronDown, ChevronRight, FolderOpen, History, Regex, Search, WholeWord } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { create } from "zustand";
@@ -355,7 +356,7 @@ function FileRow({ file }: { file: FileMatches }) {
   const mark = useDecoration(file.path);
   return (
     <li role="presentation" className="flex h-6 items-center gap-2 px-2 pt-1 text-[12px]">
-      <FileText size={13} className="shrink-0 text-fg-muted" />
+      <ItemIcon name="file-text" file={name} />
       <span className={cn("truncate font-medium", decorationClass(mark) || "text-fg")}>{name}</span>
       <span className="min-w-0 flex-1 truncate text-fg-subtle">{folder}</span>
       <span className="shrink-0 text-fg-subtle tabular-nums">{file.lines.length}</span>

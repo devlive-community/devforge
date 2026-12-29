@@ -1,5 +1,6 @@
 import { Button, Modal, Textarea, toast } from "@devforge/ui";
-import { FileText, FolderOpen } from "lucide-react";
+import { ItemIcon } from "@devforge/plugin-ui";
+import { FolderOpen } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -52,7 +53,7 @@ function FilePicker() {
       onQuery={setQuery}
       empty=""
       rows={[
-        ...files.map(({ path, name, folder }) => ({ key: path, icon: <FileText size={14} />, name, detail: folder, className: decorationClass(decorationOf(marks, path)) })),
+        ...files.map(({ path, name, folder }) => ({ key: path, icon: <ItemIcon name="file-text" file={name} />, name, detail: folder, className: decorationClass(decorationOf(marks, path)) })),
         { key: "", icon: <FolderOpen size={14} />, name: t("compare.other") },
       ]}
       onChoose={(index) => {

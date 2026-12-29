@@ -1,4 +1,5 @@
 import { Kbd, Spinner, cn, toast } from "@devforge/ui";
+import { ItemIcon } from "@devforge/plugin-ui";
 import { Box, Command, FileText, Hash, Search, Settings } from "lucide-react";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -252,7 +253,7 @@ export function SearchPopup() {
                     hit.enabled ? "text-fg" : "text-fg-subtle",
                   )}
                 >
-                  <span className="shrink-0 text-fg-muted">{ICONS[hit.category]}</span>
+                  <span className="shrink-0 text-fg-muted">{hit.category === "file" ? <ItemIcon name="file-text" file={hit.title} /> : ICONS[hit.category]}</span>
                   <span
                     className={cn(
                       "truncate",

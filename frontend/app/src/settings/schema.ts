@@ -4,6 +4,8 @@ export type Control =
   | { kind: "switch" }
   /** The color theme: the platform's and those plugins contribute. */
   | { kind: "theme" }
+  /** The icons of files: sets that plugins contribute. */
+  | { kind: "iconTheme" }
   | { kind: "keymap" }
   /** The interface language: the system's or one a language pack provides. */
   | { kind: "language" }
@@ -55,6 +57,7 @@ function types(schema: Schema): string[] {
 /** The control for a schema; anything unusual is edited as JSON. */
 export function controlFor(schema: Schema): Control {
   if (schema["x-control"] === "theme") return { kind: "theme" };
+  if (schema["x-control"] === "iconTheme") return { kind: "iconTheme" };
   if (schema["x-control"] === "keymap") return { kind: "keymap" };
   if (schema["x-control"] === "language") return { kind: "language" };
   if (schema["x-control"] === "networkCheck") return { kind: "networkCheck" };

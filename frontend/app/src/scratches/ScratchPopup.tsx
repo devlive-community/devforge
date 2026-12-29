@@ -1,5 +1,5 @@
 import { toast } from "@devforge/ui";
-import { FilePlus, FileText } from "lucide-react";
+import { ItemIcon } from "@devforge/plugin-ui";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -27,7 +27,7 @@ function NewScratch() {
       query={query}
       onQuery={setQuery}
       empty={t("scratches.noType")}
-      rows={types.map(({ extension, name }) => ({ key: extension, icon: <FilePlus size={14} />, name, detail: `.${extension}` }))}
+      rows={types.map(({ extension, name }) => ({ key: extension, icon: <ItemIcon name="file" file={`a.${extension}`} />, name, detail: `.${extension}` }))}
       onChoose={(index) => {
         const type = types[index];
         if (type) void createScratch(type.extension);
@@ -50,7 +50,7 @@ function ScratchList() {
       query={query}
       onQuery={setQuery}
       empty={t(files.length > 0 ? "scratches.noMatch" : "scratches.none")}
-      rows={shown.map(({ path, name, preview }) => ({ key: path, icon: <FileText size={14} />, name, detail: preview }))}
+      rows={shown.map(({ path, name, preview }) => ({ key: path, icon: <ItemIcon name="file-text" file={name} />, name, detail: preview }))}
       onChoose={(index) => {
         const file = shown[index];
         if (!file) return;

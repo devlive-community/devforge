@@ -8,6 +8,7 @@ import { connectMenuRoles } from "./chrome/menu.ts";
 import { core } from "./dfp.ts";
 import { loadTranslations } from "./i18n.ts";
 import { connectFileTexts } from "./editor/fileTexts.ts";
+import { connectFileIcons } from "./files/fileIcons.ts";
 import { connectEditor } from "./editor/store.ts";
 import { connectPreviews } from "./preview/layouts.ts";
 import { connectDecorations } from "./files/decorations.ts";
@@ -105,6 +106,7 @@ if (root) {
     void connectPreviews();
     void connectEditor();
     connectFileTexts();
+    connectFileIcons();
     void connectFileDialogs();
     void connectDecorations();
     void connectFindInFiles();

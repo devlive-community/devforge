@@ -33,6 +33,7 @@ import { FileTypes } from "./FileTypes.tsx";
 import { PreviewLayouts } from "./PreviewLayouts.tsx";
 import { LanguageSelect } from "./LanguageSelect.tsx";
 import { SchemeSelect } from "../keymap/SchemeSelect.tsx";
+import { IconThemeSelect } from "./IconThemeSelect.tsx";
 import { ThemeSelect } from "./ThemeSelect.tsx";
 import { AgentExtras } from "./AgentExtras.tsx";
 import { AgentFolder } from "./AgentFolder.tsx";
@@ -149,6 +150,9 @@ export function PropertyRow({ plugin, property, onSet }: { plugin: string; prope
       break;
     case "theme":
       field = <ThemeSelect value={property.value} disabled={disabled} onChange={(value) => onSet(property.key, value)} />;
+      break;
+    case "iconTheme":
+      field = <IconThemeSelect value={property.value} disabled={disabled} onChange={(value) => onSet(property.key, value)} />;
       break;
     case "language":
       field = <LanguageSelect value={property.value} disabled={disabled} onChange={(value) => onSet(property.key, value)} />;

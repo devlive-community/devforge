@@ -1,5 +1,5 @@
 import { cn } from "@devforge/ui";
-import { FileText } from "lucide-react";
+import { ItemIcon } from "@devforge/plugin-ui";
 
 import { decorationClass } from "../files/decorationIndex.ts";
 import { useDecoration } from "../files/decorations.ts";
@@ -11,7 +11,7 @@ export function FileHeading({ path, relative, count }: { path: string; relative:
   const mark = useDecoration(path);
   return (
     <div role="presentation" className="flex h-6 items-center gap-2 px-2 pt-1 text-[12px]">
-      <FileText size={13} className="shrink-0 text-fg-muted" />
+      <ItemIcon name="file-text" file={name} />
       <span className={cn("truncate font-medium", decorationClass(mark) || "text-fg")}>{name}</span>
       <span className="min-w-0 flex-1 truncate text-fg-subtle">{folder}</span>
       <span className="shrink-0 text-fg-subtle tabular-nums">{count}</span>

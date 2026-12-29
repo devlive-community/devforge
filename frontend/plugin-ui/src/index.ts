@@ -4,7 +4,7 @@ export { ViewRenderer } from "./ViewRenderer.tsx";
 export { parseInline, parseMarkdown } from "./markdown.ts";
 export type { Block, Inline } from "./markdown.ts";
 export { field } from "./types.ts";
-export { ItemIcon } from "./icons.tsx";
+export { ItemIcon, setFileIcons, type FileIcons } from "./icons.tsx";
 export { fileTree, isWithin, revealPath, type FileTree } from "./reveal.ts";
 export type { ColumnSpec, Invoke, Item, ItemTemplate, Page, Source, ToolbarItem, ViewHost, ViewNode } from "./types.ts";
 export { PluginErrorBoundary, type PluginErrorBoundaryProps } from "./PluginErrorBoundary.tsx";

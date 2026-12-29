@@ -57,3 +57,14 @@ fn what_happens_in_the_page_is_heard() {
         ]
     );
 }
+
+#[test]
+fn a_garbled_page_is_told_with_its_cause() {
+    assert_eq!(garbled(&Value::Null), None);
+    let mut found = json!({ "encoding": "GBK", "sample": "x", "tag": "head", "lost": "<meta" });
+    let told = garbled(&found).expect("told");
+    assert!(told.contains("Write <head>."), "{told}");
+    found["tag"] = Value::Null;
+    let told = garbled(&found).expect("told");
+    assert!(told.contains("<meta charset"), "{told}");
+}

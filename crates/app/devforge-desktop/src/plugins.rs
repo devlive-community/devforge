@@ -61,6 +61,7 @@ use crate::formatters::{FORMATTER_POINT, Formatters, formatter_def};
 use crate::generators::{GENERATOR_POINT, Generators};
 use crate::grammars::{GrammarDef, Grammars};
 use crate::i18n::Translations;
+use crate::icon_themes::{IconThemeDef, IconThemeInfo, IconThemes};
 use crate::injection::{INJECTOR_POINT, injector_def};
 use crate::key_schemes::{KEYMAP_POINT, KeySchemes, SchemeDef, SchemeInfo};
 use crate::language_servers::{LANGUAGE_SERVER_POINT, LanguageServers, server_def};
@@ -90,6 +91,7 @@ pub const ACTION_GROUP_POINT: &str = "org.devlive.devforge.platform.actionGroup"
 pub const TOOL_WINDOW_POINT: &str = "org.devlive.devforge.platform.toolWindow";
 pub const STATUS_BAR_WIDGET_POINT: &str = "org.devlive.devforge.platform.statusBarWidget";
 pub const THEME_POINT: &str = "org.devlive.devforge.platform.theme";
+pub const ICON_THEME_POINT: &str = "org.devlive.devforge.platform.iconTheme";
 pub const TEXTMATE_GRAMMAR_POINT: &str = "org.devlive.devforge.platform.textmateGrammar";
 /// A settings page a plugin draws with its own UI module.
 pub const SETTINGS_PAGE_POINT: &str = "org.devlive.devforge.platform.settingsPage";
@@ -115,6 +117,7 @@ pub struct Targets {
     pub workbench: Arc<Workbench>,
     pub grammars: Arc<Grammars>,
     pub themes: Arc<Themes>,
+    pub icon_themes: Arc<IconThemes>,
     pub views: Arc<Views>,
     pub files: Arc<PluginFiles>,
     pub settings: Arc<SettingsService>,
@@ -1398,6 +1401,11 @@ impl Plugins {
                 .themes
                 .add(theme_def(&id, &record.location, payload)?);
         }
+        for payload in extensions(manifest, ICON_THEME_POINT) {
+            self.targets
+                .icon_themes
+                .add(icon_theme(&id, &record.location, payload)?);
+        }
         for payload in extensions(manifest, KEYMAP_POINT) {
             self.targets
                 .key_schemes
@@ -1423,6 +1431,7 @@ impl Plugins {
         self.targets.workbench.remove_plugin(plugin);
         self.targets.grammars.remove_plugin(plugin);
         self.targets.themes.remove_plugin(plugin);
+        self.targets.icon_themes.remove_plugin(plugin);
         self.targets.views.remove_plugin(plugin);
         self.targets.files.remove_plugin(plugin);
         self.targets.settings.remove_plugin(plugin);
@@ -1977,6 +1986,24 @@ struct KeySchemePayload {
     id: String,
     label: String,
     file: String,
+}
+
+/// An `iconTheme` extension; its pictures are read now from the plugin's directory.
+fn icon_theme(plugin: &PluginId, location: &Path, payload: &Value) -> Result<IconThemeDef> {
+    let theme: KeySchemePayload = serde_json::from_value(payload.clone())
+        .map_err(|e| invalid(plugin, ICON_THEME_POINT, e.to_string()))?;
+    check_path(&theme.file)
+        .map_err(|e| invalid(plugin, ICON_THEME_POINT, theme.file.clone()).caused_by(e))?;
+    let icons = crate::icon_themes::read(&location.join(&theme.file))
+        .map_err(|e| invalid(plugin, ICON_THEME_POINT, theme.id.clone()).caused_by(e))?;
+    Ok(IconThemeDef {
+        info: IconThemeInfo {
+            id: format!("{plugin}.{}", theme.id),
+            plugin: plugin.clone(),
+            label: theme.label,
+        },
+        icons,
+    })
 }
 
 /// A `keymap` extension; its keys are read now from the plugin's directory.

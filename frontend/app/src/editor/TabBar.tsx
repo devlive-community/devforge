@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { displayPath } from "@devforge/editor";
+import { ItemIcon } from "@devforge/plugin-ui";
 import { IconButton, Tooltip, cn } from "@devforge/ui";
 import { X } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -93,7 +94,7 @@ export function TabBar({ group, focused }: { group: Group; focused: boolean }) {
               if (event.key === "Enter" || event.key === " ") activateTab(group.id, tab.key);
             }}
             className={cn(
-              "group/tab relative flex max-w-60 shrink-0 cursor-default items-center gap-1.5 border-r border-border pr-1 pl-3 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+              "group/tab relative flex max-w-60 shrink-0 cursor-default items-center gap-1.5 border-r border-border pr-1 pl-2.5 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
               active ? "bg-surface text-fg" : "text-fg-muted hover:bg-hover",
               (at === index || (at === group.tabs.length && index === at - 1)) &&
                 "before:absolute before:inset-y-0 before:z-10 before:w-0.5 before:bg-primary",
@@ -101,6 +102,7 @@ export function TabBar({ group, focused }: { group: Group; focused: boolean }) {
               active && focused && "after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-primary",
             )}
           >
+            <ItemIcon name="file" file={tab.document.name} />
             <span className={cn("truncate", tab.preview && "italic", decorationClass(decorationOf(marks, tab.document.path)))}>
               {tab.document.name}
             </span>

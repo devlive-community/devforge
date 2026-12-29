@@ -91,6 +91,7 @@ mod grammars;
 pub mod headless;
 mod hot_exit;
 mod i18n;
+mod icon_themes;
 mod indexing;
 mod injection;
 mod inline_completions;

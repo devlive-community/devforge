@@ -11,6 +11,7 @@ import { pattern } from "../todo/notes.ts";
 const WATCHED = [
   "ai.notify",
   "ai.prices",
+  "appearance.icons",
   "appearance.theme",
   "appearance.toolWindowButtons",
   "editor.fontSize",

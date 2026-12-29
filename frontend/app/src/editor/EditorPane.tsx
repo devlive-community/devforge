@@ -80,6 +80,7 @@ import { refactor, type ChangeSet } from "../refactor/store.ts";
 import { onCoverage } from "../run/coverageStore.ts";
 import type { RunMode } from "../run/model.ts";
 import { onResults, resultAt, runAt } from "../run/store.ts";
+import { editorEntries } from "../run/treeItems.ts";
 import { openContextMenu, openMenu } from "../chrome/contextMenu.tsx";
 import { askExtract, chooseExpression, type ExtractChoice, type ExtractKind, type ExtractTarget } from "./ExtractDialog.tsx";
 import { askInline, type InlineSubject } from "./InlineDialog.tsx";
@@ -736,6 +737,7 @@ export function EditorPane({
       const { path, readonly } = tab.document;
       const name = path.split(/[\\/]/).pop() ?? "";
       const dot = name.lastIndexOf(".");
+      const { head } = view.state.selection.main;
       void openContextMenu(
         "Editor.Popup",
         { x: event.clientX, y: event.clientY },
@@ -746,8 +748,12 @@ export function EditorPane({
             "editor.hasSelection": !view.state.selection.main.empty,
             "editor.readonly": readonly,
           },
-          args: { path, offset: view.state.selection.main.head },
+          args: { path, offset: head },
         },
+        false,
+        editorEntries(path, view.state.doc.toString(), view.state.doc.lineAt(head).number - 1),
+        undefined,
+        ["platform.runFile", "platform.debugFile"],
       );
     };
     created.view.dom.addEventListener("contextmenu", onContextMenu);

@@ -201,7 +201,12 @@ pub fn action_of(template: &FileTemplate) -> Result<ActionDef> {
         role: None,
         when: Some(WhenExpr::parse("window.kind == 'project' && item.path")?),
         keybinding: None,
-        icon: template.icon.clone(),
+        // With the file it makes, whose own icon shows where a set of icons has one.
+        icon: Some(format!(
+            "{}#{}",
+            template.icon.as_deref().unwrap_or("file"),
+            template.file
+        )),
         placements: vec![Placement::parse(&template.group)?],
     })
 }

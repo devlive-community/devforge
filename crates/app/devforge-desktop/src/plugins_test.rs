@@ -110,6 +110,7 @@ pub(crate) fn fixture(system: &str) -> Fixture {
         workbench: Arc::clone(&workbench),
         grammars: Arc::new(Grammars::new()),
         themes: Arc::default(),
+        icon_themes: Arc::default(),
         views: Arc::new(Views::new()),
         files: Arc::new(PluginFiles::new()),
         structures: Arc::default(),
@@ -1067,6 +1068,15 @@ fn the_theme_pack_colors_every_token() {
             );
         }
     }
+}
+
+/// The bundled icons (plugins/file-icons) load: every icon named is there and used.
+#[test]
+fn the_file_icons_are_all_there() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/file-icons");
+    let icons = crate::icon_themes::read(&root.join("icons.json")).expect("icons");
+    let drawn = fs::read_dir(root.join("icons")).expect("folder").count();
+    assert_eq!(icons.pictures.len(), drawn);
 }
 
 #[test]
