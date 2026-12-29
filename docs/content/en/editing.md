@@ -342,10 +342,12 @@ Checks apply to DevForge’s own agent and its sub-agents, not to Claude Code, C
 
 Under Settings › AI › Confine the agent’s commands, choose how far the commands the agent runs may reach:
 
-- **Write only in the project**: they write in the project, in temporary folders, and in the caches of build tools, and nowhere else. The repository’s hooks and configuration stay as they are, and Docker is out of reach.
+- **In auto mode, write only in the project**: the default. Commands you approve yourself run as usual; those the agent runs on its own in auto mode are confined, where the system can do it.
+- **Off**: commands are never confined.
+- **Write only in the project**: they write in the project, in temporary folders, and in the caches of build tools, and nowhere else. The repository’s hooks and configuration stay as they are, and Docker is out of reach. Nor do they read the keys and passwords in your home folder, such as `~/.ssh`, `~/.aws`, `~/.kube`, and `~/.netrc`, so `git push` over SSH does not work in a confined command. What build tools need for their downloads, such as `~/.npmrc` and `~/.m2/settings.xml`, stays readable.
 - **Also without network**: they also reach no other computer. Servers on your own computer still work.
 
-This works on macOS, and on Linux with bubblewrap installed and allowed to make user namespaces, which recent Ubuntu versions do not do by default. On other systems, commands do not run while it is on. A project (`sandbox = "project"` or `"offline"` in `.devforge/ai.toml`) or your organization can make it stricter, never looser.
+This works on macOS, and on Linux with bubblewrap installed and allowed to make user namespaces, which recent Ubuntu versions do not do by default. On other systems, commands do not run if you chose to confine them. A project (`sandbox = "project"` or `"offline"` in `.devforge/ai.toml`) or your organization can make it stricter, never looser.
 
 It guards against mistakes, and is no perfect barrier. Commands still read your files. Your run configurations, the commands that run along, and MCP servers are not confined.
 
