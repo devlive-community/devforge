@@ -1,0 +1,16 @@
+{
+  "plugin.media.name": "媒体播放器",
+  "plugin.media.description": "在标签页中播放音频和视频文件，并可将当前画面交给 Agent",
+  "editor.media": "媒体",
+  "media.toolbar": "播放",
+  "media.opening": "正在打开",
+  "media.reading": "正在读取文件… {percent}%",
+  "media.retry": "重试",
+  "media.large": "超过 {size} 的文件不在这里播放",
+  "media.unplayable": "无法播放此文件",
+  "media.unplayable.hint": "文件已损坏，或者系统没有对应的解码器。",
+  "media.speed": "播放速度",
+  "media.again": "循环播放",
+  "media.ask": "将此画面交给 Agent",
+  "media.noAgent": "Agent 不可用"
+}
