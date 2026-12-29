@@ -912,6 +912,7 @@
       "config-invalid": "外部 Agent {agent} 的配置有误：{reason}",
       "version-unsupported": "外部 Agent 使用的协议版本 {version} 不受 DevForge 支持",
       "auth-required": "外部 Agent {agent} 需要先登录：请用它自己的命令登录后再启动",
+      "model-unknown": "该 Agent 没有模型 {model}",
       "session-unknown": "该外部 Agent 会话已结束",
       "busy": "外部 Agent 仍在处理上一个任务",
       "error": "外部 Agent 返回了错误：{reason}",
@@ -1636,6 +1637,7 @@
       "claudeProgram": "Claude Code",
       "codexProgram": "Codex",
       "opencodeProgram": "OpenCode",
+      "agentModels": "已安装 Agent 的模型",
       "agentHistory": "读取这些 Agent 的历史会话",
       "agentHistoryHint": "列出您以前在当前项目中与这些 Agent 的会话（包括在 DevForge 之外的），可以在 Agent 窗口中接着聊。内容从各 Agent 在本机保存的位置读取。",
       "agentProgramHint": "Agent 窗口使用的本机程序：自动查找，也可以手动指定。它使用自己的账号和额度，并自行读取文件，因此 AI 忽略列表对它无效。",
@@ -2764,7 +2766,21 @@
       "unanswered": "未回答"
     },
     "acp": {
+      "model": {
+        "title": "模型",
+        "choose": "选择模型",
+        "search": "搜索模型",
+        "none": "该 Agent 没有提供可选的模型",
+        "unmatched": "没有匹配的模型"
+      },
+      "usage": {
+        "tokens": "输入 {input}，输出 {output} token",
+        "context": "上下文 {used} / {size}",
+        "hint": "本次会话的用量，由 Agent 提供。如果您使用订阅，这里的费用不是实际支付的金额。"
+      },
       "history": {
+        "search": "按标题搜索",
+        "unmatched": "没有匹配的会话",
         "open": "历史会话",
         "allow": "允许读取历史会话…",
         "none": "当前项目中没有历史会话"
