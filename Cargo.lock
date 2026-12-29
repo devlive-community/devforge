@@ -2016,6 +2016,7 @@ version = "0.1.0"
 dependencies = [
  "devforge-base",
  "devforge-classes",
+ "devforge-dap-bridge",
  "devforge-native",
  "devforge-process-sdk",
  "serde",
@@ -2341,6 +2342,7 @@ version = "0.1.0"
 dependencies = [
  "devforge-base",
  "devforge-classes",
+ "devforge-dap-bridge",
  "devforge-native",
  "devforge-process-sdk",
  "serde",

@@ -5,6 +5,7 @@
 
 pub mod builtin;
 pub mod check;
+pub mod debugging;
 pub mod lex;
 pub mod programs;
 pub mod read;
@@ -34,6 +35,8 @@ const SERVER: &str = "ruby";
 /// The settings naming the user's own programs.
 const OWN_RUBY: &str = "ruby.interpreter";
 const OWN_SERVER: &str = "ruby.server";
+/// The implementation of the debug adapter.
+const DEBUGGER: &str = "debugger";
 
 #[derive(Debug)]
 struct State {
@@ -270,20 +273,23 @@ impl Plugin for RubyPlugin {
                 let args: RunArgs = parse(args)?;
                 ruby(cx, &args.project).map(|_| Value::Null)
             }
-            ("script" | "test", "launch") => {
+            (DEBUGGER, "adapter") => debugging::adapter(),
+            ("script" | "test", "launch" | "debug") => {
                 let RunArgs {
                     project,
                     configuration: Configuration { options },
                     tests,
                 } = parse(args)?;
                 let ruby = ruby(cx, &project)?;
-                match implementation {
+                let data = std::env::var_os("DEVFORGE_PLUGIN_DATA").map(PathBuf::from);
+                let data = data.unwrap_or_else(std::env::temp_dir);
+                let launch = match implementation {
                     "script" => run::script(&project, &parse(options)?, &ruby),
-                    _ => {
-                        let data = std::env::var_os("DEVFORGE_PLUGIN_DATA").map(PathBuf::from);
-                        let data = data.unwrap_or_else(std::env::temp_dir);
-                        run::tests(&project, &parse(options)?, &tests, &ruby, &data)
-                    }
+                    _ => run::tests(&project, &parse(options)?, &tests, &ruby, &data),
+                }?;
+                match method {
+                    "debug" => debugging::answer(launch, &data),
+                    _ => Ok(launch),
                 }
             }
             ("script" | "test", "places") => {

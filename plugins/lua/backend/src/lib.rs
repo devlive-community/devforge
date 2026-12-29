@@ -5,6 +5,7 @@
 
 pub mod builtin;
 pub mod check;
+pub mod debugging;
 pub mod lex;
 pub mod programs;
 pub mod read;
@@ -31,6 +32,8 @@ use crate::programs::KIND;
 
 /// The language server's id in the manifest.
 const SERVER: &str = "lua";
+/// The implementation of the debug adapter.
+const DEBUGGER: &str = "debugger";
 /// The settings naming the user's own programs.
 const OWN_LUA: &str = "lua.interpreter";
 const OWN_SERVER: &str = "lua.server";
@@ -261,19 +264,22 @@ impl Plugin for LuaPlugin {
                 let args: RunArgs = parse(args)?;
                 lua(cx, &args.project).map(|_| Value::Null)
             }
-            ("script" | "test", "launch") => {
+            (DEBUGGER, "adapter") => debugging::adapter(),
+            ("script" | "test", "launch" | "debug") => {
                 let RunArgs {
                     project,
                     configuration: Configuration { options },
                     tests,
                 } = parse(args)?;
-                match implementation {
+                let data = std::env::var_os("DEVFORGE_PLUGIN_DATA").map(PathBuf::from);
+                let data = data.unwrap_or_else(std::env::temp_dir);
+                let launch = match implementation {
                     "script" => run::script(&project, &parse(options)?, &lua(cx, &project)?),
-                    _ => {
-                        let data = std::env::var_os("DEVFORGE_PLUGIN_DATA").map(PathBuf::from);
-                        let data = data.unwrap_or_else(std::env::temp_dir);
-                        run::tests(&project, &parse(options)?, &tests, &data)
-                    }
+                    _ => run::tests(&project, &parse(options)?, &tests, &data),
+                }?;
+                match method {
+                    "debug" => debugging::answer(launch, &data),
+                    _ => Ok(launch),
                 }
             }
             ("script" | "test", "places") => {

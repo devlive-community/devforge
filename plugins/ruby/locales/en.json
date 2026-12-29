@@ -1,6 +1,6 @@
 {
   "plugin.ruby.name": "Ruby",
-  "plugin.ruby.description": "Ruby: completion and navigation, mistakes as Ruby finds them, running files, and tests with Minitest, test-unit and RSpec",
+  "plugin.ruby.description": "Ruby: completion and navigation, mistakes as Ruby finds them, running and debugging files, and tests with Minitest, test-unit and RSpec",
   "settings.title": "Ruby",
   "settings.interpreter": "Ruby",
   "settings.interpreter.hint": "The ruby program to use. When empty, DevForge uses the first one on the PATH or where installers put it. A project can use another one in its SDK settings",
@@ -34,6 +34,7 @@
   "run.test.framework.rspec": "RSpec",
   "run.withoutBundler": "Without Bundler",
   "run.withoutBundlerHint": "Otherwise the gems of the nearest Gemfile are used, when there is one",
+  "debug.exceptions.raised": "All raised Ruby exceptions",
   "error.ruby.missing": "Ruby was not found on this computer. Install it, or choose a ruby program in the settings",
   "error.ruby.program-not-found": "The program {path} does not exist",
   "error.ruby.environment-invalid": "{entry} is not a NAME=value",

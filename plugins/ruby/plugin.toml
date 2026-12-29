@@ -76,6 +76,7 @@ description = "run.script.description"
 icon = "play"
 impl = "script"
 sdk = "ruby"
+debugger = "ruby"
 produces = true
 places = [".rb"]
 
@@ -98,6 +99,7 @@ description = "run.test.description"
 icon = "test"
 impl = "test"
 sdk = "ruby"
+debugger = "ruby"
 tests = true
 produces = true
 insteadOf = ["org.devlive.devforge.ruby/script"]
@@ -125,6 +127,13 @@ pattern = '^\s*(?:from |# )?(?<link>(?<file>(?:[A-Za-z]:)?[^\s:][^:]*\.(?:rb|rak
 [[extensions."org.devlive.devforge.platform.consoleFilter"]]
 id = "message"
 pattern = '^.*\[(?<link>(?<file>[^\[\]:]+\.rb):(?<line>\d+))\]'
+
+# The plugin's own debugger, which Ruby loads before the program.
+[[extensions."org.devlive.devforge.platform.debugAdapter"]]
+id = "ruby"
+type = "ruby"
+impl = "debugger"
+exceptions = [{ id = "raised", title = "debug.exceptions.raised", default = false }]
 
 [settings]
 

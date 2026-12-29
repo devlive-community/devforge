@@ -71,6 +71,7 @@ description = "run.script.description"
 icon = "play"
 impl = "script"
 sdk = "lua"
+debugger = "lua"
 produces = true
 places = [".lua"]
 
@@ -92,6 +93,7 @@ description = "run.test.description"
 icon = "test"
 impl = "test"
 tests = true
+debugger = "lua"
 produces = true
 insteadOf = ["org.devlive.devforge.lua/script"]
 places = [".lua"]
@@ -107,6 +109,12 @@ folder = { type = "string", default = "", "x-choices" = "directory", title = "ru
 program = { type = "string", default = "", "x-choices" = "file", title = "run.test.program", description = "run.test.programHint", "x-order" = 4 }
 arguments = { type = "array", items = { type = "string" }, default = [], title = "run.arguments", description = "run.oneArgumentPerLine", "x-order" = 5 }
 environment = { type = "array", items = { type = "string" }, default = [], title = "run.environment", description = "run.environmentHint", "x-order" = 6 }
+
+# The plugin's own debugger, which Lua runs before the program.
+[[extensions."org.devlive.devforge.platform.debugAdapter"]]
+id = "lua"
+type = "lua"
+impl = "debugger"
 
 # `lua: /work/a.lua:3: message`, and the lines of a traceback.
 [[extensions."org.devlive.devforge.platform.consoleFilter"]]

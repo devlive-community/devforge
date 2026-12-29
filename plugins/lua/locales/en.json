@@ -1,6 +1,6 @@
 {
   "plugin.lua.name": "Lua",
-  "plugin.lua.description": "Lua: completion and navigation, mistakes as Lua finds them, running files, and tests with busted",
+  "plugin.lua.description": "Lua: completion and navigation, mistakes as Lua finds them, running and debugging files, and tests with busted",
   "settings.title": "Lua",
   "settings.interpreter": "Lua",
   "settings.interpreter.hint": "The lua or luajit program to use. When empty, DevForge uses the first one on the PATH or where installers put it. A project can use another one in its SDK settings",

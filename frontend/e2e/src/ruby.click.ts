@@ -111,3 +111,43 @@ test("a Ruby file runs, and tests show as a tree", { skip: ruby }, async () => {
     await app.close();
   }
 });
+
+async function stopAt(page: Page, text: string): Promise<void> {
+  const line = await page.locator(".cm-line:visible", { hasText: text }).boundingBox();
+  const gutter = await page.locator(".cm-df-breakpoints:visible").boundingBox();
+  if (!line || !gutter) throw new Error("the line has no place");
+  await page.mouse.click(gutter.x + gutter.width / 2, line.y + line.height / 2);
+  await page.locator(".cm-df-breakpoint").first().waitFor();
+}
+
+test("a Ruby program and a test are debugged", { skip: ruby }, async () => {
+  const app = await open(FILES);
+  const { page } = app;
+  try {
+    await show(page, "order.rb");
+    await page.locator(".cm-line:visible", { hasText: "* count" }).waitFor(patient);
+    await stopAt(page, "* count");
+    await show(page, "main.rb");
+    await page.locator(".cm-df-runPlace:visible").first().click(patient);
+    await page.getByRole("menuitem", { name: /^Debug “main.rb”$/ }).click();
+    const variables = page.getByRole("list", { name: "Variables", exact: true });
+    await variables.getByText("count", { exact: true }).waitFor(patient);
+    await page.getByRole("button", { name: "Step Out" }).first().click();
+    await variables.getByText("order", { exact: true }).waitFor(patient);
+    await page.getByRole("button", { name: /^Resume/ }).first().click();
+    await variables.waitFor({ state: "detached", ...patient });
+    await page.getByRole("button", { name: "Run", exact: true }).last().click();
+    await page.getByText("total 42").first().waitFor(patient);
+
+    await show(page, "order_test.rb");
+    await page.locator(".cm-line:visible", { hasText: "class OrderTest" }).waitFor();
+    await page.locator(".cm-df-runPlace:visible").nth(1).click(patient);
+    await page.getByRole("menuitem", { name: /^Debug “/ }).click();
+    await variables.getByText("count", { exact: true }).waitFor(patient);
+    await page.getByRole("button", { name: /^Resume/ }).first().click();
+    await page.getByRole("button", { name: "Run", exact: true }).last().click();
+    await page.getByText("1 passed, 0 failed, 0 skipped of 1").waitFor(patient);
+  } finally {
+    await app.close();
+  }
+});

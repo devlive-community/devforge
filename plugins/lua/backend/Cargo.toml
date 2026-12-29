@@ -25,6 +25,7 @@ serde.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
+devforge-dap-bridge.workspace = true
 tempfile.workspace = true
 
 [lints]
