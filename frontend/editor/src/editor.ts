@@ -27,6 +27,8 @@ import { coverage, setCoverage, type CoverageLines } from "./coverage.ts";
 import { refreshRunResults, runPlaces, setRunPlaces, type RunPlace, type RunPlaceHandlers } from "./runPlaces.ts";
 import { lineMarkers, setLineMarkers, type LineMarkerHandlers, type LineMarkerInfo } from "./lineMarkers.ts";
 import { overview } from "./overview.ts";
+import { bracketColors } from "./bracketColors.ts";
+import { indentGuides } from "./indentGuides.ts";
 import { type ChangeHandlers, changeMarkers, gotoChange, rollbackChanges, rollbackSelected, setChangeBase } from "./changeMarkers.ts";
 import type { LineChange } from "./lineChanges.ts";
 import {
@@ -114,6 +116,10 @@ export interface EditorOptionsValues {
   colors: boolean;
   /** Whether problems, changes and search results are marked beside the scroll bar. */
   overview: boolean;
+  /** Whether lines show how deep the text is indented. */
+  indentGuides: boolean;
+  /** Whether brackets are colored by how deep they are. */
+  bracketColors: boolean;
 }
 
 export const DEFAULT_OPTIONS: EditorOptionsValues = {
@@ -126,6 +132,8 @@ export const DEFAULT_OPTIONS: EditorOptionsValues = {
   stickyLines: true,
   colors: true,
   overview: true,
+  indentGuides: true,
+  bracketColors: true,
 };
 
 /** The extensions for a set of editor settings; `tabs` for a file indented with tabs whatever they say. */
@@ -140,6 +148,8 @@ export function optionExtensions(options: EditorOptionsValues, tabs = false): Ex
     options.stickyLines ? stickyLines() : [],
     options.colors ? colorSwatches() : [],
     options.overview ? overview() : [],
+    options.indentGuides ? indentGuides() : [],
+    options.bracketColors ? bracketColors() : [],
   ];
 }
 

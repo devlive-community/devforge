@@ -290,12 +290,22 @@ fn platform_pages() -> Vec<(&'static str, &'static str, Value)> {
                         "title": "settings.editor.overview",
                         "description": "settings.editor.overviewHint", "x-order": 11
                     },
+                    "indentGuides": {
+                        "type": "boolean", "default": true,
+                        "title": "settings.editor.indentGuides",
+                        "description": "settings.editor.indentGuidesHint", "x-order": 12
+                    },
+                    "bracketColors": {
+                        "type": "boolean", "default": true,
+                        "title": "settings.editor.bracketColors",
+                        "description": "settings.editor.bracketColorsHint", "x-order": 13
+                    },
                     // The words the TODO window lists.
                     "todoWords": {
                         "type": "array", "items": { "type": "string", "minLength": 1 },
                         "default": ["TODO", "FIXME"],
                         "title": "settings.editor.todoWords",
-                        "description": "settings.editor.todoWordsHint", "x-order": 12
+                        "description": "settings.editor.todoWordsHint", "x-order": 14
                     }
                 }
             }),

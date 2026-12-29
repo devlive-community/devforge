@@ -21,6 +21,8 @@ const WATCHED = [
   "editor.stickyLines",
   "editor.colors",
   "editor.overview",
+  "editor.indentGuides",
+  "editor.bracketColors",
   "editor.inlineNotes",
   "editor.todoWords",
   "marketplace.notSuggested",
@@ -62,6 +64,8 @@ export function editorOptions(values: Record<string, unknown>): EditorOptionsVal
     stickyLines: pick("stickyLines", DEFAULT_OPTIONS.stickyLines, isBoolean),
     colors: pick("colors", DEFAULT_OPTIONS.colors, isBoolean),
     overview: pick("overview", DEFAULT_OPTIONS.overview, isBoolean),
+    indentGuides: pick("indentGuides", DEFAULT_OPTIONS.indentGuides, isBoolean),
+    bracketColors: pick("bracketColors", DEFAULT_OPTIONS.bracketColors, isBoolean),
   };
 }
 

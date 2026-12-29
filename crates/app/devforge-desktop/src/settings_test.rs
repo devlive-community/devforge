@@ -47,6 +47,8 @@ fn platform_pages_list_their_settings_in_order() {
             "editor.inlineNotes",
             "editor.colors",
             "editor.overview",
+            "editor.indentGuides",
+            "editor.bracketColors",
             "editor.todoWords"
         ]
     );
