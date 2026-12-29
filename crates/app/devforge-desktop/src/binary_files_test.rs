@@ -39,3 +39,14 @@ fn parts_are_read_up_to_the_end() {
     let error = part(dir.path(), 0, 1).expect_err("a folder");
     assert_eq!(error.code(), "file.not-a-file");
 }
+
+#[test]
+fn a_file_tells_when_it_was_written() {
+    let dir = tempfile::tempdir().expect("dir");
+    let path = dir.path().join("a.bin");
+    let time = std::time::UNIX_EPOCH + std::time::Duration::from_millis(1_700_000_000_000);
+    let file = File::create(&path).expect("file");
+    file.set_modified(time).expect("time");
+    assert_eq!(modified(&path), 1_700_000_000_000);
+    assert_eq!(modified(&dir.path().join("missing")), 0);
+}

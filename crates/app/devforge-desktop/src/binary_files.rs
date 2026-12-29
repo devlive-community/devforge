@@ -1,6 +1,6 @@
 //! Files that are not text. The page is told so instead of getting them as a document
 //! (`document.binary`), and reads their bytes in parts: `files/bytes {path, from, length}` →
-//! `{size, data}` (base64).
+//! `{size, modified, data}` (`modified` in milliseconds, `data` in base64).
 
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
@@ -69,12 +69,24 @@ pub fn refuse(path: &Path, known: bool) -> Result<()> {
     Ok(())
 }
 
+/// When the file at `path` was last written, in milliseconds; 0 when that is not known.
+fn modified(path: &Path) -> u64 {
+    std::fs::metadata(path)
+        .and_then(|about| about.modified())
+        .ok()
+        .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+        .and_then(|since| u64::try_from(since.as_millis()).ok())
+        .unwrap_or(0)
+}
+
 /// Adds `files/bytes` to `router`.
 pub fn serve(router: &mut Router) -> Result<()> {
     router.request("files/bytes", |params, _context| {
         let params: BytesParams = from_value(params)?;
-        let (size, bytes) = part(Path::new(&params.path), params.from, params.length)?;
-        Ok(json!({ "size": size, "data": BASE64.encode(bytes) }))
+        let path = Path::new(&params.path);
+        let modified = modified(path);
+        let (size, bytes) = part(path, params.from, params.length)?;
+        Ok(json!({ "size": size, "modified": modified, "data": BASE64.encode(bytes) }))
     })?;
     Ok(())
 }

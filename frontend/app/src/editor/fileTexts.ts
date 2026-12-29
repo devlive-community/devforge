@@ -8,9 +8,10 @@ import { errorText } from "../errors.ts";
 import { loadNamespaces } from "../i18n.ts";
 import { pluginFileUrl, sdkFor } from "../workbench/PluginModule.tsx";
 import { binaryFile } from "./binaryFile.ts";
+import { editorFor } from "./fileEditorFor.ts";
+import { useFileEditors } from "./fileEditors.ts";
 
-interface Wanted {
-  id: number;
+interface Source {
   path: string;
   size: number;
   plugin: string;
@@ -18,9 +19,13 @@ interface Wanted {
   module: string;
 }
 
+interface Wanted extends Source {
+  id: number;
+}
+
 const readers = new Map<string, Promise<ReadText>>();
 
-async function read({ path, size, plugin, version, module }: Wanted): Promise<string> {
+async function read({ path, size, plugin, version, module }: Source): Promise<string> {
   const code = `${plugin} ${version} ${module}`;
   let reader = readers.get(code);
   if (!reader) {
@@ -30,6 +35,18 @@ async function read({ path, size, plugin, version, module }: Wanted): Promise<st
     reader.catch(() => readers.delete(code));
   }
   return (await reader)(binaryFile(path, path.split(/[\\/]/).pop() ?? path, size));
+}
+
+/** What gives the text of the file at `path`, if a plugin does; it rejects with an error to show. */
+export function readerOf(path: string): (() => Promise<string>) | null {
+  const editor = editorFor(useFileEditors.getState().editors, path, true);
+  if (!editor?.textModule) return null;
+  const { plugin, version, textModule: module } = editor;
+  return async () => {
+    const client = await core();
+    const { size } = (await client?.request<{ size: number }>("files/bytes", { path, from: 0, length: 0 })) ?? { size: 0 };
+    return read({ path, size, plugin, version, module });
+  };
 }
 
 async function answer(wanted: Wanted): Promise<void> {

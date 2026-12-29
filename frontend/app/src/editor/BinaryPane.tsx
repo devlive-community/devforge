@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 import { PluginModule } from "../workbench/PluginModule.tsx";
 import { binaryFile } from "./binaryFile.ts";
 import { useFileEditor } from "./fileEditors.ts";
+import { useFreshSize } from "./freshSize.ts";
 import type { Tab } from "./layout.ts";
 import { openAsText } from "./store.ts";
 
@@ -15,7 +16,9 @@ export function BinaryPane({ group, tab, visible, focus }: { group: string; tab:
   const { t } = useTranslation();
   const box = useRef<HTMLDivElement>(null);
   const editor = useFileEditor(tab.document.path, true);
-  const given = useMemo(() => ({ file: binaryFile(tab.document.path, tab.document.name, tab.binary ?? 0) }), [tab.document.path, tab.binary]);
+  const { size, turn } = useFreshSize(tab.document.path, tab.binary ?? 0, visible);
+  // Another one once the file has changed on disk, so that the viewer reads it anew.
+  const given = useMemo(() => ({ file: binaryFile(tab.document.path, tab.document.name, size) }), [tab.document.path, size, turn]);
   useEffect(() => {
     if (visible && focus && !box.current?.contains(document.activeElement)) box.current?.focus();
   }, [visible, focus]);
@@ -28,7 +31,7 @@ export function BinaryPane({ group, tab, visible, focus }: { group: string; tab:
           <Empty
             icon={<FileQuestion size={32} strokeWidth={1.5} />}
             title={t("editor.binary")}
-            description={t("editor.binaryHint", { size: tab.binary ?? 0 })}
+            description={t("editor.binaryHint", { size })}
             action={<Button onClick={() => void openAsText(group, tab.key)}>{t("editor.openAsText")}</Button>}
           />
         </div>

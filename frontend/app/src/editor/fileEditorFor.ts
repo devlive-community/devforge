@@ -9,6 +9,8 @@ export interface FileEditorInfo {
   module: string;
   /** For files that are not text. */
   binary?: boolean;
+  /** What gives the text of such a file. */
+  textModule?: string;
 }
 
 /**
