@@ -113,6 +113,10 @@ With the **PDF Viewer** plugin from the marketplace, PDF documents open as their
 
 The AI reads PDF documents too: mention one with `@file`, or let the AI Agent open it with its file tool. **Ask the Agent** in the viewer adds the selected text, the page shown as a picture, or the whole document to your next message. Of a document outside the project, the text is attached, up to 256 KB. For scanned pages and drawings, which have no text, use the picture; the model must accept pictures.
 
+Font files (`.ttf`, `.otf`, `.woff`, `.woff2`) open in the Font Viewer plugin, from the marketplace. It shows text you type in several sizes, says which of its characters the font lacks, and lists every character in the font. Find one by typing it or its number, such as `U+4E2D`. Fonts with axes, such as weight, have a field for each. WOFF2 files show the usual characters only.
+
+Sound and video files play in the Media Player plugin, also from the marketplace. Which formats play depends on the system. Choose the speed, repeat the file, or select **Give this picture to the Agent** to ask about the frame shown. Files of more than 512 MB are not played.
+
 ## Translations
 
 `.properties` files that differ only in their language, such as `messages.properties` and `messages_zh_CN.properties`, show beside each other in the **Translations** window. So do JSON and YAML files named after their language in a folder such as `locales` or `i18n`: `locales/en.json`, `locales/en/common.json`, or `messages.en.yml`. Keys of nested maps are joined by dots. What a language lacks is marked; **Only missing** hides the rest. Click a text to change it: Enter keeps it, Escape does not, Shift+Enter starts a new line, and an emptied text is taken out of that language. **Add Key** and **Add Language** add to the files, and each change can be undone. If a file already writes characters as `\uXXXX`, so do changes to it.
