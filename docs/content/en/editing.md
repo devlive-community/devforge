@@ -427,6 +427,8 @@ The line below the model shows how full its context is. Click it to set the size
 
 Calls, sub-agents and the whole task show how long they run. The **Trace** button above the session lists every request to the model, call and sub-agent of a task, with its tokens and how long it took.
 
+While an answer comes in, its speed is estimated beside the running time. Afterwards you see the tokens per second, how long the first token took, and how much of the input came from the service’s cache; the trace has the speed and the cache’s share of each request, and AI Chat shows them below each answer. The speed is measured from the first token to the last. It is too high for a service that counts thinking but does not send it.
+
 ### Rules for a project
 
 Put an `AGENTS.md` file into the project's root folder to tell the agent how to work there: how to build and test, which conventions count, what to leave alone. It goes along with every task. An `AGENTS.md` in a folder below counts for the files in that folder and goes along once the agent has to do with one of them.
