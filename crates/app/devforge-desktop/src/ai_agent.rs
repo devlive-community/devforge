@@ -37,6 +37,7 @@ use crate::ai_agent_changes::{AgentChanges, ChangedFile};
 use crate::ai_context::{AiContext, Mention};
 use crate::ai_egress::{Egress, Exchange};
 use crate::ai_hooks::{FAILED as HOOK_FAILED, When};
+use crate::ai_pace::Pace;
 use crate::ai_subagents::asked_from;
 use crate::ai_tools::{AgentTool, Progress, ProgressState, TextReader, ToolAnswer, ToolCx};
 use crate::sessions::{Listeners, from_value, lock, to_value};
@@ -1278,23 +1279,28 @@ impl Agents {
     }
 
     /// Sends a request with `send` and keeps a `request` step of it: the model, how long it
-    /// took (`ms`), the tokens, and `about`, whose it was.
+    /// took (`ms`) and its first token (`first`), the tokens, and `about`, whose it was. `send`
+    /// is given what the answer goes through on its way to `sink`.
     pub(crate) fn traced(
         &self,
         session: i64,
         route: &Route,
         about: Value,
-        send: impl FnOnce() -> Result<Response>,
+        sink: &mut dyn FnMut(&Delta),
+        send: impl FnOnce(&mut dyn FnMut(&Delta)) -> Result<Response>,
     ) -> Result<Response> {
-        let began = std::time::Instant::now();
-        let sent = send();
+        let mut pace = Pace::start();
+        let sent = send(&mut |delta| {
+            pace.hear(delta);
+            sink(delta);
+        });
         let mut step = json!({
             "kind": "request",
             "provider": route.provider,
             "model": route.model,
-            "ms": u64::try_from(began.elapsed().as_millis()).unwrap_or(u64::MAX),
         });
         if let Some(fields) = step.as_object_mut() {
+            pace.tell(fields);
             match &sent {
                 Ok(response) => fields.insert("usage".into(), json!(response.usage)),
                 Err(error) => fields.insert("failed".into(), json!(error.code())),
@@ -2191,16 +2197,17 @@ impl RunHost {
         let blind = pictured(request) && !self.agents.looks(&self.route);
         let blind = blind.then(|| without_pictures(request.clone()));
         let request = blind.as_ref().unwrap_or(request);
-        self.agents.traced(self.session, &self.route, about, || {
-            self.agents.exchange(
-                &self.workspace,
-                &self.route,
-                &self.files,
-                request,
-                &self.token,
-                sink,
-            )
-        })
+        self.agents
+            .traced(self.session, &self.route, about, sink, |sink| {
+                self.agents.exchange(
+                    &self.workspace,
+                    &self.route,
+                    &self.files,
+                    request,
+                    &self.token,
+                    sink,
+                )
+            })
     }
 }
 

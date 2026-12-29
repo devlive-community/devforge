@@ -14,6 +14,8 @@ export interface TraceRow {
   /** None while it runs. */
   to?: number;
   usage?: Tokens;
+  /** When the first token of a request came, in milliseconds after it began. */
+  first?: number;
   failed: boolean;
 }
 
@@ -76,6 +78,7 @@ function requestRow(step: RequestStep, depth: number): TraceRow {
     from: to - step.ms,
     to,
     ...(step.usage ? { usage: step.usage } : {}),
+    ...(step.first === undefined ? {} : { first: step.first }),
     failed: step.failed !== undefined,
   };
 }

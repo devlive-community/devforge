@@ -2476,6 +2476,15 @@
     "noticeHint": "Upload this notice to the license portal to free the seat for another machine."
   },
   "ai": {
+    "pace": {
+      "speed": "{speed} tokens/s",
+      "about": "about {speed}",
+      "first": "first token after {seconds} s",
+      "cached": "{share} from cache",
+      "cachedHint": "How much of the input came from the service’s cache",
+      "hint": "The speed is that between the first and the last token. It is too high where the service counts thinking but does not send it. The cache’s share is what the service tells.",
+      "liveHint": "Guessed from the text so far; the service tells the tokens at the end"
+    },
     "mentions": {
       "file": "File",
       "list": "What can be mentioned",

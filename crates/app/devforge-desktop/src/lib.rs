@@ -30,6 +30,7 @@ mod ai_ide_tools;
 mod ai_installed;
 mod ai_mcp;
 mod ai_mcp_offers;
+mod ai_pace;
 mod ai_paths;
 mod ai_personal;
 mod ai_plugin_tools;

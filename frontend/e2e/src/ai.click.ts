@@ -430,6 +430,38 @@ test("what a mention could name is offered while it is typed", async () => {
   }
 });
 
+test("the agent and the chat tell how fast the model answers and what came from the cache", async () => {
+  const { server, url } = await model(() => ({ delta: { role: "assistant", content: "Answered" }, finish: "stop", slowly: 30, cached: 617 }));
+  const app = await open({ "a.txt": "x\n" }, { settings: settings(url) });
+  const { page } = app;
+  try {
+    await page.getByRole("button", { name: "AI Agent", exact: true }).click();
+    const agent = page.getByRole("region", { name: "AI Agent", exact: true });
+    const task = agent.getByRole("textbox", { name: "Task" });
+    await task.fill("Say something");
+    await task.press("Enter");
+    await agent.getByText(/^about [\d.]+ tokens\/s$/).waitFor({ timeout: 20_000 });
+    // 30 tokens in the three seconds after the first.
+    await agent.getByText(/^(9|10|8)(\.\d)? tokens\/s · first token after [\d.]+ s · 50% from cache$/).waitFor({ timeout: 20_000 });
+    await agent.getByRole("button", { name: "Trace" }).click();
+    const trace = page.getByRole("dialog", { name: "Trace" });
+    await trace.getByRole("listitem").getByText("50%", { exact: true }).waitFor({ timeout: 20_000 });
+    await trace.getByRole("listitem").getByText(/tokens\/s$/).waitFor({ timeout: 20_000 });
+    await trace.getByRole("button", { name: "Close" }).click();
+
+    await page.getByRole("button", { name: "AI Chat", exact: true }).click();
+    const chat = page.getByRole("region", { name: "AI Chat", exact: true });
+    const question = chat.getByRole("textbox").first();
+    await question.fill("Say something");
+    await question.press("Enter");
+    await chat.getByText(/tokens\/s · first token after [\d.]+ s · 50% from cache$/).waitFor({ timeout: 20_000 });
+    await chat.getByText("1234 in · 30 out").waitFor({ timeout: 20_000 });
+  } finally {
+    await app.close();
+    server.close();
+  }
+});
+
 test("a session is given another model and tells what it took", async () => {
   const asked: string[] = [];
   const { server, url } = await model((request) => {

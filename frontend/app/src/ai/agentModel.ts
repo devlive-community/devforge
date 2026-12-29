@@ -48,6 +48,8 @@ export interface ModelRequest {
   provider?: string;
   model: string;
   ms: number;
+  /** When its first token came, in milliseconds after it began; requests of before have none. */
+  first?: number;
   usage?: Tokens;
   failed?: string;
   summary?: boolean;

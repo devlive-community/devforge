@@ -20,7 +20,7 @@ use devforge_ai::agent::{
     Answer, Budget, Call, Check, Decision, Finish, Host, Outcome, Risk, Step, ToolSpec,
 };
 use devforge_ai::model::{Block, Message, Options, Request, Response, Role, SystemPart, ToolDef};
-use devforge_ai::{AgentMode, Ignore, Route, builtin_decision};
+use devforge_ai::{AgentMode, Delta, Ignore, Route, builtin_decision};
 use devforge_base::{CancellationToken, Error, Result};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -354,16 +354,19 @@ impl Host for Scout {
     fn send(&mut self, request: &Request) -> Result<Response> {
         let asker = &self.asker;
         let about = json!({ "id": asker.call, "index": self.index });
-        asker.agents.traced(asker.session, &asker.route, about, || {
-            asker.agents.exchange(
-                &asker.workspace,
-                &asker.route,
-                &self.files,
-                request,
-                &asker.token,
-                &mut |_| {},
-            )
-        })
+        let heard = &mut |_: &Delta| {};
+        asker
+            .agents
+            .traced(asker.session, &asker.route, about, heard, |sink| {
+                asker.agents.exchange(
+                    &asker.workspace,
+                    &asker.route,
+                    &self.files,
+                    request,
+                    &asker.token,
+                    sink,
+                )
+            })
     }
 
     fn summarize(&mut self, request: &Request) -> Result<Response> {

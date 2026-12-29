@@ -50,6 +50,8 @@ import { SlashList } from "./SlashList.tsx";
 import { McpDialog } from "./McpDialog.tsx";
 import { ContextMeter } from "./ContextMeter.tsx";
 import { Elapsed } from "./Elapsed.tsx";
+import { LivePace, PaceText } from "./Pace.tsx";
+import { lastRequests } from "./pace.ts";
 import { TraceDialog } from "./TraceDialog.tsx";
 import { beganAt } from "./trace.ts";
 import { openMcp } from "./mcpStore.ts";
@@ -514,6 +516,7 @@ function UsageLine({ session, steps }: { session: Session | undefined; steps: re
   const prices = useSettings((state) => state.values["ai.prices"]);
   const usage = useMemo(() => session?.usage ?? usageOf(steps), [session, steps]);
   const spent = useMemo(() => spentOn(steps, pricesOf(prices)), [steps, prices]);
+  const requests = useMemo(() => lastRequests(steps), [steps]);
   if (!sent(usage.total)) return null;
   const short = new Intl.NumberFormat(i18n.language, { notation: "compact", maximumFractionDigits: 1 });
   const told = ({ last, total }: Session["usage"], which: "last" | "total") => {
@@ -527,6 +530,8 @@ function UsageLine({ session, steps }: { session: Session | undefined; steps: re
       {told(usage, "last")}
       {more ? ` · ${told(usage, "total")}` : null}
       {spent ? ` · ${t("ai.agent.usage.cost", { amount: moneyText(spent, i18n.language) })}` : null}
+      <br />
+      <PaceText requests={requests} usage={usage.last} />
     </p>
   );
 }
@@ -846,6 +851,7 @@ export function AgentPanel() {
             <p className="flex items-center gap-1.5 text-[11px] text-fg-subtle">
               {t("ai.agent.running")}
               <Elapsed from={beganAt(steps)} />
+              <LivePace draft={draft} />
             </p>
           ) : null}
           <div ref={end} />

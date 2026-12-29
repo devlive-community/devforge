@@ -7,8 +7,11 @@ import { useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { duration } from "../tasks/model.ts";
+import type { Tokens } from "./agentModel.ts";
 import { useAgent } from "./agentStore.ts";
 import { useNow } from "./Elapsed.tsx";
+import { PaceText, usePaceTexts } from "./Pace.tsx";
+import { cachedShare, speedOf } from "./pace.ts";
 import { totalsOf, traceOf, type TraceRow } from "./trace.ts";
 
 const ICONS: Record<TraceRow["kind"], ReactNode> = {
@@ -21,8 +24,20 @@ const ICONS: Record<TraceRow["kind"], ReactNode> = {
 /** Tenths of a second matter here: most calls take less than one. */
 const took = (ms: number) => (ms < 10_000 ? `${(Math.max(0, ms) / 1000).toFixed(1)}s` : duration(ms));
 
+/** The requests among `rows` with their times, as the speed is told from. */
+const timed = (rows: readonly TraceRow[]) =>
+  rows.flatMap(({ kind, from, to, first, usage }) =>
+    (kind === "request" || kind === "summary") && to !== undefined ? [{ ms: to - from, ...(first === undefined ? {} : { first }), ...(usage ? { usage } : {}) }] : [],
+  );
+
+const usageIn = (rows: readonly TraceRow[]): Tokens => {
+  const sum = (key: keyof Tokens) => rows.reduce((all, row) => all + (row.usage?.[key] ?? 0), 0);
+  return { input: sum("input"), output: sum("output"), cacheRead: sum("cacheRead"), cacheWrite: sum("cacheWrite") };
+};
+
 export function TraceDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { t, i18n } = useTranslation();
+  const texts = usePaceTexts();
   const steps = useAgent((state) => state.steps);
   const tasks = useMemo(() => (open ? traceOf(steps) : []), [open, steps]);
   // The newest, until another is chosen.
@@ -72,11 +87,16 @@ export function TraceDialog({ open, onClose }: { open: boolean; onClose: () => v
                   input: short.format(totals.input),
                   output: short.format(totals.output),
                 })}
+                {" · "}
+                <PaceText requests={timed(task.rows)} usage={usageIn(task.rows)} />
               </span>
             </div>
             <ScrollArea className="min-h-0 flex-1 rounded-control border border-border">
               <ul aria-label={t("ai.agent.trace.title")} className="py-1 text-xs">
-                {task.rows.map((row, i) => (
+                {task.rows.map((row, i) => {
+                  const cached = row.usage ? cachedShare(row.usage) : null;
+                  const speed = speedOf(timed([row]));
+                  return (
                   <li key={i} className="flex h-6 items-center gap-2 px-2 hover:bg-hover">
                     <span className="flex min-w-0 flex-1 items-center gap-1.5" style={{ paddingLeft: row.depth * 16 }}>
                       <span role="img" aria-label={t(`ai.agent.trace.kinds.${row.kind}`)} title={t(`ai.agent.trace.kinds.${row.kind}`)} className="shrink-0 text-fg-muted">
@@ -92,7 +112,13 @@ export function TraceDialog({ open, onClose }: { open: boolean; onClose: () => v
                     <span className="w-24 shrink-0 text-right text-fg-muted tabular-nums">
                       {row.usage ? `${short.format(row.usage.input + row.usage.cacheRead + row.usage.cacheWrite)} → ${short.format(row.usage.output)}` : null}
                     </span>
-                    <span aria-hidden className="relative h-2 w-40 shrink-0 rounded-sm bg-hover">
+                    <span className="w-10 shrink-0 text-right text-fg-muted tabular-nums" title={t("ai.pace.cachedHint")}>
+                      {cached === null ? null : texts.share(cached)}
+                    </span>
+                    <span className="w-24 shrink-0 text-right text-fg-muted tabular-nums" title={row.first === undefined ? undefined : texts.first(row.first)}>
+                      {speed === null ? null : texts.speed(speed)}
+                    </span>
+                    <span aria-hidden className="relative h-2 w-28 shrink-0 rounded-sm bg-hover">
                       <span
                         className={cn("absolute inset-y-0 min-w-0.5 rounded-sm", row.failed ? "bg-danger" : row.kind === "call" ? "bg-success" : row.kind === "sub" ? "bg-warning" : "bg-primary")}
                         style={{ left: `${((row.from - task.from) / whole) * 100}%`, width: `${(((row.to ?? end) - row.from) / whole) * 100}%` }}
@@ -100,7 +126,8 @@ export function TraceDialog({ open, onClose }: { open: boolean; onClose: () => v
                     </span>
                     <span className="w-14 shrink-0 text-right text-fg tabular-nums">{took((row.to ?? end) - row.from)}</span>
                   </li>
-                ))}
+                  );
+                })}
               </ul>
             </ScrollArea>
           </>

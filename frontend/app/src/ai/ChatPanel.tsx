@@ -13,7 +13,10 @@ import { useMentioning } from "./MentionList.tsx";
 import { fileDrop, openPlace } from "./files.ts";
 import { Markdown } from "./Markdown.tsx";
 import { Said } from "./Said.tsx";
+import type { Tokens } from "./agentModel.ts";
+import { sent } from "./agentRoutes.ts";
 import { draftBlocks, questionText, type Block } from "./model.ts";
+import { LivePace, PaceText } from "./Pace.tsx";
 import {
   ask,
   deleteConversation,
@@ -99,12 +102,15 @@ function QuestionMeta({ meta }: { meta: Record<string, unknown> | null }) {
 function AnswerMeta({ meta }: { meta: Record<string, unknown> | null }) {
   const { t } = useTranslation();
   if (!meta) return null;
-  const usage = meta.usage as { input?: number; output?: number } | undefined;
+  const told = meta.usage as Partial<Tokens> | undefined;
+  const usage: Tokens = { input: told?.input ?? 0, output: told?.output ?? 0, cacheRead: told?.cacheRead ?? 0, cacheWrite: told?.cacheWrite ?? 0 };
+  const timed = typeof meta.ms === "number" ? [{ ms: meta.ms, usage, ...(typeof meta.first === "number" ? { first: meta.first } : {}) }] : [];
   const redactions = Object.values((meta.redactions as Record<string, number> | undefined) ?? {}).reduce((a, b) => a + b, 0);
   return (
     <div className="flex flex-wrap gap-x-2 text-[11px] text-fg-subtle">
       <span>{String(meta.model ?? "")}</span>
-      {usage?.input ? <span>{t("ai.chat.tokens", { input: usage.input, output: usage.output ?? 0 })}</span> : null}
+      {sent(usage) ? <span>{t("ai.chat.tokens", { input: sent(usage), output: usage.output })}</span> : null}
+      {sent(usage) ? <PaceText requests={timed} usage={usage} /> : null}
       {meta.stopped ? <span>{t("ai.chat.stopped")}</span> : null}
       {meta.fellBackFrom ? <span>{t("ai.chat.fellBack", { model: String(meta.fellBackFrom) })}</span> : null}
       {redactions > 0 ? <span className="text-warning">{t("ai.chat.redacted", { count: redactions })}</span> : null}
@@ -225,6 +231,9 @@ export function ChatPanel() {
           {busy && draft ? (
             <div className="flex flex-col gap-1 text-[13px] text-fg">
               {Object.keys(draft.blocks).length ? <Blocks blocks={draftBlocks(draft)} /> : <Spinner />}
+              <span className="text-[11px] text-fg-subtle">
+                <LivePace draft={draft} />
+              </span>
             </div>
           ) : null}
           <div ref={end} />

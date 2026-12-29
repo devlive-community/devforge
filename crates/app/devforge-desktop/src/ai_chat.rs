@@ -24,6 +24,7 @@ use serde_json::{Value, json};
 
 use crate::ai_context::{AiContext, Mention};
 use crate::ai_egress::{Egress, Exchange};
+use crate::ai_pace::Pace;
 use crate::sessions::{Listeners, from_value, lock, to_value};
 
 const NAMESPACE: &str = "ai-chat";
@@ -456,6 +457,7 @@ impl Chat {
     ) {
         let listeners = Arc::clone(&self.listeners);
         let mut accumulator = devforge_ai::Accumulator::new();
+        let mut pace = Pace::start();
         let outcome = self.egress.send(
             &self.ai,
             exchange,
@@ -463,6 +465,7 @@ impl Chat {
             request,
             token,
             &mut |delta: &Delta| {
+                pace.hear(delta);
                 let _ = accumulator.push(delta.clone());
                 listeners.notify(
                     DELTA,
@@ -471,7 +474,7 @@ impl Chat {
             },
         );
         lock(&self.running).remove(&conversation);
-        let (content, meta, error) = match outcome {
+        let (content, mut meta, error) = match outcome {
             Ok(sent) => (
                 sent.response.message.content.clone(),
                 answer_meta(
@@ -507,6 +510,9 @@ impl Chat {
                 )
             }
         };
+        if let Some(fields) = meta.as_object_mut() {
+            pace.tell(fields);
+        }
         let message = if content.is_empty() {
             None
         } else {
