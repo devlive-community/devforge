@@ -174,9 +174,13 @@ export function KeymapPage() {
   const [query, setQuery] = useState("");
   const [recording, setRecording] = useState<string | null>(null);
 
+  const asked = useRef(0);
   const load = useCallback(async () => {
+    const own = ++asked.current;
     try {
-      setView(await call<KeymapView>("keymap/get"));
+      const found = await call<KeymapView>("keymap/get");
+      // An answer from before the last change may come after the one that follows it.
+      if (own === asked.current) setView(found);
     } catch (reason) {
       toast({ title: errorText(reason), tone: "danger" });
     }
