@@ -40,5 +40,13 @@
   "template.interface": "C# Interface…",
   "template.enum": "C# Enum…",
   "template.struct": "C# Struct…",
-  "template.record": "C# Record…"
+  "template.record": "C# Record…",
+  "settings.debugger": "Debugger",
+  "settings.debugger.hint": "The netcoredbg program. When empty, DevForge uses the one on the PATH, or asks to download it when you debug for the first time",
+  "task.prepare": "Preparing {name}",
+  "download.debugger": "Debugs .NET programs and tests",
+  "debug.exceptions.unhandled": "Exceptions your code does not handle",
+  "debug.exceptions.all": "All thrown exceptions",
+  "error.csharp.debugger-missing": "The downloaded debugger is incomplete. Try again, or choose a netcoredbg program in the settings",
+  "error.csharp.debug-one-project": "The tests of one project can be debugged at a time. Choose a test project in the run configuration"
 }

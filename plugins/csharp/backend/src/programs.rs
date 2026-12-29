@@ -96,6 +96,11 @@ pub fn dotnet(own: &str) -> Result<PathBuf> {
         .ok_or_else(|| Error::new("csharp.program-not-found").with("path", own))
 }
 
+/// Every netcoredbg on the `PATH`.
+pub fn debuggers() -> Vec<PathBuf> {
+    chosen::on_path(&[crate::debugging::PROGRAM])
+}
+
 /// Every language server of this computer.
 pub fn servers() -> Vec<PathBuf> {
     let mut found = chosen::on_path(&[SERVER]);

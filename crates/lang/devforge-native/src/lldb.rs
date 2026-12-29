@@ -139,11 +139,30 @@ pub fn serve(
     debugged: &Debugged,
     written: Option<&mut Written<'_>>,
 ) -> std::io::Result<i32> {
+    let mut adapter = Command::new(lldb);
+    adapter.envs(debugged.env.iter().cloned());
+    let debugged = debugged.clone();
+    serve_with(
+        port,
+        adapter,
+        move |message| told(&debugged, message),
+        written,
+    )
+}
+
+/// Has the debug `adapter`, a program that speaks through its standard streams, work for the IDE,
+/// which connects to `port`; the exit code of the program. `told` puts what is known by now into
+/// what the IDE asks. `written` takes what the program writes, which the IDE is not told then.
+pub fn serve_with(
+    port: u16,
+    mut adapter: Command,
+    told: impl Fn(Value) -> Value + Send + 'static,
+    written: Option<&mut Written<'_>>,
+) -> std::io::Result<i32> {
     let listener = TcpListener::bind(("127.0.0.1", port))?;
     println!("{}", ready(port));
     let (ide, _) = listener.accept()?;
-    let mut adapter = Command::new(lldb)
-        .envs(debugged.env.iter().cloned())
+    let mut adapter = adapter
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()?;
@@ -151,11 +170,10 @@ pub fn serve(
         return Err(std::io::Error::other("the debugger has no streams"));
     };
     let asked = ide.try_clone()?;
-    let debugged = debugged.clone();
     std::thread::spawn(move || {
         let mut asked = BufReader::new(asked);
         while let Ok(Some(message)) = read_message(&mut asked) {
-            if write_message(&mut to, &told(&debugged, message)).is_err() {
+            if write_message(&mut to, &told(message)).is_err() {
                 break;
             }
         }

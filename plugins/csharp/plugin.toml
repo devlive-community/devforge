@@ -70,6 +70,7 @@ description = "run.program.description"
 icon = "play"
 impl = "program"
 sdk = "dotnet"
+debugger = "coreclr"
 produces = true
 places = [".cs"]
 addresses = ["(?P<scheme>https?)://(?:localhost|127\\.0\\.0\\.1|0\\.0\\.0\\.0|\\[::1?\\]):(?P<port>\\d+)(?P<path>/[^\\s\"'\\x1b]*)?"]
@@ -91,6 +92,7 @@ description = "run.test.description"
 icon = "test"
 impl = "test"
 sdk = "dotnet"
+debugger = "coreclr"
 tests = true
 produces = true
 places = [".cs"]
@@ -105,6 +107,16 @@ filter = { type = "string", default = "", title = "run.test.filter", description
 configuration = { type = "string", default = "", title = "run.configuration", description = "run.configurationHint", "x-order" = 3 }
 arguments = { type = "array", items = { type = "string" }, default = [], title = "run.test.options", description = "run.test.optionsHint", "x-order" = 4 }
 environment = { type = "array", items = { type = "string" }, default = [], title = "run.environment", description = "run.environmentHint", "x-order" = 5 }
+
+# netcoredbg, which the plugin's program starts once there is something to debug.
+[[extensions."org.devlive.devforge.platform.debugAdapter"]]
+id = "netcoredbg"
+type = "coreclr"
+impl = "debugger"
+exceptions = [
+  { id = "user-unhandled", title = "debug.exceptions.unhandled", default = true },
+  { id = "all", title = "debug.exceptions.all", default = false },
+]
 
 # `/work/Shop.cs(12,5): error CS0103: …`, and the frames of a trace, in any language:
 # `   at Shop.Order.Total() in /work/Shop.cs:line 12`.
@@ -135,6 +147,15 @@ x-detect = "settings"
 default = ""
 title = "settings.server"
 description = "settings.server.hint"
+
+[[settings.properties]]
+key = "debugger"
+type = "string"
+x-choices = "file"
+x-detect = "settings"
+default = ""
+title = "settings.debugger"
+description = "settings.debugger.hint"
 
 # What New in the project view makes.
 [[extensions."org.devlive.devforge.platform.actionGroup"]]
@@ -182,3 +203,55 @@ extension = "cs"
 icon = "file-code"
 group = "ProjectView.Popup.New.Csharp"
 body = "public record $NAME$($END$);\n"
+
+# Downloaded when something is debugged first, once the user agrees.
+
+[[resources]]
+id = "debugger"
+version = "3.2.0-1092"
+kind = "archive"
+platform = "macos-aarch64"
+url = "https://github.com/Samsung/netcoredbg/releases/download/3.2.0-1092/netcoredbg-osx-arm64.zip"
+sha256 = "f4fa33b3ff874910cc184b4bb3b9c56d0abdf5c6521cee0b144d7c6e4a6e59ea"
+size = 3389504
+license = "MIT"
+
+[[resources]]
+id = "debugger"
+version = "3.1.3-1062"
+kind = "archive"
+platform = "macos-x86_64"
+url = "https://github.com/Samsung/netcoredbg/releases/download/3.1.3-1062/netcoredbg-osx-amd64.tar.gz"
+sha256 = "49459b066836b6a452f418501d7ecab57bcd7e60d8464faac21ff70b496b8634"
+size = 3479468
+license = "MIT"
+
+[[resources]]
+id = "debugger"
+version = "3.2.0-1092"
+kind = "archive"
+platform = "linux-x86_64"
+url = "https://github.com/Samsung/netcoredbg/releases/download/3.2.0-1092/netcoredbg-linux-amd64.tar.gz"
+sha256 = "080eb3b2d2152465f599d3b33d1ee6e747794e11cc0a3773ec689f5e5f2c5afa"
+size = 3510717
+license = "MIT"
+
+[[resources]]
+id = "debugger"
+version = "3.2.0-1092"
+kind = "archive"
+platform = "linux-aarch64"
+url = "https://github.com/Samsung/netcoredbg/releases/download/3.2.0-1092/netcoredbg-linux-arm64.tar.gz"
+sha256 = "065ff49badec8a695dbea2de6ab6a330c774a191e426a217ab8cc05250627ccb"
+size = 3424271
+license = "MIT"
+
+[[resources]]
+id = "debugger"
+version = "3.2.0-1092"
+kind = "archive"
+platform = "windows-x86_64"
+url = "https://github.com/Samsung/netcoredbg/releases/download/3.2.0-1092/netcoredbg-win64.zip"
+sha256 = "3c410a45fa502415203a94fcb88654af65bf8e3dac158a5527a722e7a6b9274a"
+size = 3524161
+license = "MIT"

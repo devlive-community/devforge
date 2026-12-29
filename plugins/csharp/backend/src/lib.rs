@@ -4,6 +4,7 @@
 //! installed with `dotnet tool install` when the user asks, and is asked before the plugin
 //! itself.
 
+pub mod debugging;
 pub mod lex;
 pub mod metadata;
 pub mod programs;
@@ -22,16 +23,18 @@ use std::time::{Duration, SystemTime};
 use devforge_base::{Error, Result};
 use devforge_classes::{File, World, service, structure};
 use devforge_native::chosen::{asked, chosen, detected};
+use devforge_native::lldb;
 use devforge_native::sdk::{self, REGISTRY, REGISTRY_TIMEOUT};
 use devforge_process_sdk::project_files::ProjectFiles;
 use devforge_process_sdk::{
-    Cx, Host, NOTICE_ACTION, NOTICE_DISMISSED, PROJECT_OPENED, Plugin, SERVICE_NOTE,
-    SETTINGS_CHANGED, TASK_CANCELLED,
+    Component, Cx, DOWNLOAD_TIMEOUT, Host, NOTICE_ACTION, NOTICE_DISMISSED, PROJECT_OPENED, Plugin,
+    SERVICE_NOTE, SETTINGS_CHANGED, TASK_CANCELLED, TASK_RETRY,
 };
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
+use crate::debugging::Debugger;
 use crate::programs::{DOTNET, KIND};
 
 /// The language server's id in the manifest.
@@ -39,6 +42,9 @@ const SERVER: &str = "csharp-ls";
 /// The settings naming the user's own programs.
 const OWN_DOTNET: &str = "csharp.dotnet";
 const OWN_SERVER: &str = "csharp.server";
+const OWN_DEBUGGER: &str = "csharp.debugger";
+/// The resource netcoredbg is, and the task that downloads it.
+const DEBUGGER: &str = "debugger";
 /// The notice that offers to install the language server, the task that does, and its button.
 const NOTICE: &str = "install-csharp-ls";
 const INSTALL: &str = "install";
@@ -75,6 +81,8 @@ struct State {
     /// The `dotnet` each project uses, until something changes.
     used: Mutex<HashMap<PathBuf, PathBuf>>,
     server: Mutex<Installing>,
+    /// Held while the debugger is downloaded, so that it is only once.
+    fetching: Mutex<()>,
 }
 
 #[derive(Debug, Clone)]
@@ -92,6 +100,7 @@ impl Default for CsharpPlugin {
             libraries: Mutex::default(),
             used: Mutex::default(),
             server: Mutex::default(),
+            fetching: Mutex::default(),
         }))
     }
 }
@@ -208,6 +217,10 @@ fn detect(args: &Value) -> Value {
     if args["key"] == OWN_SERVER {
         let uses = asked(args).and_then(|path| chosen(&path, &[programs::SERVER]));
         return detected(&programs::servers(), uses);
+    }
+    if args["key"] == OWN_DEBUGGER {
+        let uses = asked(args).and_then(|path| chosen(&path, &[debugging::PROGRAM]));
+        return detected(&programs::debuggers(), uses);
     }
     let found: Vec<PathBuf> = programs::all()
         .into_iter()
@@ -401,6 +414,20 @@ impl CsharpPlugin {
             .with("reason", last))
     }
 
+    /// netcoredbg: the user's own, one on the `PATH`, or the one this plugin has downloaded.
+    fn debugger(&self, host: &Host) -> Result<PathBuf> {
+        let own = setting(host, OWN_DEBUGGER);
+        if !own.is_empty() {
+            return chosen(Path::new(&own), &[debugging::PROGRAM])
+                .ok_or_else(|| Error::new("csharp.program-not-found").with("path", own));
+        }
+        if let Some(found) = programs::debuggers().into_iter().next() {
+            return Ok(found);
+        }
+        let _one = lock(&self.0.fetching);
+        fetch_debugger(host)
+    }
+
     /// No window offers to install the language server any more.
     fn clear(&self, host: &Host) {
         let windows: Vec<String> = lock(&self.0.server).windows.keys().cloned().collect();
@@ -435,6 +462,35 @@ impl CsharpPlugin {
             host.clear_notice(window, NOTICE)
         });
     }
+}
+
+/// Downloads netcoredbg unless it is here, once the user agrees; where its program is.
+fn fetch_debugger(host: &Host) -> Result<PathBuf> {
+    let params = json!({ "name": debugging::PROGRAM });
+    let task = host.start_retryable_task(DEBUGGER, "task.prepare", params, true)?;
+    let component = Component {
+        name: debugging::PROGRAM.into(),
+        why: Some("download.debugger".into()),
+        setting: Some(OWN_DEBUGGER.into()),
+        wanted: true,
+        ..Component::default()
+    };
+    let fetched = host
+        .request_within(
+            DOWNLOAD_TIMEOUT,
+            "resources/ensure",
+            json!({ "id": DEBUGGER, "task": DEBUGGER, "component": component }),
+        )
+        .and_then(|resource| {
+            let folder = Path::new(resource["path"].as_str().unwrap_or_default());
+            chosen(&folder.join(debugging::PROGRAM), &[debugging::PROGRAM])
+                .ok_or_else(|| Error::new("csharp.debugger-missing"))
+        });
+    match &fetched {
+        Ok(_) => told(task.succeed()),
+        Err(error) => told(task.fail(error)),
+    }
+    fetched
 }
 
 fn restart(host: &Host, project: &Path) {
@@ -495,18 +551,33 @@ impl Plugin for CsharpPlugin {
                 let args: RunArgs = parse(args)?;
                 dotnet(cx, &args.project).map(|_| Value::Null)
             }
-            ("program" | "test", "launch") => {
+            (DEBUGGER, "adapter") => Ok(lldb::reached(&args["arguments"])),
+            ("program" | "test", "launch" | "debug") => {
                 let RunArgs {
                     project,
                     configuration: Configuration { options },
                     tests,
                 } = parse(args)?;
                 let dotnet = dotnet(cx, &project)?;
-                if implementation == "program" {
-                    return run::program(&project, &parse(options)?, &dotnet);
-                }
                 let own = std::env::current_exe().map_err(|e| io_error(&e))?;
-                run::tests(&project, &parse(options)?, &tests, &dotnet, &own)
+                let debugged = method == "debug";
+                let launch = if implementation == "program" {
+                    run::program(&project, &parse(options)?, &dotnet)?
+                } else {
+                    let options: run::TestOptions = parse(options)?;
+                    if debugged && debugging::several(&project.join(options.project.trim())) {
+                        return Err(Error::new("csharp.debug-one-project"));
+                    }
+                    run::tests(&project, &options, &tests, &dotnet, &own)?
+                };
+                if !debugged {
+                    return Ok(launch);
+                }
+                let debugger = Debugger {
+                    program: self.debugger(cx)?,
+                    port: lldb::free_port()?,
+                };
+                Ok(run::debugged(launch, &own, &debugger))
             }
             ("program" | "test", "places") => {
                 let SourceArgs {
@@ -561,6 +632,14 @@ impl Plugin for CsharpPlugin {
             NOTICE_DISMISSED if text("id") == NOTICE => {
                 lock(&self.0.server).refused = true;
                 self.clear(cx);
+            }
+            TASK_RETRY if text("key") == DEBUGGER => {
+                let (this, host) = (self.clone(), cx.host().clone());
+                std::thread::spawn(move || {
+                    let _one = lock(&this.0.fetching);
+                    // Its task says how it ended.
+                    let _ = fetch_debugger(&host);
+                });
             }
             TASK_CANCELLED if text("key") == NOTICE => {
                 let running = lock(&self.0.server).running.clone();

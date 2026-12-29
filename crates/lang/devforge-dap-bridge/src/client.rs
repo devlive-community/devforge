@@ -23,7 +23,7 @@ const STDERR_LINES: usize = 50;
 const CONNECT_RETRY: Duration = Duration::from_millis(100);
 /// How long a started or reached adapter may take to answer `initialize`, which asks nothing of
 /// the program: one that is silent for longer is broken.
-const INITIALIZE_TIMEOUT: Duration = Duration::from_secs(20);
+const INITIALIZE_TIMEOUT: Duration = Duration::from_secs(90);
 
 pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|p| p.into_inner())

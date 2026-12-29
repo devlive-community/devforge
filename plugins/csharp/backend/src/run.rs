@@ -4,10 +4,12 @@ use std::path::{Path, PathBuf};
 
 use devforge_base::{Error, Result};
 use devforge_classes::{Decl, File, Kind};
+use devforge_native::lldb;
 use devforge_process_sdk::test_folder::TestFolder;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
+use crate::debugging::{self, Debugger};
 use crate::project::nearest;
 use crate::read;
 use crate::runner;
@@ -81,6 +83,23 @@ pub fn program(project: &Path, options: &ProgramOptions, dotnet: &Path) -> Resul
         "env": variables(&options.environment)?,
         "cwd": project.join(options.working_directory.trim()),
     }))
+}
+
+/// `launch`, of [`program`] or [`tests`], by the plugin's program `own` with `debugger` attached.
+pub fn debugged(mut launch: Value, own: &Path, debugger: &Debugger) -> Value {
+    let given = launch["args"].as_array().cloned().unwrap_or_default();
+    let mut args = vec![
+        json!(debugging::COMMAND),
+        json!(debugger.port.to_string()),
+        json!(debugger.program),
+    ];
+    if launch["command"] != json!(own) {
+        args.push(launch["command"].take());
+    }
+    args.extend(given);
+    launch["command"] = json!(own);
+    launch["args"] = json!(args);
+    lldb::answer(debugger.port, &launch)
 }
 
 /// `name` where a filter has a value.

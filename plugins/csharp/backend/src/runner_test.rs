@@ -59,3 +59,10 @@ Expected: 2 &#xE9;</Message><StackTrace>   at Shop.OrderTests.Adds() in /work/Or
     assert!(trace.contains("Expected: 2 é") && trace.ends_with("OrderTests.cs:line 9"));
     assert_eq!(events[5]["location"]["test"], "Later");
 }
+
+#[test]
+fn the_process_that_waits_for_a_debugger_is_recognized() {
+    assert_eq!(waiting("Process Id: 4211, Name: dotnet"), Some(4211));
+    assert_eq!(waiting("Process Id: x, Name: dotnet"), None);
+    assert_eq!(waiting("the Process Id: 12 of mine"), None);
+}

@@ -8,6 +8,7 @@ use std::process::{Command, Stdio};
 
 use devforge_native::tests::{Ended, Tree};
 
+use crate::debugging::{self, Debugger};
 use crate::run::location;
 
 /// The first argument, which has the plugin's program do this.
@@ -224,13 +225,14 @@ pub fn tell<W: Write>(tree: &mut Tree<W>, project: &Path, text: &str) {
     }
 }
 
-pub fn main(args: &[String]) -> i32 {
+/// Runs the tests; with a `debugger`, their process waits until it is attached.
+pub fn main(args: &[String], debugger: Option<&Debugger>) -> i32 {
     let [project, dotnet, args @ ..] = args else {
         eprintln!("devforge-csharp: too few arguments");
         return 2;
     };
     let results = std::env::temp_dir().join(format!("devforge-tests-{}", std::process::id()));
-    let code = run(Path::new(project), dotnet, args, &results);
+    let code = run(Path::new(project), dotnet, args, &results, debugger);
     // It holds nothing but the results of this run.
     let _ = std::fs::remove_dir_all(&results);
     code.unwrap_or_else(|error| {
@@ -239,25 +241,62 @@ pub fn main(args: &[String]) -> i32 {
     })
 }
 
-fn run(project: &Path, dotnet: &str, args: &[String], results: &Path) -> std::io::Result<i32> {
+/// The process id in the line that says tests wait for a debugger: `Process Id: 12, Name: dotnet`.
+fn waiting(line: &str) -> Option<u32> {
+    let (_, rest) = line.split_once("Process Id: ")?;
+    let (id, rest) = rest.split_once(',')?;
+    id.trim().parse().ok().filter(|_| rest.contains("Name: "))
+}
+
+fn run(
+    project: &Path,
+    dotnet: &str,
+    args: &[String],
+    results: &Path,
+    debugger: Option<&Debugger>,
+) -> std::io::Result<i32> {
     std::fs::create_dir(results)?;
-    let mut child = Command::new(dotnet)
+    let mut command = Command::new(dotnet);
+    if debugger.is_some() {
+        // The process of the tests says its id and waits, and does not stop by itself then.
+        command.envs([("VSTEST_HOST_DEBUG", "1"), ("VSTEST_DEBUG_NOBP", "1")]);
+    }
+    let mut child = command
         .args(args)
         .args(["--logger", "trx", "--results-directory"])
         .arg(results)
         .stdout(Stdio::piped())
         .spawn()?;
     let mut tree = Tree::new(std::io::stdout());
+    let mut attached = None;
     if let Some(output) = child.stdout.take() {
         let mut read = BufReader::new(output);
         let mut line = Vec::new();
         while read.read_until(b'\n', &mut line)? > 0 {
             let text = String::from_utf8_lossy(&line);
             tree.show(text.trim_end_matches(['\n', '\r']));
+            if let (Some(debugger), Some(id)) = (debugger, waiting(&text)) {
+                if attached.is_some() {
+                    // It would wait for ever: the IDE follows one process.
+                    child.kill()?;
+                    eprintln!("devforge-csharp: only the tests of one project can be debugged");
+                    break;
+                }
+                let debugger = debugger.clone();
+                attached = Some(std::thread::spawn(move || {
+                    if let Err(error) = debugging::attach(&debugger, id) {
+                        eprintln!("{}: {error}", debugger.program.display());
+                    }
+                }));
+            }
             line.clear();
         }
     }
     let code = child.wait()?.code().unwrap_or(1);
+    if let Some(attached) = attached {
+        // The debugger tells the IDE that the process ended.
+        let _ = attached.join();
+    }
     let mut files: Vec<_> = std::fs::read_dir(results)?
         .flatten()
         .map(|e| e.path())
