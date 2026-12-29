@@ -27,6 +27,7 @@ const WATCHED = [
   "editor.inlineNotes",
   "editor.todoWords",
   "editor.fileTypes",
+  "editor.previews",
   "ai.agent",
   "ai.agentHistory",
   "ai.claudeProgram",

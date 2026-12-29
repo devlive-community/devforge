@@ -1,34 +1,33 @@
-// The right half of an editor, where a preview of its text is shown.
+// The part of an editor's pane where a preview of its text is shown.
 
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { cn } from "@devforge/ui";
+import { useEffect, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Splitter } from "../workbench/Splitter.tsx";
+import { ShareHandle } from "../editor/ShareHandle.tsx";
+import type { PreviewLayout } from "./layoutModel.ts";
+import { setPreviewShare, usePreviewShare } from "./layouts.ts";
 
-const LEAST_WIDTH = 160;
-
-export function PreviewPanel({ children }: { children: ReactNode }) {
+export function PreviewPanel({ path, layout, focus, children }: { path: string; layout: PreviewLayout; focus: boolean; children: ReactNode }) {
   const { t } = useTranslation();
+  const share = usePreviewShare(path);
   const panel = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState<number | null>(null);
-
-  useLayoutEffect(() => {
-    const all = panel.current?.parentElement?.clientWidth ?? 0;
-    if (all > 0) setWidth(Math.round(all / 2));
-  }, []);
-
+  const alone = layout === "only";
+  // Without the text the keys scroll the preview.
+  useEffect(() => {
+    if (alone && focus) (panel.current?.querySelector<HTMLElement>('[tabindex="0"]') ?? panel.current)?.focus({ preventScroll: true });
+  }, [alone, focus]);
   return (
     <>
-      <Splitter
-        anchor="right"
-        size={width ?? 0}
-        label={t("editor.preview.resize")}
-        onResize={(size) => {
-          const all = panel.current?.parentElement?.clientWidth ?? 0;
-          setWidth(Math.round(Math.max(LEAST_WIDTH, Math.min(size, all - LEAST_WIDTH))));
-        }}
-      />
-      <div ref={panel} style={{ width: width ?? "50%" }} className="flex min-h-0 max-w-[85%] shrink-0 flex-col bg-surface">
+      {!alone && (
+        <ShareHandle row={layout === "beside"} ratio={1 - share} label={t("editor.preview.resize")} onRatio={(ratio) => setPreviewShare(path, 1 - ratio)} />
+      )}
+      <div
+        ref={panel}
+        tabIndex={-1}
+        style={alone ? undefined : { flexBasis: `${share * 100}%` }}
+        className={cn("flex min-h-0 min-w-0 flex-col bg-surface outline-none", alone ? "flex-1" : "shrink-0 grow-0")}
+      >
         {children}
       </div>
     </>

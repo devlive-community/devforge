@@ -1,6 +1,6 @@
 import { Button, Empty, Modal, cn } from "@devforge/ui";
 import { FileText } from "lucide-react";
-import { useRef, useState, type DragEvent, type PointerEvent } from "react";
+import { useState, type DragEvent } from "react";
 import { useTranslation } from "react-i18next";
 
 import { pluginText } from "../i18n.ts";
@@ -10,6 +10,7 @@ import { EditorPane } from "./EditorPane.tsx";
 import { FilePane } from "./FilePane.tsx";
 import { showAsText, useFileEditor, useFileEditors } from "./fileEditors.ts";
 import { PicturePane } from "../preview/PicturePane.tsx";
+import { ShareHandle } from "./ShareHandle.tsx";
 import { SuggestionBar } from "../plugins/SuggestionBar.tsx";
 import { TabBar } from "./TabBar.tsx";
 import { isPictureTab, sideAt, type Node, type Side, type Tab } from "./layout.ts";
@@ -118,41 +119,8 @@ function GroupView({ id }: { id: string }) {
   );
 }
 
-function SplitHandle({ id, direction, ratio }: { id: string; direction: "row" | "column"; ratio: number }) {
-  const { t } = useTranslation();
-  const handle = useRef<HTMLDivElement>(null);
-  const row = direction === "row";
-  const move = (event: PointerEvent<HTMLDivElement>) => {
-    const box = handle.current?.parentElement?.getBoundingClientRect();
-    if (!box || !event.currentTarget.hasPointerCapture(event.pointerId)) return;
-    resizeSplit(id, row ? (event.clientX - box.left) / box.width : (event.clientY - box.top) / box.height);
-  };
-  return (
-    <div
-      ref={handle}
-      role="separator"
-      tabIndex={0}
-      aria-label={t("workbench.resize")}
-      aria-orientation={row ? "vertical" : "horizontal"}
-      aria-valuenow={Math.round(ratio * 100)}
-      onPointerDown={(event) => event.currentTarget.setPointerCapture(event.pointerId)}
-      onPointerMove={move}
-      onKeyDown={(event) => {
-        const step = event.key === (row ? "ArrowLeft" : "ArrowUp") ? -0.05 : event.key === (row ? "ArrowRight" : "ArrowDown") ? 0.05 : 0;
-        if (step === 0) return;
-        event.preventDefault();
-        resizeSplit(id, ratio + step);
-      }}
-      className={cn(
-        "relative z-10 shrink-0 bg-border outline-none transition-colors duration-150 hover:bg-primary focus-visible:bg-primary",
-        "before:absolute before:content-['']",
-        row ? "w-px cursor-col-resize before:inset-y-0 before:-right-1 before:-left-1" : "h-px cursor-row-resize before:inset-x-0 before:-top-1 before:-bottom-1",
-      )}
-    />
-  );
-}
-
 function NodeView({ node }: { node: Node }) {
+  const { t } = useTranslation();
   if (node.kind === "group") return <GroupView id={node.id} />;
   const row = node.direction === "row";
   return (
@@ -160,7 +128,7 @@ function NodeView({ node }: { node: Node }) {
       <div className="flex min-h-0 min-w-0" style={{ flex: `${node.ratio} 1 0` }}>
         <NodeView node={node.first} />
       </div>
-      <SplitHandle id={node.id} direction={node.direction} ratio={node.ratio} />
+      <ShareHandle row={row} ratio={node.ratio} label={t("workbench.resize")} onRatio={(ratio) => resizeSplit(node.id, ratio)} />
       <div className="flex min-h-0 min-w-0" style={{ flex: `${1 - node.ratio} 1 0` }}>
         <NodeView node={node.second} />
       </div>

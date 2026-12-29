@@ -18,7 +18,7 @@ test("a document is previewed as it is typed, with its pictures and links", asyn
   const { page } = app;
   try {
     await openFile(page, "guide.md");
-    await page.getByRole("button", { name: "Show preview" }).click();
+    await page.getByRole("button", { name: "Side by side" }).click();
     const preview = page.getByRole("document", { name: "Preview" });
     await preview.getByRole("heading", { name: "Guide" }).waitFor();
     await page.waitForFunction(() => {
@@ -42,6 +42,16 @@ test("a document is previewed as it is typed, with its pictures and links", asyn
     await page.waitForFunction(() => document.querySelector(".df-markdown")?.scrollTop === 0);
     await preview.getByRole("link", { name: "the end" }).click();
     await page.waitForFunction(() => (document.querySelector(".df-markdown")?.scrollTop ?? 0) > 200);
+    // And the editor where the preview goes.
+    await page.locator(".cm-line:visible", { hasText: "## The End" }).waitFor();
+    await page.waitForTimeout(300);
+    await preview.getByText("Paragraph 40", { exact: true }).evaluate((line) => line.scrollIntoView({ block: "start" }));
+    await page.locator(".cm-line:visible", { hasText: /^Paragraph 41$/ }).waitFor();
+    const top = await page.evaluate(() => {
+      const at = document.querySelector(".cm-scroller")!.getBoundingClientRect().top;
+      return [...document.querySelectorAll(".cm-line")].find((line) => line.textContent && line.getBoundingClientRect().bottom > at + 30)?.textContent;
+    });
+    assert.match(top ?? "", /^Paragraph (39|40|41|42)$/);
 
     await preview.getByRole("link", { name: "Notes" }).click();
     await page.getByRole("tab", { name: /notes\.md/ }).waitFor();

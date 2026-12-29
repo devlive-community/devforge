@@ -7,7 +7,8 @@ import { useTranslation } from "react-i18next";
 import { menuPoint, openContextMenu } from "../chrome/contextMenu.tsx";
 import { decorationClass, decorationOf } from "../files/decorationIndex.ts";
 import { useDecorations } from "../files/decorations.ts";
-import type { Group } from "./layout.ts";
+import { LayoutButtons } from "../preview/LayoutButtons.tsx";
+import { isPictureTab, type Group } from "./layout.ts";
 import { activateTab, closeTab, dropTab, pinTab, useDraggedTab, useEditor } from "./store.ts";
 
 /**
@@ -36,7 +37,9 @@ export function TabBar({ group, focused }: { group: Group; focused: boolean }) {
   useEffect(() => {
     strip.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [group.active]);
+  const active = group.tabs.find((tab) => tab.key === group.active);
   return (
+    <div className="flex h-8 shrink-0 border-b border-border bg-chrome">
     <div
       ref={strip}
       role="tablist"
@@ -50,7 +53,7 @@ export function TabBar({ group, focused }: { group: Group; focused: boolean }) {
         setAt(null);
         void dropTab(group.id, at);
       }}
-      className="flex h-8 shrink-0 items-stretch overflow-x-auto border-b border-border bg-chrome [scrollbar-width:none]"
+      className="flex min-w-0 flex-1 items-stretch overflow-x-auto [scrollbar-width:none]"
     >
       {group.tabs.map((tab, index) => {
         const active = tab.key === group.active;
@@ -128,6 +131,8 @@ export function TabBar({ group, focused }: { group: Group; focused: boolean }) {
           </Tooltip>
         );
       })}
+    </div>
+    {active && !isPictureTab(active) && active.binary === undefined && <LayoutButtons key={active.key} tab={active} />}
     </div>
   );
 }

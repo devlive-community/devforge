@@ -6,7 +6,6 @@ import { Empty, Input, cn } from "@devforge/ui";
 import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { PreviewPanel } from "./PreviewPanel.tsx";
 import { arrange, parseTable } from "./table.ts";
 import { useText } from "./useText.ts";
 
@@ -48,8 +47,8 @@ export function TablePreview({ editor }: { editor: Editor }) {
     setOrder((now) => (now?.column !== column ? { column, descending: false } : now.descending ? null : { column, descending: true }));
 
   return (
-    <PreviewPanel>
-      <div className="flex shrink-0 items-center gap-2 border-b border-border py-1.5 pr-12 pl-2">
+    <>
+      <div className="flex shrink-0 items-center gap-2 border-b border-border py-1.5 px-2">
         <div className="w-52">
           <Input size="sm" type="search" value={words} onValueChange={setWords} placeholder={t("editor.preview.filter")} aria-label={t("editor.preview.filter")} />
         </div>
@@ -96,6 +95,6 @@ export function TablePreview({ editor }: { editor: Editor }) {
       ) : (
         <Empty title={t("editor.preview.noRows")} />
       )}
-    </PreviewPanel>
+    </>
   );
 }

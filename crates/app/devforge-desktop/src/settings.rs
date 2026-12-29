@@ -309,6 +309,17 @@ fn platform_pages() -> Vec<(&'static str, &'static str, Value)> {
                         "description": "settings.editor.fileTypesHint",
                         "x-control": "fileTypes", "x-order": 15
                     },
+                    // Where the previews of files are shown, by the ending of their names.
+                    "previews": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string", "enum": ["editor", "beside", "below", "only"]
+                        },
+                        "default": {},
+                        "title": "settings.editor.previews",
+                        "description": "settings.editor.previewsHint",
+                        "x-control": "previews", "x-order": 16
+                    },
                     // The words the TODO window lists.
                     "todoWords": {
                         "type": "array", "items": { "type": "string", "minLength": 1 },

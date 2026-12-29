@@ -4,6 +4,9 @@ import { isMarkdown } from "../markdown/paths.ts";
 
 export type PreviewKind = "markdown" | "table" | "drawing";
 
+/** The usual endings of the files the page itself has a preview for. */
+export const PREVIEWED = [".md", ".csv", ".tsv", ".svg"];
+
 /** The preview the text at `path` can have beside its editor. */
 export function previewKind(path: string): PreviewKind | null {
   if (isMarkdown(path)) return "markdown";

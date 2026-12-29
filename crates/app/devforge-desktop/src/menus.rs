@@ -170,7 +170,7 @@ const FILE_COMMANDS: [(&str, &str); 10] = [
 const PAGE_ROLE: &str = "menus/role";
 
 /// Commands the window's editors carry out: (command id, what the page is told).
-const EDITOR_COMMANDS: [(&str, &str); 75] = [
+const EDITOR_COMMANDS: [(&str, &str); 80] = [
     ("platform.editor.find", "find"),
     ("platform.editor.replace", "replace"),
     ("platform.editor.findNext", "findNext"),
@@ -181,6 +181,11 @@ const EDITOR_COMMANDS: [(&str, &str); 75] = [
     ("platform.editor.macros", "macros"),
     ("platform.editor.focusMode", "focusMode"),
     ("platform.editor.previewMarkdown", "previewMarkdown"),
+    ("platform.editor.previewEditor", "previewEditor"),
+    ("platform.editor.previewBeside", "previewBeside"),
+    ("platform.editor.previewBelow", "previewBelow"),
+    ("platform.editor.previewOnly", "previewOnly"),
+    ("platform.editor.previewDefault", "previewDefault"),
     ("platform.editor.compareWithFile", "compareWithFile"),
     (
         "platform.editor.compareWithClipboard",
@@ -1232,7 +1237,7 @@ impl<'a> Entry<'a> {
 
 /// The platform's menus: `(id, text key, popup, placement)` for groups, then the actions.
 fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
-    let groups: [(&str, Option<&str>, bool, &str); 56] = [
+    let groups: [(&str, Option<&str>, bool, &str); 57] = [
         ("MainMenu.File", Some("menu.file"), true, "MainMenu"),
         ("MainMenu.Edit", Some("menu.edit"), true, "MainMenu"),
         (
@@ -1311,6 +1316,12 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
         ("Navigate.Changes", None, false, "MainMenu.Navigate"),
         ("Window.Arrange", None, false, "MainMenu.Window"),
         ("Window.Editor", None, false, "MainMenu.Window"),
+        (
+            "Window.Preview",
+            Some("menu.preview"),
+            true,
+            "MainMenu.Window@after:Window.Editor",
+        ),
         ("Window.View", None, false, "MainMenu.Window"),
         ("Window.Zoom", None, false, "MainMenu.Window"),
         // The editor's context menu.
@@ -1951,7 +1962,42 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
             "platform.editor.previewMarkdown",
         )
         .when("window.kind == 'project'")
-        .in_group("Window.Editor"),
+        .in_group("Window.Preview"),
+        command(
+            "platform.previewEditor",
+            "action.previewEditor",
+            "platform.editor.previewEditor",
+        )
+        .when("window.kind == 'project'")
+        .in_group("Window.Preview"),
+        command(
+            "platform.previewBeside",
+            "action.previewBeside",
+            "platform.editor.previewBeside",
+        )
+        .when("window.kind == 'project'")
+        .in_group("Window.Preview"),
+        command(
+            "platform.previewBelow",
+            "action.previewBelow",
+            "platform.editor.previewBelow",
+        )
+        .when("window.kind == 'project'")
+        .in_group("Window.Preview"),
+        command(
+            "platform.previewOnly",
+            "action.previewOnly",
+            "platform.editor.previewOnly",
+        )
+        .when("window.kind == 'project'")
+        .in_group("Window.Preview"),
+        command(
+            "platform.previewDefault",
+            "action.previewDefault",
+            "platform.editor.previewDefault",
+        )
+        .when("window.kind == 'project'")
+        .in_group("Window.Preview"),
         command(
             "platform.annotate",
             "action.annotate",

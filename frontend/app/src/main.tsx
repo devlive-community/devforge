@@ -9,6 +9,7 @@ import { core } from "./dfp.ts";
 import { loadTranslations } from "./i18n.ts";
 import { connectFileTexts } from "./editor/fileTexts.ts";
 import { connectEditor } from "./editor/store.ts";
+import { connectPreviews } from "./preview/layouts.ts";
 import { connectDecorations } from "./files/decorations.ts";
 import { connectFileDialogs } from "./files/FileDialogs.tsx";
 import { connectKeymap } from "./keymap/connect.ts";
@@ -99,6 +100,7 @@ if (root) {
     void connectWindowProjects();
     void connectWorkbench();
     void connectPluginCommands();
+    void connectPreviews();
     void connectEditor();
     connectFileTexts();
     void connectFileDialogs();

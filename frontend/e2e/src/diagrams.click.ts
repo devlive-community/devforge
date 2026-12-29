@@ -20,7 +20,7 @@ test("diagrams of a document are drawn as they are typed", async () => {
   const { page } = app;
   try {
     await openFile(page, "guide.md");
-    await page.getByRole("button", { name: "Show preview" }).click();
+    await page.getByRole("button", { name: "Side by side" }).click();
     const preview = page.getByRole("document", { name: "Preview" });
     const picture = preview.getByRole("img", { name: "Diagram" });
     await picture.waitFor();
@@ -54,7 +54,7 @@ test("a file that is a diagram is drawn beside its text", async () => {
   const { page } = app;
   try {
     await openFile(page, "flow.mmd");
-    await page.getByRole("button", { name: "Show preview" }).click();
+    await page.getByRole("button", { name: "Side by side" }).click();
     const picture = page.getByRole("img", { name: "flow.mmd" });
     await picture.waitFor();
     if (process.env.CLICK_SHOTS) await page.screenshot({ path: `${process.env.CLICK_SHOTS}/diagram-file.png` });

@@ -50,7 +50,8 @@ fn platform_pages_list_their_settings_in_order() {
             "editor.indentGuides",
             "editor.bracketColors",
             "editor.todoWords",
-            "editor.fileTypes"
+            "editor.fileTypes",
+            "editor.previews"
         ]
     );
     assert_eq!(editor.properties[0].value, json!(13));

@@ -29,6 +29,7 @@ import { LiveTemplates } from "./LiveTemplates.tsx";
 import { NetworkCheck } from "./NetworkCheck.tsx";
 import { PathField } from "./PathField.tsx";
 import { FileTypes } from "./FileTypes.tsx";
+import { PreviewLayouts } from "./PreviewLayouts.tsx";
 import { LanguageSelect } from "./LanguageSelect.tsx";
 import { SchemeSelect } from "../keymap/SchemeSelect.tsx";
 import { ThemeSelect } from "./ThemeSelect.tsx";
@@ -190,6 +191,9 @@ export function PropertyRow({ plugin, property, onSet }: { plugin: string; prope
       break;
     case "fileTypes":
       field = <FileTypes value={property.value} disabled={disabled} onChange={(value) => onSet(property.key, value)} />;
+      break;
+    case "previews":
+      field = <PreviewLayouts value={property.value} disabled={disabled} onChange={(value) => onSet(property.key, value)} />;
       break;
     case "agentFolder":
       field = <AgentFolder value={property.value} disabled={disabled} onCommit={(value) => onSet(property.key, value)} />;

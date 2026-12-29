@@ -152,7 +152,7 @@ test("the text of a PDF document outside the project goes along to the Agent", a
   try {
     writeFileSync(join(project, "../far.pdf"), await printed(page, SPEC));
     await openFile(page, "guide.md");
-    await page.getByRole("button", { name: "Show preview" }).click();
+    await page.getByRole("button", { name: "Side by side" }).click();
     await page.getByRole("document", { name: "Preview" }).getByText("Far").click();
     const doc = page.getByRole("document", { name: "far.pdf" });
     await doc.locator(".df-pdf-text").getByText("订单服务设计").waitFor({ timeout: 20_000 });

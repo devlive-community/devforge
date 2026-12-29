@@ -95,6 +95,13 @@ export const drawingUrl = ({ svg }: Drawing) => `data:image/svg+xml;charset=utf-
 const fileInfo = (blocks: BlockInfo[], path: string) =>
   blocks.find(({ extensions }) => extensions.some((extension) => path.toLowerCase().endsWith(extension)));
 
+/** The endings of the files plugins draw whole. */
+export function useDrawnEndings(): string[] {
+  start();
+  const blocks = useBlocks((state) => state.blocks);
+  return blocks.flatMap((block) => block.extensions);
+}
+
 /** Whether a plugin draws the file at `path` whole. */
 export function useDrawnFile(path: string): boolean {
   start();

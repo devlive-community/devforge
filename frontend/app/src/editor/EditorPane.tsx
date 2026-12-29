@@ -31,8 +31,7 @@ import {
   type Target,
   type TemplatesAt,
 } from "@devforge/editor";
-import { IconButton, cn, toast } from "@devforge/ui";
-import { Eye, EyeOff } from "lucide-react";
+import { cn, toast } from "@devforge/ui";
 import i18next from "../i18n.ts";
 import { useEffect, useRef, useState } from "react";
 
@@ -40,6 +39,7 @@ import { core } from "../dfp.ts";
 import { errorText } from "../errors.ts";
 import { loadNamespaces, pluginText } from "../i18n.ts";
 import { Breadcrumbs } from "./Breadcrumbs.tsx";
+import { kindOf } from "./fileKinds.ts";
 import { grammarFor } from "./grammars.ts";
 import type { Tab } from "./layout.ts";
 import { whileSaving } from "./saving.ts";
@@ -47,12 +47,14 @@ import { windowKey } from "../keymap/connect.ts";
 import { MarkdownPreview } from "../markdown/MarkdownPreview.tsx";
 import { isMarkdown, pictureMarkdown } from "../markdown/paths.ts";
 import { savePicture } from "../markdown/pictures.ts";
-import { useDrawnFile } from "../markdown/blocks.ts";
 import { BlockPreview } from "../preview/BlockPreview.tsx";
 import { DrawingPreview } from "../preview/DrawingPreview.tsx";
-import { previewKind } from "../preview/kinds.ts";
+import { PreviewPanel } from "../preview/PreviewPanel.tsx";
+import { kindLayouts, type PreviewLayout } from "../preview/layoutModel.ts";
+import { PREVIEWS, endPeek, peekAtText, previewLayout, setPreviewLayout, togglePreview, usePreviewLayout } from "../preview/layouts.ts";
+import { usePreviewKind } from "../preview/usePreviewKind.ts";
 import { TablePreview } from "../preview/TablePreview.tsx";
-import { editorOptions, useSettings } from "../settings/store.ts";
+import { editorOptions, saveSetting, useSettings } from "../settings/store.ts";
 import {
   type Breakpoint,
   setFileBreakpoints,
@@ -166,8 +168,16 @@ function Views({ views, current }: { views: DocumentView[]; current: string }) {
 /** Tabs whose editor was created before: if one is created again, its text may be stale. */
 const shownBefore = new Set<string>();
 
-/** The Markdown files whose preview is open, so that it stays when a tab moves to another split. */
-const previewed = new Set<string>();
+/** Commands that need no text on screen: a preview shown alone stays so. */
+const WITHOUT_TEXT: ReadonlySet<string> = new Set(["save", "undo", "redo", "reformatCode"]);
+
+/** The commands that choose where the preview is shown. */
+const PREVIEW_COMMANDS: Partial<Record<string, PreviewLayout>> = {
+  previewEditor: "editor",
+  previewBeside: "beside",
+  previewBelow: "below",
+  previewOnly: "only",
+};
 
 /** The words of the editor's bar that finds and replaces. */
 function searchTexts(): SearchTexts {
@@ -212,21 +222,35 @@ export function EditorPane({
   const [path, setPath] = useState<OutlineNode[] | null>(null);
   // The editor as the preview needs it, once it is there.
   const [shownEditor, setShownEditor] = useState<ReturnType<typeof createEditor> | null>(null);
-  const [preview, setPreview] = useState(() => previewed.has(tab.document.path));
-  const drawn = useDrawnFile(tab.document.path);
-  const kind = previewKind(tab.document.path) ?? (drawn ? "block" : null);
+  const kind = usePreviewKind(tab.document.path);
+  const chosen = usePreviewLayout(tab.document.path);
+  const layout = kind ? chosen : "editor";
+  const alone = layout === "only";
   // The menu's command runs in what was set up when the editor was made.
   const kindNow = useRef(kind);
   kindNow.current = kind;
-  const togglePreview = () => {
+  /** Carries out `command` if it is about the preview. */
+  const previewCommand = (command: string): boolean => {
+    const wanted = PREVIEW_COMMANDS[command];
+    const toggle = command === "previewMarkdown";
+    const setDefault = command === "previewDefault";
+    if (!wanted && !toggle && !setDefault) return false;
     const file = tab.document.path;
-    if (!kindNow.current) {
-      toast({ title: i18next.t("editor.preview.none") });
-      return;
+    if (!kindNow.current) toast({ title: i18next.t("editor.preview.none") });
+    else if (wanted) setPreviewLayout(file, wanted);
+    else if (toggle) togglePreview(file);
+    else {
+      const now = previewLayout(file);
+      const kinds = kindLayouts(useSettings.getState().values[PREVIEWS]);
+      saveSetting(PREVIEWS, { ...kinds, [kindOf(file)]: now }).then(
+        () => toast({ title: i18next.t("editor.preview.isDefault", { kind: kindOf(file), layout: i18next.t(`editor.preview.${now}`) }) }),
+        (reason: unknown) => toast({ title: errorText(reason), tone: "danger" }),
+      );
     }
-    if (previewed.has(file)) previewed.delete(file);
-    else previewed.add(file);
-    setPreview(previewed.has(file));
+    return true;
+  };
+  const showText = () => {
+    if (kindNow.current) peekAtText(tab.document.path);
   };
 
   useEffect(() => {
@@ -482,6 +506,7 @@ export function EditorPane({
     });
     const detachRevealer = attachRevealer(tab.key, ({ line, from, to, name, text }) => {
       if (!shown.current) return false;
+      showText();
       if (text && created.revealText(text)) return true;
       return created.reveal(line, from, to, name);
     });
@@ -1043,9 +1068,10 @@ export function EditorPane({
       extractMethod: "method",
     };
     const runCommand = (command: string): boolean => {
+      if (previewCommand(command)) return true;
+      if (!WITHOUT_TEXT.has(command)) showText();
       if (command === "reformatCode") void reformat();
       else if (command === "annotate") void annotate();
-      else if (command === "previewMarkdown") togglePreview();
       else if (command === "generate") void generate();
       else if (command === "surroundWith") void surroundWith();
       else if (command === "rename") void rename();
@@ -1072,7 +1098,10 @@ export function EditorPane({
       focus: () => created.view.focus(),
       playMacro: (steps, times, clipboard) => playMacro(created.view, steps, times, clipboard, (command) => void created.run(command)),
       outline: () => created.outline(),
-      goTo: (pos) => created.goTo(pos),
+      goTo: (pos) => {
+        showText();
+        created.goTo(pos);
+      },
       place: () => {
         const { state } = created.view;
         return { text: state.doc.toString(), line: state.doc.lineAt(state.selection.main.head).number - 1 };
@@ -1386,6 +1415,7 @@ export function EditorPane({
       created.view.dom.removeEventListener("contextmenu", onContextMenu);
       detach();
       detachRevealer();
+      endPeek(tab.document.path);
       templatesWanted = false;
       stopTemplates?.();
       created.destroy();
@@ -1396,8 +1426,8 @@ export function EditorPane({
   }, [tab.key]);
 
   useEffect(() => {
-    if (visible && focus) editor.current?.view.focus();
-  }, [visible, focus]);
+    if (visible && focus && !alone) editor.current?.view.focus();
+  }, [visible, focus, alone]);
 
   // Shown again: a place it was asked to show while hidden.
   useEffect(() => {
@@ -1418,27 +1448,19 @@ export function EditorPane({
       )}
     >
       <Views views={tab.document.views} current={tab.document.path} />
-      <div className="relative flex min-h-0 min-w-0 flex-1">
-        <div ref={host} className="min-h-0 min-w-0 flex-1 overflow-hidden" />
-        {preview && shownEditor && kind === "markdown" && <MarkdownPreview path={tab.document.path} editor={shownEditor} />}
-        {preview && shownEditor && kind === "table" && <TablePreview editor={shownEditor} />}
-        {preview && shownEditor && kind === "block" && (
-          <BlockPreview path={tab.document.path} name={tab.document.name} editor={shownEditor} />
-        )}
-        {preview && shownEditor && kind === "drawing" && <DrawingPreview name={tab.document.name} editor={shownEditor} />}
-        {kind && (
-          <div className="absolute top-2 right-4 z-10 rounded-control bg-surface">
-            <IconButton
-              size="sm"
-              aria-pressed={preview}
-              label={i18next.t(preview ? "editor.preview.hide" : "editor.preview.show")}
-              icon={preview ? <EyeOff size={15} /> : <Eye size={15} />}
-              onClick={togglePreview}
-            />
-          </div>
+      <div className={cn("relative flex min-h-0 min-w-0 flex-1", layout === "below" && "flex-col")}>
+        {/* Not taken away while only the preview shows: it keeps its place, which the preview follows. */}
+        <div ref={host} className={cn(alone ? "invisible absolute inset-0" : "min-h-0 min-w-0 flex-1", "overflow-hidden")} />
+        {layout !== "editor" && shownEditor && (
+          <PreviewPanel path={tab.document.path} layout={layout} focus={visible && focus}>
+            {kind === "markdown" && <MarkdownPreview path={tab.document.path} editor={shownEditor} />}
+            {kind === "table" && <TablePreview editor={shownEditor} />}
+            {kind === "block" && <BlockPreview path={tab.document.path} name={tab.document.name} editor={shownEditor} />}
+            {kind === "drawing" && <DrawingPreview name={tab.document.name} editor={shownEditor} />}
+          </PreviewPanel>
         )}
       </div>
-      {path && (
+      {path && !alone && (
         <Breadcrumbs
           path={path}
           onGo={(node) => editor.current?.goTo(node.from)}
