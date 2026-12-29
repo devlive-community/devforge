@@ -62,6 +62,7 @@
   "error.gradle.environment-invalid": "\"{entry}\" is not of the form NAME=value",
   "error.gradle.home-invalid": "{home} is not a Gradle home: it has no bin/gradle",
   "error.gradle.not-installed": "No Gradle was found: add a Gradle Wrapper to the build, install Gradle, or name a Gradle home",
+  "error.gradle.no-jdk": "Gradle {gradle} runs on JDK {min} to {max}, and none of them is on this machine",
   "updates.title": "Dependency updates",
   "updates.hint": "Asks Maven Central for newer versions of the dependencies in the build files. Central sees the names of these dependencies.",
   "updates.check": "Check for Updates",

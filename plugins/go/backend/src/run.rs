@@ -4,6 +4,7 @@ use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 
 use devforge_base::{Error, Result};
+use devforge_process_sdk::test_folder::TestFolder;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
@@ -420,6 +421,20 @@ pub fn produce_test(project: &Path, path: &Path, text: &str, line: usize) -> Opt
         None => program_name(path),
     };
     Some(json!({ "name": name, "options": options }))
+}
+
+/// A configuration of the tests in a folder.
+pub fn produce_folder(folder: &TestFolder) -> Option<Value> {
+    let mut files = folder.files.iter();
+    files.find(|path| has_ending(path, "_test.go"))?;
+    // The packages of a module, from this folder down.
+    let mut options = place(&folder.project, &folder.path.join("inner.go"))?;
+    let package = options["package"].as_str()?;
+    if package.ends_with(".go") {
+        return None;
+    }
+    options.insert("package".into(), json!(format!("{package}/...")));
+    Some(json!({ "name": folder.name()?, "options": options }))
 }
 
 /// Where the test at `location` is written.

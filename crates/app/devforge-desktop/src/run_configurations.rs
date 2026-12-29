@@ -44,6 +44,9 @@
 //! that inside a test the test runs. Such a configuration is not written to the project: it
 //! is kept, as temporary, until the user saves it or [`TEMPORARY_LIMIT`] newer ones push it out.
 //!
+//! A type that runs tests may also be asked for those in a folder (`folders = true`), see
+//! [`crate::run_items`].
+//!
 //! To show in the editor which lines can be run, such a type lists the file name endings it knows
 //! (`places = [".java"]`); its code is then asked `places` with `{project, path, text}` and
 //! answers `{places: [{line, name}]}`: lines (counted from 0) for which `produce` makes a
@@ -132,6 +135,11 @@ pub const BUILD: &str = "build";
 pub const MAKE: &str = "make";
 /// The method a type's code is asked which lines of a file it can run.
 pub const PLACES: &str = "places";
+/// The method the code of a type with an `sdk` is asked, before anything starts, whether a
+/// configuration (`{project, configuration}`) has one to run with; its error says what is missing.
+pub const SDK: &str = "sdk";
+/// The method a test type's code is asked for a configuration of the tests in a folder.
+pub const FOLDER_TESTS: &str = "folder";
 /// The method a type's code is asked what the threads of a program do.
 pub const THREADS: &str = "threads";
 /// Temporary configurations a project keeps, at most.
@@ -167,6 +175,10 @@ pub struct TypeDef {
     pub produces: bool,
     /// The endings of the files whose lines its code says it can run ([`PLACES`]).
     pub places: Vec<String>,
+    /// Whether its code makes configurations of the tests in a folder ([`FOLDER_TESTS`]).
+    pub folders: bool,
+    /// The kind of SDK it needs, such as `jdk`: its code is asked [`SDK`] before a start.
+    pub sdk: Option<String>,
     /// Whether what it runs is built from the project's sources first ([`MODULE`]).
     pub builds: bool,
     /// Whether its programs run already and are only debugged.
@@ -216,6 +228,10 @@ struct TypePayload {
     produces: bool,
     #[serde(default)]
     places: Vec<String>,
+    #[serde(default)]
+    folders: bool,
+    #[serde(default)]
+    sdk: Option<String>,
     #[serde(default)]
     builds: bool,
     #[serde(default)]
@@ -306,6 +322,9 @@ pub fn type_def(manifest: &Manifest, payload: &Value) -> Result<TypeDef> {
     if !parsed.places.is_empty() && !parsed.produces {
         return Err(invalid(plugin, "places needs produces"));
     }
+    if parsed.folders && (!parsed.tests || parsed.places.is_empty()) {
+        return Err(invalid(plugin, "folders needs tests and places"));
+    }
     if parsed.attaches && parsed.debugger.is_none() {
         return Err(invalid(plugin, "attaches needs debugger"));
     }
@@ -326,6 +345,8 @@ pub fn type_def(manifest: &Manifest, payload: &Value) -> Result<TypeDef> {
         tests: parsed.tests,
         produces: parsed.produces,
         places: parsed.places,
+        folders: parsed.folders,
+        sdk: parsed.sdk,
         builds: parsed.builds,
         attaches: parsed.attaches,
         threads: parsed.threads,
@@ -373,6 +394,8 @@ pub fn command_type() -> TypeDef {
         tests: false,
         produces: false,
         places: Vec::new(),
+        folders: false,
+        sdk: None,
         builds: false,
         attaches: false,
         threads: false,

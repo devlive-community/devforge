@@ -203,7 +203,7 @@ fn environment(lines: &[String]) -> Result<Map<String, Value>> {
     Ok(env)
 }
 
-fn is_jdk(home: &Path) -> bool {
+pub fn is_jdk(home: &Path) -> bool {
     devforge_base::programs::is_java_home(home)
 }
 

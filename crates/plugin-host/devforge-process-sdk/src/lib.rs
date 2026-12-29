@@ -68,6 +68,7 @@ pub mod roots;
 mod serial;
 mod serve;
 mod sync;
+pub mod test_folder;
 
 pub use context::Cx;
 

@@ -242,6 +242,10 @@ impl Plugin for RubyPlugin {
                     .ok_or_else(|| Error::new("native.program-not-found").with("path", dir))?;
                 Ok(json!({ "toolchain": sdk.toolchain(KIND, "") }))
             }
+            ("script" | "test", "sdk") => {
+                let args: RunArgs = parse(args)?;
+                ruby(cx, &args.project).map(|_| Value::Null)
+            }
             ("script" | "test", "launch") => {
                 let RunArgs {
                     project,
@@ -279,6 +283,7 @@ impl Plugin for RubyPlugin {
                 };
                 Ok(made.unwrap_or(Value::Null))
             }
+            ("test", "folder") => Ok(run::produce_folder(&parse(args)?).unwrap_or(Value::Null)),
             ("test", "locate") => run::locate(&args["location"]),
             _ => Err(Error::new("plugin.extension.unsupported")
                 .with("implementation", implementation)

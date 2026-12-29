@@ -84,6 +84,7 @@ title = "run.task.title"
 description = "run.task.description"
 icon = "package"
 impl = "task"
+sdk = "gradle"
 
 [extensions."org.devlive.devforge.platform.runConfigurationType".schema]
 type = "object"

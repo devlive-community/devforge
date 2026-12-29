@@ -6,6 +6,7 @@
 use std::path::{Path, PathBuf};
 
 use devforge_base::{Error, Result};
+use devforge_process_sdk::test_folder::TestFolder;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -28,7 +29,7 @@ const TOPS: &[&str] = &[
 #[serde(rename_all = "camelCase", default)]
 pub struct TestOptions {
     pub runner: String,
-    /// The file to test; all of the folder's when empty.
+    /// The file, or folder, to test; all of the folder's when empty.
     pub file: String,
     /// The classes and the test, from the outermost.
     pub names: Vec<String>,
@@ -85,6 +86,15 @@ pub fn produce(project: &Path, path: &Path, text: &str, line: usize) -> Option<V
             "options": { "file": file },
         }),
     })
+}
+
+/// A configuration of the tests in a folder.
+pub fn produce_folder(folder: &TestFolder) -> Option<Value> {
+    if !folder.has(|path, text| !source::read(path, text).tests.is_empty()) {
+        return None;
+    }
+    let name = folder.name()?;
+    Some(json!({ "name": name, "options": { "file": name } }))
 }
 
 /// Where the test at `location` is written.
@@ -153,6 +163,7 @@ pub fn program(
     let folder = options.folder.trim();
     let cwd = match (&file, folder.is_empty()) {
         (_, false) => project.join(folder),
+        (Some(file), true) if file.is_dir() => top(project, file),
         (Some(file), true) => top(project, file.parent().unwrap_or(project)),
         (None, true) => project.to_path_buf(),
     };

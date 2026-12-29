@@ -248,3 +248,37 @@ fn rspec_and_bundler_are_asked_the_way_they_take() {
     let at = json!({ "file": path, "names": ["Shop::Order", "#total", "adds"] });
     assert_eq!(locate(&at).expect("a place")["line"], 3);
 }
+
+fn folder(project: &Path, path: &str, files: &[&str]) -> TestFolder {
+    TestFolder {
+        project: project.to_path_buf(),
+        path: project.join(path),
+        files: files.iter().map(|file| project.join(file)).collect(),
+    }
+}
+
+#[test]
+fn a_folder_of_tests_is_run() {
+    let dir = tempfile::tempdir().expect("dir");
+    let project = dir.path();
+    std::fs::create_dir_all(project.join("test/unit")).expect("folder");
+    std::fs::write(project.join("test/unit/order_test.rb"), MINITEST).expect("written");
+    std::fs::write(project.join("test/unit/order_spec.rb"), SPEC).expect("written");
+    let made = |file: &str| produce_folder(&folder(project, "test/unit", &[file]));
+    assert_eq!(
+        made("test/unit/order_test.rb"),
+        Some(json!({ "name": "test/unit", "options": { "file": "test/unit" } }))
+    );
+    assert_eq!(
+        made("test/unit/order_spec.rb").expect("tests")["options"]["framework"],
+        "rspec"
+    );
+    let options = TestOptions {
+        file: "test".into(),
+        ..TestOptions::default()
+    };
+    let Some(all) = events(MINITEST, "minitest", options, &[]) else {
+        return;
+    };
+    assert_eq!(ended(&all).len(), 4);
+}

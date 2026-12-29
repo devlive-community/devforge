@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use devforge_base::{Error, Result};
 use devforge_native::lldb;
 use devforge_native::programs::variables;
+use devforge_process_sdk::test_folder::TestFolder;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
@@ -153,6 +154,11 @@ pub fn program(project: &Path, options: &ProgramOptions, programs: &Programs<'_>
     working(project, what, &options.environment, programs)
 }
 
+/// Whether the file a configuration with `options` compiles is C.
+pub fn is_c_file(options: &Value) -> bool {
+    project::is_c(Path::new(options["file"].as_str().unwrap_or_default()))
+}
+
 /// How the IDE runs or debugs tests: those with the ids `only`, else those of the configuration.
 pub fn tests(
     project: &Path,
@@ -260,6 +266,42 @@ pub fn produce_test(project: &Path, path: &Path, text: &str, line: usize) -> Opt
         None => "CTest".into(),
     };
     Some(json!({ "name": name, "options": options }))
+}
+
+/// A configuration of the tests in a folder.
+pub fn produce_folder(folder: &TestFolder) -> Option<Value> {
+    let mut names = Vec::new();
+    let mut root: Option<PathBuf> = None;
+    for (own, tests) in folder.found(|path, text| {
+        let tests = source::read(text).tests;
+        let own = project::root(&folder.project, path).filter(|_| !tests.is_empty())?;
+        Some((own, tests))
+    }) {
+        if *root.get_or_insert_with(|| own.clone()) != own {
+            return None;
+        }
+        names.extend(tests.into_iter().map(|(_, name)| quoted(&name)));
+    }
+    let root = root?;
+    let mut options = in_folder(&folder.project, &root)?;
+    if folder.path != root {
+        // One with data has a name for each.
+        let pattern = format!("^({})($|/)", names.join("|"));
+        options.insert("arguments".into(), json!(["-R", pattern]));
+    }
+    Some(json!({ "name": folder.name()?, "options": options }))
+}
+
+/// `text` as a pattern of CTest's that only it matches.
+fn quoted(text: &str) -> String {
+    let mut out = String::new();
+    for c in text.chars() {
+        if "\\^$.*+?()[]|".contains(c) {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out
 }
 
 /// Where the test at `location` is written.

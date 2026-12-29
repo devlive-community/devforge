@@ -337,6 +337,16 @@ impl Plugin for PythonPlugin {
                     sdk.ok_or_else(|| Error::new("native.program-not-found").with("path", dir))?;
                 Ok(json!({ "toolchain": sdk.toolchain(KIND, "") }))
             }
+            // The one chosen, that of the project or of the computer, and that it works.
+            (SCRIPT | TEST, "sdk") => {
+                let args: RunArgs = parse(args)?;
+                let own = args.configuration.options["interpreter"].as_str();
+                let own = own.map(str::trim).filter(|own| !own.is_empty());
+                let own = own.map_or_else(|| interpreter_of(host, &args.project), Into::into);
+                let find = finder(host);
+                let found = interpreter::choose(&args.project, &args.project, &own, &find)?;
+                interpreter::ask(&found).map(|_| Value::Null)
+            }
             (SCRIPT | TEST, "launch") => self.start(host, implementation, parse(args)?, false),
             (SCRIPT | TEST, "debug") => self.start(host, implementation, parse(args)?, true),
             // The program itself listens, once it runs.
@@ -360,6 +370,7 @@ impl Plugin for PythonPlugin {
                 let args: SourceArgs = parse(args)?;
                 Ok(json!({ "places": testing::places(&args.path, &args.text) }))
             }
+            (TEST, "folder") => Ok(testing::produce_folder(&parse(args)?).unwrap_or(Value::Null)),
             (TEST, "locate") => testing::locate(&args["location"]),
             _ => Err(Error::new("plugin.extension.unsupported")
                 .with("implementation", implementation)

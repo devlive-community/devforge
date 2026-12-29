@@ -39,6 +39,7 @@ title = "run.script.title"
 description = "run.script.description"
 icon = "play"
 impl = "script"
+sdk = "python"
 debugger = "python"
 produces = true
 places = [".py"]
@@ -64,11 +65,13 @@ title = "run.test.title"
 description = "run.test.description"
 icon = "test"
 impl = "test"
+sdk = "python"
 debugger = "python"
 tests = true
 produces = true
 insteadOf = ["org.devlive.devforge.python/script"]
 places = [".py"]
+folders = true
 
 [extensions."org.devlive.devforge.platform.runConfigurationType".schema]
 type = "object"

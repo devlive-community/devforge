@@ -116,3 +116,15 @@ test("a test is built and given to the debugger", { skip: scripts }, async () =>
     await app.close();
   }
 });
+
+test("the tests of a folder run from the project view", { skip: cargo }, async () => {
+  const app = await open(FILES);
+  const { page } = app;
+  try {
+    await page.getByRole("tree").first().getByText("src", { exact: true }).click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Run “src”" }).click();
+    await page.getByText("1 passed, 1 failed, 0 skipped of 2").waitFor(patient);
+  } finally {
+    await app.close();
+  }
+});

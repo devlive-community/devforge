@@ -1,10 +1,12 @@
 //! How the IDE runs, tests and debugs with Cargo.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use devforge_base::{Error, Result};
 use devforge_native::lldb;
 use devforge_native::programs::variables;
+use devforge_process_sdk::test_folder::{TestFolder, shared_start};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
@@ -323,6 +325,45 @@ pub fn produce_test(project: &Path, path: &Path, text: &str, line: usize) -> Opt
         options.insert("test".into(), json!(test));
     }
     Some(json!({ "name": name, "options": options }))
+}
+
+/// A configuration of the tests in a folder.
+pub fn produce_folder(folder: &TestFolder) -> Option<Value> {
+    let places: Vec<Place> = folder
+        .found(|path, text| {
+            let place = package::place(&folder.project, path)?;
+            (!tests_of(&place, text).is_empty()).then_some(place)
+        })
+        .collect();
+    let first = places.first()?;
+    let mut options = options(&folder.project, first)?;
+    let packages: BTreeSet<&Path> = places.iter().map(|p| p.package.folder.as_path()).collect();
+    if packages.len() > 1 {
+        if places
+            .iter()
+            .any(|p| p.package.workspace != first.package.workspace)
+        {
+            return None;
+        }
+        options.remove("package");
+        if folder.path != first.package.workspace {
+            let names: BTreeSet<&str> = places.iter().map(|p| p.package.name.as_str()).collect();
+            let flags: Vec<&str> = names.into_iter().flat_map(|n| ["--package", n]).collect();
+            options.insert("arguments".into(), json!(flags));
+        }
+    } else if folder.path != first.package.folder {
+        let targets: BTreeSet<String> = places.iter().map(|p| p.target.flags()).collect();
+        if targets.len() == 1 {
+            let modules: Vec<String> = places.iter().map(|p| p.modules.join("::")).collect();
+            let shared = shared_start(modules.iter().map(String::as_str), "::");
+            if let Some(shared) = shared.filter(|shared| !shared.is_empty()) {
+                options.insert("test".into(), json!(format!("{shared}::")));
+            }
+        }
+        let targets: Vec<String> = targets.into_iter().collect();
+        options.insert("target".into(), json!(targets.join(" ")));
+    }
+    Some(json!({ "name": folder.name()?, "options": options }))
 }
 
 /// Where the test at `location` is written.

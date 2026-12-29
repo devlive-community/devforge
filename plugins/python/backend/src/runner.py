@@ -172,6 +172,15 @@ def run_unittest(targets, arguments):
     # The files by the names unittest imports them as, for those that cannot be.
     files = {}
 
+    def file_of(name):
+        """The file of the module that ``name``, of it or something in it, begins with."""
+        while name:
+            path = getattr(sys.modules.get(name), "__file__", None)
+            if path:
+                return known(path)
+            name = name.rpartition(".")[0]
+        return None
+
     def path_of(test):
         module = sys.modules.get(type(test).__module__)
         return known(getattr(module, "__file__", None) or os.getcwd())
@@ -185,7 +194,7 @@ def run_unittest(targets, arguments):
             self.outcome = ("passed", {})
             if type(test).__name__ == "_FailedTest":
                 name = test.id().rsplit(".", 1)[-1]
-                self.node = tree.start(files.get(name) or known(name + ".py"), [], name)
+                self.node = tree.start(files.get(test._testMethodName) or files.get(name) or known(name + ".py"), [], name)
                 return
             names = type(test).__qualname__.split(".")
             self.node = tree.start(path_of(test), names, getattr(test, "_testMethodName", str(test)))
@@ -207,7 +216,9 @@ def run_unittest(targets, arguments):
                 self.outcome = ("failed", more)
                 return
             # Of a class or a module, before its tests.
-            node = tree.start(next(iter(files.values()), os.getcwd()), [], str(test))
+            place = re.search(r"\(([\w.]+)\)$", str(test))
+            path = place and file_of(place.group(1))
+            node = tree.start(path or next(iter(files.values()), known(os.getcwd())), [], str(test))
             tree.finish(node, "failed", 0, **more)
 
         def addError(self, test, err):
@@ -255,10 +266,18 @@ def run_unittest(targets, arguments):
         wanted.setdefault(file, []).append(names.split("::") if names else [])
     for file, choices in wanted.items():
         folder, name = os.path.split(os.path.abspath(file))
-        top = folder
+        top = os.path.abspath(file) if os.path.isdir(file) else folder
         while os.path.isfile(os.path.join(top, "__init__.py")) and os.path.dirname(top) != top:
             top = os.path.dirname(top)
         module = os.path.relpath(os.path.join(folder, name), top)[: -len(".py")].replace(os.sep, ".")
+        if os.path.isdir(file):
+            found = new_loader(unittest, options).discover(os.path.abspath(file), options.pattern, top)
+            for test in each(found):
+                if type(test).__name__ == "_FailedTest":
+                    name = test._testMethodName
+                    files[name] = known(os.path.join(top, *name.split(".")) + ".py")
+                suite.addTest(test)
+            continue
         files[module.rsplit(".", 1)[-1]] = files[module] = known(file)
         found = new_loader(unittest, options).discover(folder, glob_of(name), top)
         for test in each(found):

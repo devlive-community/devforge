@@ -68,6 +68,7 @@ title = "run.script.title"
 description = "run.script.description"
 icon = "play"
 impl = "script"
+sdk = "lua"
 produces = true
 places = [".lua"]
 
@@ -92,6 +93,7 @@ tests = true
 produces = true
 insteadOf = ["org.devlive.devforge.lua/script"]
 places = [".lua"]
+folders = true
 
 [extensions."org.devlive.devforge.platform.runConfigurationType".schema]
 type = "object"

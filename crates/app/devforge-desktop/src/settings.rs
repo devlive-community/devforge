@@ -73,6 +73,9 @@ pub struct PageInfo {
     /// instead of settings from a schema.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub module: Option<PageModule>,
+    /// Whether SDKs are chosen there; it is given the kind as `part`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub sdks: bool,
 }
 
 /// A part of a page: settings name it with `x-group`, plugins with `group` beside `parent`.
@@ -934,6 +937,7 @@ impl SettingsService {
                     .and_then(|groups| serde_json::from_value(groups.clone()).ok())
                     .unwrap_or_default(),
                 module: None,
+                sdks: false,
             },
             section: section.to_string(),
             schema: schema.clone(),

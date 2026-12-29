@@ -374,7 +374,7 @@ export default function define(sdk) {
     );
   }
 
-  return function ToolchainsPage() {
+  return function ToolchainsPage(/** @type {{ part?: string | null }} */ { part = null }) {
     const [entries, setEntries] = React.useState(/** @type {Entry[] | null} */ (null));
     const [providers, setProviders] = React.useState(/** @type {Provider[]} */ ([]));
     const [detecting, setDetecting] = React.useState(false);
@@ -382,7 +382,7 @@ export default function define(sdk) {
     const [dialog, setDialog] = React.useState(/** @type {{ kind: string, offer: { vendors: Vendor[], versions: Major[] } } | null} */ (null));
     const [adding, setAdding] = React.useState(false);
     const [removing, setRemoving] = React.useState(/** @type {Entry | null} */ (null));
-    const [tab, setTab] = React.useState(/** @type {string | null} */ (null));
+    const [tab, setTab] = React.useState(part);
     const [own, setOwn] = React.useState(/** @type {Choices} */ ({ project: null, choices: {} }));
 
     const load = React.useCallback(async () => {
@@ -419,6 +419,14 @@ export default function define(sdk) {
         setDetecting(false);
       }
     }
+
+    // Come to choose one of a kind that none is known of: they are looked for at once.
+    const looked = React.useRef(false);
+    React.useEffect(() => {
+      if (!part || looked.current || entries === null || entries.some((entry) => entry.kind === part)) return;
+      looked.current = true;
+      void detect();
+    }, [entries]);
 
     /** @param {string} kind */
     async function addFolder(kind) {

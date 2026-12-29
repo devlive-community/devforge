@@ -91,3 +91,32 @@ fn a_project_is_run_with_its_arguments() {
     let error = program(project, &gone, Path::new("dotnet")).expect_err("not there");
     assert_eq!(error.code().to_string(), "csharp.project-not-found");
 }
+
+fn folder(project: &Path, path: &str, files: &[&str]) -> TestFolder {
+    TestFolder {
+        project: project.to_path_buf(),
+        path: project.join(path),
+        files: files.iter().map(|file| project.join(file)).collect(),
+    }
+}
+
+#[test]
+fn a_folder_of_tests_is_run() {
+    let dir = tempfile::tempdir().expect("dir");
+    let project = dir.path();
+    std::fs::create_dir_all(project.join("tests/orders")).expect("folder");
+    std::fs::write(project.join("tests/Shop.Tests.csproj"), "<Project />").expect("written");
+    std::fs::write(project.join("tests/orders/OrderTests.cs"), TEST).expect("written");
+    let of = |path: &str| {
+        produce_folder(&folder(project, path, &["tests/orders/OrderTests.cs"])).expect("tests")
+    };
+    let own = json!("tests/Shop.Tests.csproj");
+    assert_eq!(
+        of("tests")["options"],
+        json!({ "project": own, "filter": "" })
+    );
+    assert_eq!(
+        of("tests/orders")["options"],
+        json!({ "project": own, "filter": "FullyQualifiedName~Shop.Tests.OrderTests." })
+    );
+}

@@ -1,7 +1,7 @@
 // The window's run configurations and executions: kept current from `run/execution` and
 // `run/output`, and the menu's run commands (`run/command`).
 
-import { RequestFailed } from "@devforge/protocol";
+import { RequestFailed, type DfpError } from "@devforge/protocol";
 import { toast } from "@devforge/ui";
 import { create } from "zustand";
 
@@ -105,6 +105,8 @@ interface RunStore {
   editing: { open: boolean; name: string | null };
   /** Whether the dialog to paste output in is open. */
   pasting: boolean;
+  /** Why the last start did not happen: there is no SDK to run it with. */
+  noSdk: DfpError | null;
 }
 
 export const useRun = create<RunStore>()(() => ({
@@ -122,6 +124,7 @@ export const useRun = create<RunStore>()(() => ({
   shown: null,
   editing: { open: false, name: null },
   pasting: false,
+  noSdk: null,
 }));
 
 const SELECTED_KEY = () => {
@@ -140,7 +143,9 @@ async function attempt<T>(method: string, params: unknown = null): Promise<T | u
   try {
     return await call<T>(method, params);
   } catch (reason) {
-    toast({ title: errorText(reason), tone: "danger" });
+    // The one thing the user can put right at once: a dialog leads there.
+    if (reason instanceof RequestFailed && typeof reason.error.params?.sdk === "string") useRun.setState({ noSdk: reason.error });
+    else toast({ title: errorText(reason), tone: "danger" });
     return undefined;
   }
 }
@@ -266,8 +271,8 @@ export async function runHere(debug = false): Promise<void> {
   await runAt({ path, text: place.text, line: place.line, mode: debug ? "debug" : "run" });
 }
 
-/** Runs what is at `line` (from 0) of the file at `path`: of the run configuration type `type`, if given. */
-export async function runAt(at: { path: string; text: string; line: number; mode: RunMode; type?: string }): Promise<void> {
+/** Runs what is at `line` (from 0) of the file at `path`, whose text is read when not given: of the run configuration type `type`, if given. */
+export async function runAt(at: { path: string; text?: string; line: number; mode: RunMode; type?: string }): Promise<void> {
   const { mode, ...place } = at;
   await sendTyping();
   await sendBreakpoints();

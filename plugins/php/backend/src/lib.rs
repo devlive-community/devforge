@@ -231,6 +231,10 @@ impl Plugin for PhpPlugin {
                     .ok_or_else(|| Error::new("native.program-not-found").with("path", dir))?;
                 Ok(json!({ "toolchain": sdk.toolchain(KIND, "") }))
             }
+            ("script" | "web" | "test", "sdk") => {
+                let args: RunArgs = parse(args)?;
+                php(cx, &args.project).map(|_| Value::Null)
+            }
             ("script" | "web" | "test", "launch") => {
                 let RunArgs {
                     project,
@@ -269,6 +273,7 @@ impl Plugin for PhpPlugin {
                 };
                 Ok(made.unwrap_or(Value::Null))
             }
+            ("test", "folder") => Ok(run::produce_folder(&parse(args)?).unwrap_or(Value::Null)),
             ("test", "locate") => run::locate(&args["location"]),
             _ => Err(Error::new("plugin.extension.unsupported")
                 .with("implementation", implementation)

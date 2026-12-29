@@ -8,6 +8,7 @@
 use std::path::{Path, PathBuf};
 
 use devforge_base::{Error, Result};
+use devforge_process_sdk::test_folder::TestFolder;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -57,7 +58,7 @@ impl Runner {
 #[serde(rename_all = "camelCase", default)]
 pub struct TestOptions {
     pub runner: String,
-    /// The file to test; all of the folder's when empty.
+    /// The file, or folder, to test; all of the folder's when empty.
     pub file: String,
     /// The suites and the test, from the outermost.
     pub names: Vec<String>,
@@ -293,6 +294,42 @@ pub fn produce(project: &Path, path: &Path, text: &str, line: usize) -> Option<V
     })
 }
 
+/// A configuration of the tests in a folder.
+pub fn produce_folder(folder: &TestFolder) -> Option<Value> {
+    let runner = folder
+        .found(|path, text| has_tests(path, text).then(|| imported(text)))
+        .next()?;
+    let name = folder.name()?;
+    let mut options = json!({ "file": name });
+    if let Some(runner) = runner {
+        options["runner"] = json!(runner.name());
+    }
+    Some(json!({ "name": name, "options": options }))
+}
+
+/// The files with tests below `folder`, for Node.js, which takes no folders.
+fn files_in(folder: &Path) -> Vec<PathBuf> {
+    let (mut pending, mut found) = (vec![folder.to_path_buf()], Vec::new());
+    while let Some(folder) = pending.pop() {
+        let entries = std::fs::read_dir(&folder).into_iter().flatten().flatten();
+        for entry in entries {
+            let path = entry.path();
+            let Ok(kind) = entry.file_type() else {
+                continue;
+            };
+            if kind.is_dir() {
+                if entry.file_name() != "node_modules" {
+                    pending.push(path);
+                }
+            } else if std::fs::read_to_string(&path).is_ok_and(|text| has_tests(&path, &text)) {
+                found.push(path);
+            }
+        }
+    }
+    found.sort();
+    found
+}
+
 /// Where the test at `location` is written.
 pub fn locate(location: &Value) -> Result<Value> {
     let missing = || Error::new("javascript.test-not-found");
@@ -363,6 +400,7 @@ fn chosen(names: &[Vec<String>]) -> String {
 /// The runner for `file` and the folder it runs in.
 fn runner(project: &Path, options: &TestOptions, file: Option<&Path>) -> Result<(Runner, PathBuf)> {
     let start = match file {
+        Some(file) if file.is_dir() => file.to_path_buf(),
         Some(file) => file.parent().unwrap_or(project).to_path_buf(),
         None => project.join(options.folder.trim()),
     };
@@ -391,6 +429,18 @@ fn runner(project: &Path, options: &TestOptions, file: Option<&Path>) -> Result<
         })
         .unwrap_or(Runner::Node);
     Ok((runner, folder))
+}
+
+/// `text` as a pattern that only it matches.
+fn regex_of(text: &str) -> String {
+    let mut out = String::new();
+    for c in text.chars() {
+        if "\\^$.*+?()[]{}|".contains(c) {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out
 }
 
 /// `path` as the address of a file, which Node.js takes on every system.
@@ -465,6 +515,14 @@ pub fn launch(
         }
     }
     let (runner, folder) = runner(project, options, files.first().map(PathBuf::as_path))?;
+    let whole = files.first().filter(|file| file.is_dir()).cloned();
+    if let (Some(whole), Runner::Node) = (&whole, runner) {
+        files = files_in(whole);
+        // Without a file Node.js would look for tests everywhere.
+        if files.is_empty() {
+            return Err(Error::new("javascript.test-not-found"));
+        }
+    }
     let reporter = keep(how.data, "reporter.mjs", REPORTER)?;
     let mut args: Vec<String> = Vec::new();
     if let Some(program) = runner.program() {
@@ -506,6 +564,16 @@ pub fn launch(
         }
     }
     args.extend(options.arguments.iter().cloned());
+    if let (Some(whole), Runner::Vitest | Runner::Jest) = (&whole, runner) {
+        // Both take a part of the paths, Jest as a pattern.
+        let part = format!("{}{}", whole.display(), std::path::MAIN_SEPARATOR);
+        args.push(if runner == Runner::Jest {
+            regex_of(&part)
+        } else {
+            part
+        });
+        files.clear();
+    }
     if runner == Runner::Jest && !files.is_empty() {
         args.push("--runTestsByPath".into());
     }

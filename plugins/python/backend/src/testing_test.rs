@@ -275,3 +275,60 @@ fn a_file_offers_its_tests() {
     assert_eq!(whole["options"], json!({ "file": "tests/test_order.py" }));
     assert_eq!(produce(project, &project.join("a.py"), "x = 1", 0), None);
 }
+
+fn folder(project: &Path, path: &str, files: &[&str]) -> TestFolder {
+    TestFolder {
+        project: project.to_path_buf(),
+        path: project.join(path),
+        files: files.iter().map(|file| project.join(file)).collect(),
+    }
+}
+
+#[test]
+fn a_folder_of_tests_is_run() {
+    let dir = tempfile::tempdir().expect("dir");
+    let project = dir.path();
+    for (path, text) in [
+        ("shop/__init__.py", ""),
+        ("shop/test_sums.py", CASES),
+        ("shop/inner/__init__.py", ""),
+        (
+            "shop/inner/test_more.py",
+            "import unittest\n\nclass More(unittest.TestCase):\n    def test_more(self):\n        pass\n",
+        ),
+        ("other/__init__.py", ""),
+        (
+            "other/test_not.py",
+            "import unittest\n\nclass Not(unittest.TestCase):\n    def test_not(self):\n        pass\n",
+        ),
+    ] {
+        let path = project.join(path);
+        fs::create_dir_all(path.parent().expect("folder")).expect("folder");
+        fs::write(path, text).expect("write");
+    }
+    let inner = folder(project, "shop/inner", &["shop/inner/test_more.py"]);
+    let made = produce_folder(&inner).expect("tests");
+    assert_eq!(
+        made,
+        json!({ "name": "shop/inner", "options": { "file": "shop/inner" } })
+    );
+    assert_eq!(
+        produce_folder(&folder(project, "shop", &["shop/__init__.py"])),
+        None
+    );
+    let Some(python) = installed(&on_path) else {
+        eprintln!("skipped: no Python");
+        return;
+    };
+    let options = json!({ "runner": "unittest", "file": "shop/inner" });
+    let told = tests(project, &python, options, &[]).expect("run");
+    assert_eq!(told.0, ["test_more passed"]);
+    let options = json!({ "runner": "unittest", "file": "shop" });
+    let told = tests(project, &python, options, &[]).expect("run");
+    assert_eq!(told.0.len(), 6, "{:?}", told.0);
+    if let Some(python) = with_pytest() {
+        let options = json!({ "runner": "pytest", "file": "shop/inner" });
+        let told = tests(project, &python, options, &[]).expect("run");
+        assert_eq!(told.0, ["test_more passed"]);
+    }
+}

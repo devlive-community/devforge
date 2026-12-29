@@ -46,6 +46,7 @@ title = "run.program.title"
 description = "run.program.description"
 icon = "play"
 impl = "program"
+sdk = "cpp"
 debugger = "cpp"
 produces = true
 places = [".cpp", ".cc", ".cxx", ".c++", ".c"]
@@ -73,10 +74,12 @@ title = "run.test.title"
 description = "run.test.description"
 icon = "test"
 impl = "test"
+sdk = "cpp"
 debugger = "cpp"
 tests = true
 produces = true
 places = [".cpp", ".cc", ".cxx", ".c++", ".c"]
+folders = true
 
 [extensions."org.devlive.devforge.platform.runConfigurationType".schema]
 type = "object"

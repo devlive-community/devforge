@@ -47,6 +47,7 @@ title = "run.program.title"
 description = "run.program.description"
 icon = "play"
 impl = "program"
+sdk = "go"
 debugger = "go"
 produces = true
 places = [".go"]
@@ -69,10 +70,12 @@ title = "run.test.title"
 description = "run.test.description"
 icon = "test"
 impl = "test"
+sdk = "go"
 debugger = "go"
 tests = true
 produces = true
 places = [".go"]
+folders = true
 
 [extensions."org.devlive.devforge.platform.runConfigurationType".schema]
 type = "object"

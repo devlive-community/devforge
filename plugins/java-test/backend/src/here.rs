@@ -9,6 +9,7 @@
 
 use std::path::Path;
 
+use devforge_process_sdk::test_folder::TestFolder;
 use serde_json::{Value, json};
 
 /// Annotations that mark a JUnit test method, by simple name.
@@ -119,6 +120,17 @@ impl Source {
 /// The configuration for line `line` (counted from 0) of the source at `path`, its text `text`.
 pub fn produce(path: &Path, text: &str, line: usize) -> Option<Value> {
     configuration(&Source::read(path, text, &TEST_ANNOTATIONS)?, line)
+}
+
+/// The first class with tests of each source in `folder`, named in full, and its package.
+pub fn classes_in(folder: &TestFolder) -> Vec<(String, String)> {
+    folder
+        .found(|path, text| {
+            let source = Source::read(path, text, &TEST_ANNOTATIONS)?;
+            let class = source.full_class_at(0)?;
+            Some((class, source.package.unwrap_or_default()))
+        })
+        .collect()
 }
 
 /// The benchmark configuration for line `line` of the source at `path`, as [`produce`] makes

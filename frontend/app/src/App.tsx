@@ -33,6 +33,7 @@ import { RefactorPreview } from "./refactor/RefactorPreview.tsx";
 import { ConnectionLost } from "./remote/ConnectionLost.tsx";
 import { ProjectFrames } from "./projects/ProjectFrames.tsx";
 import { PasteDialog } from "./run/PasteDialog.tsx";
+import { NoSdkDialog } from "./run/NoSdkDialog.tsx";
 import { RunConfigurationsDialog } from "./run/RunConfigurationsDialog.tsx";
 import { RunWidget } from "./run/RunWidget.tsx";
 import { FindInFiles } from "./search/FindInFiles.tsx";
@@ -52,6 +53,7 @@ export function App({ project }: { project: ProjectInfo }) {
         <EditorArea />
       </Workbench>
       <SettingsDialog />
+      <NoSdkDialog />
       <CompareDialogs />
       <DiffDialog />
       <OpenWithDialog />

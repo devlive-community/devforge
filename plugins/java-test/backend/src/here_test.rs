@@ -2,7 +2,7 @@ use std::path::Path;
 
 use serde_json::json;
 
-use super::{blank, places, produce, test_methods};
+use super::{TestFolder, blank, classes_in, places, produce, test_methods};
 
 const SOURCE: &str = r#"package com.shop;
 
@@ -98,4 +98,25 @@ fn a_test_is_marked_on_the_line_of_its_name() {
         .collect();
     assert_eq!(lines, [Some(4), Some(8), Some(14)]);
     assert!(places(Path::new("/w/App.java"), "class App {}").is_empty());
+}
+
+#[test]
+fn a_folder_has_the_classes_of_its_tests() {
+    let dir = tempfile::tempdir().expect("dir");
+    let project = dir.path();
+    std::fs::write(project.join("CartTest.java"), SOURCE).expect("written");
+    std::fs::write(
+        project.join("Cart.java"),
+        "package com.shop;\nclass Cart {}\n",
+    )
+    .expect("written");
+    let folder = TestFolder {
+        project: project.to_path_buf(),
+        path: project.to_path_buf(),
+        files: vec![project.join("Cart.java"), project.join("CartTest.java")],
+    };
+    assert_eq!(
+        classes_in(&folder),
+        [("com.shop.CartTest".to_string(), "com.shop".to_string())]
+    );
 }

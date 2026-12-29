@@ -37,6 +37,7 @@
   "run.test.flags": "CTest flags",
   "run.test.flagsHint": "One flag per line, such as -LE or slow",
   "error.cpp.cmake-missing": "CMake was not found on this computer. Install it, or choose the cmake program in the settings",
+  "error.cpp.compiler-missing": "No C or C++ compiler was found on this machine",
   "error.cpp.no-target": "Fill in a CMake target or a single file",
   "error.cpp.debug-one-test": "Choose one test to debug: each runs as a program of its own",
   "error.cpp.test-not-found": "The test was not found in the project’s files",

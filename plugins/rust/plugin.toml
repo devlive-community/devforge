@@ -45,6 +45,7 @@ title = "run.program.title"
 description = "run.program.description"
 icon = "play"
 impl = "program"
+sdk = "rust"
 debugger = "rust"
 produces = true
 places = [".rs"]
@@ -69,10 +70,12 @@ title = "run.test.title"
 description = "run.test.description"
 icon = "test"
 impl = "test"
+sdk = "rust"
 debugger = "rust"
 tests = true
 produces = true
 places = [".rs"]
+folders = true
 
 [extensions."org.devlive.devforge.platform.runConfigurationType".schema]
 type = "object"

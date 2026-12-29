@@ -20,6 +20,7 @@ use std::time::Duration;
 
 use devforge_base::{Error, Result};
 use devforge_native::chosen::{asked, chosen, detected, on_path as on_the_path};
+use devforge_process_sdk::test_folder::{TestFolder, shared_start};
 use devforge_process_sdk::{Cx, Host, Plugin, SETTINGS_CHANGED};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -221,6 +222,38 @@ impl KotlinPlugin {
         Ok(json!({ "choices": choices }))
     }
 
+    /// The configuration of the tests in a folder: those of the package its sources share, or of
+    /// the module when they share none.
+    fn folder(host: &Host, folder: &TestFolder) -> Result<Option<Value>> {
+        let classes: Vec<(String, String)> = folder
+            .found(|path, text| {
+                let source = source::of(path, text)?;
+                let class = source.classes.iter().find(|c| source.has_tests(c))?;
+                let full = source.full(&class.class);
+                Some((full, source.package.clone().unwrap_or_default()))
+            })
+            .collect();
+        let Some(package) = shared_start(classes.iter().map(|(_, p)| p.as_str()), ".") else {
+            return Ok(None);
+        };
+        let model = Self::model(host, &folder.project)?;
+        let modules: BTreeSet<String> = classes
+            .iter()
+            .filter_map(|(class, _)| project::module_of(&model, "test", class))
+            .collect();
+        let mut modules = modules.into_iter();
+        let (Some(module), None, Some(name)) = (modules.next(), modules.next(), folder.name())
+        else {
+            return Ok(None);
+        };
+        let options = if package.is_empty() {
+            json!({ "scope": "module", "module": module })
+        } else {
+            json!({ "scope": "package", "packageName": package, "module": module })
+        };
+        Ok(Some(json!({ "name": name, "options": options })))
+    }
+
     fn locate(host: &Host, args: &Value) -> Result<Value> {
         let project = Path::new(args["project"].as_str().unwrap_or_default());
         let class = args["location"]["class"].as_str().unwrap_or_default();
@@ -273,11 +306,22 @@ impl Plugin for KotlinPlugin {
                 Ok(detected(&on_the_path(&[SERVER_PROGRAM]), uses))
             }
             (DEBUGGER, "adapter") => self.adapter(host),
+            (RUN | TESTS, "sdk") => {
+                let service = if implementation == RUN {
+                    LAUNCHER
+                } else {
+                    TESTER
+                };
+                let args = json!({ "project": args["project"],
+                    "options": args["configuration"]["options"] });
+                host.call_service(service, method, args, TIMEOUT)
+            }
             (RUN | TESTS, "launch" | "debug" | "module") => {
                 Self::start(host, implementation, method, parse(args)?)
             }
             (RUN | TESTS, "threads") => host.call_service(LAUNCHER, "threads", args, TIMEOUT),
             (RUN | TESTS, "choices") => Self::choices(host, &args),
+            (TESTS, "folder") => Ok(Self::folder(host, &parse(args)?)?.unwrap_or(Value::Null)),
             (TESTS, "locate") => Self::locate(host, &args),
             (RUN | TESTS, "produce") => {
                 let SourceArgs { path, text, line } = parse(args)?;

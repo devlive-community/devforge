@@ -461,6 +461,10 @@ impl Plugin for CsharpPlugin {
                     .ok_or_else(|| Error::new("native.program-not-found").with("path", dir))?;
                 Ok(json!({ "toolchain": sdk.toolchain(KIND, "") }))
             }
+            ("program" | "test", "sdk") => {
+                let args: RunArgs = parse(args)?;
+                dotnet(cx, &args.project).map(|_| Value::Null)
+            }
             ("program" | "test", "launch") => {
                 let RunArgs {
                     project,
@@ -500,6 +504,7 @@ impl Plugin for CsharpPlugin {
                 };
                 Ok(made.unwrap_or(Value::Null))
             }
+            ("test", "folder") => Ok(run::produce_folder(&parse(args)?).unwrap_or(Value::Null)),
             ("test", "locate") => {
                 let location = &args["location"];
                 let project = Path::new(location["project"].as_str().unwrap_or_default());

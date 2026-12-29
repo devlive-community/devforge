@@ -2254,7 +2254,17 @@
       "passed": "Last run passed",
       "failed": "Last run failed"
     },
-    "noEditor": "Open a file to run it"
+    "noEditor": "Open a file to run it",
+    "modes": {
+      "run": "Run",
+      "debug": "Debug",
+      "coverage": "Run with Coverage"
+    },
+    "noSdk": {
+      "title": "No SDK to run with",
+      "choose": "Choose an SDK…",
+      "cancel": "Cancel"
+    }
   },
   "debug": {
     "none": "Nothing is being debugged",

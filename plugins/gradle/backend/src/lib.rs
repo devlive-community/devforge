@@ -385,6 +385,28 @@ impl GradlePlugin {
         self.answer_task(host, &project, &configuration.options)
     }
 
+    /// Fails when there is no Gradle, or no JDK it runs on, to run a configuration with.
+    fn has_sdk(&self, host: &Host, args: Value) -> Result<Value> {
+        self.launch_task(host, args.clone())?;
+        let args: task::LaunchArgs = parse(args)?;
+        let options = &args.configuration.options;
+        if !options.jdk.trim().is_empty() {
+            return Ok(Value::Null);
+        }
+        let folder = task::working_folder(&args.project, options, self.read_nested(host));
+        let build = task::wrapper(&args.project, &folder)
+            .and_then(|script| script.parent().map(Path::to_path_buf))
+            .unwrap_or(folder);
+        match self.runner_for(host, &args.project, &build) {
+            Err(Problem::NoJdk { gradle, min, max }) => Err(Error::new("gradle.no-jdk")
+                .with("gradle", gradle)
+                .with("min", min)
+                .with("max", max)
+                .with("sdk", "jdk")),
+            _ => Ok(Value::Null),
+        }
+    }
+
     /// How to compile a module before it runs; null for one Gradle does not know.
     fn build(&self, host: &Host, args: &Value) -> Result<Value> {
         let project = PathBuf::from(args["project"].as_str().unwrap_or_default());
@@ -532,6 +554,7 @@ impl Plugin for GradlePlugin {
             }
             (task::IMPLEMENTATION, "build") => self.build(host, &args),
             (task::IMPLEMENTATION, "make") => self.make(host, &args),
+            (task::IMPLEMENTATION, "sdk") => self.has_sdk(host, args),
             (task::IMPLEMENTATION, "launch") => self.launch_task(host, args),
             _ => Err(Error::new("plugin.extension.unsupported")
                 .with("implementation", implementation)

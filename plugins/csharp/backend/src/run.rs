@@ -1,9 +1,10 @@
 //! How the IDE runs projects and tests, and where in a file they are.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use devforge_base::{Error, Result};
 use devforge_classes::{Decl, File, Kind};
+use devforge_process_sdk::test_folder::TestFolder;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
@@ -228,6 +229,37 @@ pub fn produce_test(project: &Path, path: &Path, text: &str, line: usize) -> Opt
     Some(json!({
         "name": name,
         "options": { "project": relative(project, &own)?, "filter": filter },
+    }))
+}
+
+/// A configuration of the tests in a folder: of one project, or of its classes there.
+pub fn produce_folder(folder: &TestFolder) -> Option<Value> {
+    let mut classes = Vec::new();
+    let mut project: Option<PathBuf> = None;
+    for (own, tests) in folder.found(|path, text| {
+        let file = read::read(path, text);
+        let tests = found(&file).into_iter().filter(|(.., test)| test.is_none());
+        let tests: Vec<String> = tests.map(|(_, class, _)| only(&class.full, true)).collect();
+        let own = nearest(&folder.project, path).filter(|_| !tests.is_empty())?;
+        Some((own, tests))
+    }) {
+        if *project.get_or_insert_with(|| own.clone()) != own {
+            return None;
+        }
+        classes.extend(tests);
+    }
+    let own = project?;
+    let whole = own
+        .parent()
+        .is_some_and(|dir| dir.starts_with(&folder.path));
+    let filter = if whole {
+        String::new()
+    } else {
+        classes.join("|")
+    };
+    Some(json!({
+        "name": folder.name()?,
+        "options": { "project": relative(&folder.project, &own)?, "filter": filter },
     }))
 }
 

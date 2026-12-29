@@ -67,6 +67,7 @@ title = "run.program.title"
 description = "run.program.description"
 icon = "play"
 impl = "program"
+sdk = "dotnet"
 produces = true
 places = [".cs"]
 addresses = ["(?P<scheme>https?)://(?:localhost|127\\.0\\.0\\.1|0\\.0\\.0\\.0|\\[::1?\\]):(?P<port>\\d+)(?P<path>/[^\\s\"'\\x1b]*)?"]
@@ -87,9 +88,11 @@ title = "run.test.title"
 description = "run.test.description"
 icon = "test"
 impl = "test"
+sdk = "dotnet"
 tests = true
 produces = true
 places = [".cs"]
+folders = true
 
 [extensions."org.devlive.devforge.platform.runConfigurationType".schema]
 type = "object"

@@ -223,3 +223,63 @@ fn node_runs_and_reports_them() {
     let place = locate(&json!({ "path": file, "names": ["sum", "later"] })).expect("place");
     assert_eq!(place, json!({ "path": file, "line": 6 }));
 }
+
+fn folder(project: &Path, path: &str, files: &[&str]) -> TestFolder {
+    TestFolder {
+        project: project.to_path_buf(),
+        path: project.join(path),
+        files: files.iter().map(|file| project.join(file)).collect(),
+    }
+}
+
+#[test]
+fn a_folder_of_tests_is_run() {
+    let dir = tempfile::tempdir().expect("project");
+    let project = dir.path();
+    let source =
+        |name: &str| format!("import {{ it }} from 'node:test';\nit('{name}', () => {{}});\n");
+    for (path, name) in [
+        ("src/a.test.mjs", "one"),
+        ("src/deep/b.test.mjs", "two"),
+        ("src/node_modules/c.test.mjs", "three"),
+        ("d.test.mjs", "four"),
+    ] {
+        let path = project.join(path);
+        fs::create_dir_all(path.parent().expect("folder")).expect("folder");
+        fs::write(path, source(name)).expect("file");
+    }
+    let made = produce_folder(&folder(project, "src", &["src/a.test.mjs"])).expect("tests");
+    assert_eq!(
+        (&made["name"], &made["options"]["file"]),
+        (&json!("src"), &json!("src"))
+    );
+    let mut options: TestOptions =
+        serde_json::from_value(made["options"].clone()).expect("options");
+    if let Some(all) = run(project, &options, &[]) {
+        let mut names: Vec<_> = all.keys().filter(|name| !name.ends_with(".mjs")).collect();
+        names.sort();
+        assert_eq!(names, ["one", "two"]);
+    }
+    let folder = format!("{}/", project.join("src").display());
+    let bin = |name: &str| Some(PathBuf::from("/bin").join(name));
+    for (name, program) in [
+        ("vitest", "vitest/vitest.mjs"),
+        ("jest", "jest/bin/jest.js"),
+    ] {
+        let program = project.join("node_modules").join(program);
+        fs::create_dir_all(program.parent().expect("folder")).expect("folder");
+        fs::write(program, "").expect("program");
+        options.runner = name.into();
+        let answer =
+            launch(project, &options, &how(&[], &project.join("data")), &bin).expect("launch");
+        let args = answer["args"].as_array().expect("args");
+        let part = if name == "jest" {
+            regex_of(&folder)
+        } else {
+            folder.clone()
+        };
+        assert!(args.contains(&json!(part)), "{answer}");
+        assert!(!args.contains(&json!("--runTestsByPath")), "{answer}");
+    }
+    assert_eq!(regex_of("a.b/(c)"), "a\\.b/\\(c\\)");
+}

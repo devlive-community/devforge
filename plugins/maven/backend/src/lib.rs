@@ -514,6 +514,20 @@ impl MavenPlugin {
         self.answer_goal(host, &project, &configuration.options)
     }
 
+    /// Fails when there is no Maven, or no JDK, to run a configuration with.
+    fn has_sdk(&self, host: &Host, args: Value) -> Result<Value> {
+        let answer = self.launch_goal(host, args.clone())?;
+        let own = args["configuration"]["options"]["jdk"].as_str();
+        let inherited = env_dir("JAVA_HOME").is_some_and(|home| goal::is_jdk(&home));
+        if inherited
+            || own.is_some_and(|own| !own.trim().is_empty())
+            || answer["env"]["JAVA_HOME"].is_string()
+        {
+            return Ok(Value::Null);
+        }
+        Err(Error::new("maven.no-jdk").with("sdk", "jdk"))
+    }
+
     /// How to compile a module before it runs; null for one Maven does not know.
     fn build(&self, host: &Host, args: &Value) -> Result<Value> {
         let project = PathBuf::from(args["project"].as_str().unwrap_or_default());
@@ -701,6 +715,7 @@ impl Plugin for MavenPlugin {
                 let DirArgs { dir } = parse(args)?;
                 Ok(json!({ "toolchain": detect::verify(&dir)? }))
             }
+            (goal::IMPLEMENTATION, "sdk") => self.has_sdk(host, args),
             (goal::IMPLEMENTATION, "launch") => self.launch_goal(host, args),
             (goal::IMPLEMENTATION, "build") => self.build(host, &args),
             (goal::IMPLEMENTATION, "make") => self.make(host, &args),

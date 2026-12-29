@@ -40,6 +40,7 @@ title = "run.junit.title"
 description = "run.junit.description"
 icon = "test"
 impl = "tests"
+sdk = "jdk"
 debugger = "java"
 # What its threads do, asked of the JVM.
 threads = true
@@ -48,6 +49,7 @@ tests = true
 produces = true
 # Marks those lines in the editor.
 places = [".java"]
+folders = true
 # The project's build system compiles the module first.
 builds = true
 
@@ -73,6 +75,7 @@ title = "run.jmh.title"
 description = "run.jmh.description"
 icon = "activity"
 impl = "benchmarks"
+sdk = "jdk"
 debugger = "java"
 threads = true
 produces = true

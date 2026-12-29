@@ -148,3 +148,28 @@ fn files_offer_what_they_run() {
     );
     assert!(test_places(&shop.join("a.go"), tests).is_empty());
 }
+
+fn folder(project: &Path, path: &str, files: &[&str]) -> TestFolder {
+    TestFolder {
+        project: project.to_path_buf(),
+        path: project.join(path),
+        files: files.iter().map(|file| project.join(file)).collect(),
+    }
+}
+
+#[test]
+fn a_folder_of_tests_is_run() {
+    let dir = tempfile::tempdir().expect("dir");
+    let project = dir.path();
+    fs::create_dir_all(project.join("api/cart")).expect("folder");
+    fs::write(project.join("api/go.mod"), "module m\n").expect("write");
+    let of = |path: &str| produce_folder(&folder(project, path, &["api/cart/a_test.go"]));
+    assert_eq!(
+        of("api/cart"),
+        Some(
+            json!({ "name": "api/cart", "options": { "folder": "api", "package": "./cart/..." } })
+        )
+    );
+    assert_eq!(of("api").expect("tests")["options"]["package"], "./...");
+    assert_eq!(produce_folder(&folder(project, "api", &["api/a.go"])), None);
+}

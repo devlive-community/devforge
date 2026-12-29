@@ -165,18 +165,27 @@ impl Cmake {
     }
 }
 
-/// Compiles the file at `path`; the program.
-fn compile(path: &Path, flags: &[String]) -> Result<Built<PathBuf>> {
-    let (variable, usual) = match (project::is_c(path), cfg!(windows)) {
+/// The compiler of C, or C++, this computer uses.
+fn compiler(c: bool) -> String {
+    let (variable, usual) = match (c, cfg!(windows)) {
         (true, false) => ("CC", "cc"),
         (false, false) => ("CXX", "c++"),
         (true, true) => ("CC", "clang"),
         (false, true) => ("CXX", "clang++"),
     };
-    let compiler = std::env::var(variable).unwrap_or_default();
-    let compiler = Some(compiler.as_str())
-        .filter(|own| !own.is_empty())
-        .unwrap_or(usual);
+    let own = std::env::var(variable).unwrap_or_default();
+    if own.is_empty() { usual.into() } else { own }
+}
+
+/// Whether that compiler works.
+pub fn has_compiler(c: bool) -> bool {
+    let asked = Command::new(compiler(c)).arg("--version").output();
+    asked.is_ok_and(|output| output.status.success())
+}
+
+/// Compiles the file at `path`; the program.
+fn compile(path: &Path, flags: &[String]) -> Result<Built<PathBuf>> {
+    let compiler = compiler(project::is_c(path));
     let mut hasher = DefaultHasher::new();
     path.hash(&mut hasher);
     let folder = std::env::temp_dir()
@@ -188,7 +197,7 @@ fn compile(path: &Path, flags: &[String]) -> Result<Built<PathBuf>> {
     let mut args = vec!["-g".to_string(), path.display().to_string()];
     args.extend(flags.iter().cloned());
     args.extend(["-o".into(), program.display().to_string()]);
-    Ok(tool(Path::new(compiler), &args)?.map(|()| program))
+    Ok(tool(Path::new(&compiler), &args)?.map(|()| program))
 }
 
 /// Runs what `args` say, a `COMMAND` without more; its exit code.

@@ -103,6 +103,28 @@ test("a class's tests run, and the failed one says why", async () => {
   }
 });
 
+test("the tests of a folder run from the project view", async () => {
+  const app = await open({ "pom.xml": POM, "src/test/java/com/example/SumTest.java": SUM_TEST }, { without: ["java-jdt", "java-debug"] });
+  const { page } = app;
+  const patient = { timeout: 180_000 };
+  try {
+    await page.getByRole("button", { name: /^Use / }).click();
+    const folder = page.getByRole("tree").first().getByText("src", { exact: true });
+    const run = page.getByRole("menuitem", { name: "Run “src”" });
+    // Known once the project was read.
+    for (let tries = 0; tries < 60 && !(await run.isVisible()); tries++) {
+      await page.keyboard.press("Escape");
+      await folder.click({ button: "right" });
+      await page.getByRole("menuitem", { name: "Rename…" }).waitFor();
+      if (!(await run.isVisible())) await page.waitForTimeout(1000);
+    }
+    await run.click();
+    await page.getByText("1 passed, 1 failed, 0 skipped of 2").waitFor(patient);
+  } finally {
+    await app.close();
+  }
+});
+
 const LOOP = `package com.example;
 
 public class Loop {

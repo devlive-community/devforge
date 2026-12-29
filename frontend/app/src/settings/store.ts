@@ -45,11 +45,13 @@ interface SettingsStore {
   open: boolean;
   /** The page to show when it opens; the first page if none. */
   page: string | null;
+  /** What to show of a page that a plugin draws, such as the kind of SDK to choose. */
+  part: string | null;
 }
 
-export const useSettings = create<SettingsStore>()(() => ({ values: {}, open: false, page: null }));
+export const useSettings = create<SettingsStore>()(() => ({ values: {}, open: false, page: null, part: null }));
 
-export const openSettings = (page: string | null = null) => useSettings.setState({ open: true, page });
+export const openSettings = (page: string | null = null, part: string | null = null) => useSettings.setState({ open: true, page, part });
 /** Saves the user's value of a setting. */
 export async function saveSetting(key: string, value: unknown): Promise<void> {
   const client = await core();

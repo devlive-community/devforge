@@ -69,6 +69,7 @@ title = "run.application.title"
 description = "run.application.description"
 icon = "play"
 impl = "run"
+sdk = "jdk"
 debugger = "java"
 # What its threads do, asked of the JVM.
 threads = true
@@ -98,6 +99,7 @@ title = "run.jar.title"
 description = "run.jar.description"
 icon = "package"
 impl = "run"
+sdk = "jdk"
 debugger = "java"
 # What its threads do, asked of the JVM.
 threads = true

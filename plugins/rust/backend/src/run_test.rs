@@ -152,3 +152,57 @@ fn configurations_are_made_from_files() {
         "rust.test-not-found"
     );
 }
+
+fn folder(project: &Path, path: &str, files: &[&str]) -> TestFolder {
+    TestFolder {
+        project: project.to_path_buf(),
+        path: project.join(path),
+        files: files.iter().map(|file| project.join(file)).collect(),
+    }
+}
+
+#[test]
+fn a_folder_of_tests_is_run() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let root = dir.path();
+    let text = "#[test]\nfn adds() {}\n";
+    for (path, text) in [
+        (
+            "Cargo.toml",
+            "[workspace]\nmembers = [\"shop\", \"tool\"]\n",
+        ),
+        ("shop/Cargo.toml", "[package]\nname = \"shop\"\n"),
+        ("tool/Cargo.toml", "[package]\nname = \"tool\"\n"),
+        ("shop/src/lib.rs", "mod cart;\n"),
+        ("shop/src/cart/mod.rs", text),
+        ("shop/src/cart/price.rs", text),
+        ("shop/tests/a.rs", text),
+        ("shop/tests/b.rs", text),
+        ("tool/src/lib.rs", text),
+    ] {
+        let path = root.join(path);
+        std::fs::create_dir_all(path.parent().expect("a folder")).expect("made");
+        std::fs::write(&path, text).expect("written");
+    }
+    let of =
+        |path: &str, files: &[&str]| produce_folder(&folder(root, path, files)).expect("tests");
+    assert_eq!(
+        of(
+            "shop/src/cart",
+            &["shop/src/cart/mod.rs", "shop/src/cart/price.rs"]
+        ),
+        json!({ "name": "shop/src/cart",
+            "options": { "package": "shop", "target": "--lib", "test": "cart::" } })
+    );
+    let tests = of("shop/tests", &["shop/tests/a.rs", "shop/tests/b.rs"]);
+    assert_eq!(
+        tests["options"],
+        json!({ "package": "shop", "target": "--test a --test b" })
+    );
+    let shop = of("shop", &["shop/src/cart/mod.rs", "shop/tests/a.rs"]);
+    assert_eq!(shop["options"], json!({ "package": "shop" }));
+    assert_eq!(
+        produce_folder(&folder(root, "shop", &["shop/src/lib.rs"])),
+        None
+    );
+}

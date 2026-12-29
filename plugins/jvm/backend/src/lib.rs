@@ -260,6 +260,24 @@ impl JvmPlugin {
         Ok(json!({ "classes": count }))
     }
 
+    /// Fails when there is no JDK to run a configuration with. Without a model the version its
+    /// module asks for is not known, only that of the project.
+    fn has_jdk(&self, host: &Host, args: &LaunchArgs) -> Result<Value> {
+        let options = &args.configuration.options;
+        if !options.jdk.trim().is_empty() {
+            return run::named_jdk(&options.jdk).map(|_| Value::Null);
+        }
+        let info = host.request("workspace/get", json!({ "project": args.project }));
+        let model = info.map(|info| info["project"].clone()).unwrap_or_default();
+        let module = run::module_of(&model, options.main_class.trim(), &options.module);
+        let level = module.ok().and_then(|module| {
+            let level = &model["modules"][&module]["properties"]["java"]["languageLevel"];
+            level.as_str().map(str::to_string)
+        });
+        self.jdk(host, &args.project, level.as_deref())
+            .map(|_| Value::Null)
+    }
+
     /// How to run a configuration of one of this plugin's types (see [`run`]).
     fn launch(&self, host: &Host, args: LaunchArgs) -> Result<Value> {
         let LaunchArgs {
@@ -331,6 +349,7 @@ impl Plugin for JvmPlugin {
     ) -> Result<Value> {
         match (implementation, method) {
             ("jdk", "detect") => Ok(json!({ "toolchains": detect(&self.places()) })),
+            (run::IMPLEMENTATION, "sdk") => self.has_jdk(host, &parse(args)?),
             (run::IMPLEMENTATION, "launch") => self.launch(host, parse(args)?),
             (run::IMPLEMENTATION, "module") => Self::module(host, parse(args)?),
             (run::IMPLEMENTATION, "threads") => self.threads(args),
@@ -390,6 +409,9 @@ impl Plugin for JvmPlugin {
     fn call_service(&self, cx: &Cx, call: ServiceCall, reply: Reply) {
         let answer = match (call.implementation.as_str(), call.method.as_str()) {
             (LAUNCHER, method @ ("produce" | "places")) => Ok(in_source(method, &call.args)),
+            (LAUNCHER, "sdk") => {
+                parse::<LauncherArgs>(call.args).and_then(|args| self.has_jdk(cx, &args.into()))
+            }
             (LAUNCHER, "launch") => {
                 parse::<LauncherArgs>(call.args).and_then(|args| self.launch(cx, args.into()))
             }

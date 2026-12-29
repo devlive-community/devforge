@@ -411,6 +411,10 @@ impl Plugin for RustPlugin {
                 let project = args["project"].as_str().unwrap_or_default();
                 self.launch_server(host, Path::new(project))
             }
+            (PROGRAM | TEST, "sdk") => {
+                let args: RunArgs = parse(args)?;
+                Self::cargo(host, &sdk(host, &args.project)).map(|_| Value::Null)
+            }
             (PROGRAM | TEST, "launch") => Self::start(host, implementation, parse(args)?, false),
             (PROGRAM | TEST, "debug") => Self::start(host, implementation, parse(args)?, true),
             (SETTINGS, "detect") => Ok(detect(&args)),
@@ -425,6 +429,7 @@ impl Plugin for RustPlugin {
                 Ok(json!({ "toolchain": sdk.toolchain(KIND, "") }))
             }
             (DEBUGGER, "adapter") => Ok(lldb::reached(&args["arguments"])),
+            (TEST, "folder") => Ok(run::produce_folder(&parse(args)?).unwrap_or(Value::Null)),
             (TEST, "locate") => run::locate(&args["location"]),
             (PROGRAM | TEST, "produce" | "places") => {
                 let SourceArgs {

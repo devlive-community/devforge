@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use devforge_base::{Error, Result};
 use devforge_classes::{Decl, File, Kind};
+use devforge_process_sdk::test_folder::TestFolder;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
@@ -156,6 +157,9 @@ pub fn tests(
     let file = options.file.trim();
     let path = (!file.is_empty()).then(|| project.join(file));
     let folder = match (options.folder.trim(), &path) {
+        ("", Some(path)) if path.is_dir() => {
+            tests_folder(project, &path.join("inner")).to_path_buf()
+        }
         ("", Some(path)) => tests_folder(project, path).to_path_buf(),
         (folder, _) => project.join(folder),
     };
@@ -285,6 +289,15 @@ pub fn produce_test(project: &Path, path: &Path, text: &str, line: usize) -> Opt
         options["test"] = json!(name);
     }
     Some(json!({ "name": name, "options": options }))
+}
+
+/// A configuration of the tests in a folder.
+pub fn produce_folder(folder: &TestFolder) -> Option<Value> {
+    if !folder.has(|path, text| !found(&read::read(path, text)).is_empty()) {
+        return None;
+    }
+    let name = folder.name()?;
+    Some(json!({ "name": name, "options": { "file": name } }))
 }
 
 /// The line of the file at `path` that running it starts with.

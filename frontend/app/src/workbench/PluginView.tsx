@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 
 import { openContextMenu } from "../chrome/contextMenu.tsx";
 import { core } from "../dfp.ts";
+import { treeEntries } from "../run/treeItems.ts";
 import { errorText } from "../errors.ts";
 import { decorationClass } from "../files/decorationIndex.ts";
 import { currentDecoration, useDecorations } from "../files/decorations.ts";
@@ -72,7 +73,10 @@ export function PluginView({ window }: { window: string }) {
         for (const [key, value] of Object.entries(item)) {
           if (value === null || ["string", "number", "boolean"].includes(typeof value)) context[`item.${key}`] = value;
         }
-        void openContextMenu(menu, at, { context, args: { item, items } });
+        // A file or folder of the project may be something to run.
+        const path = items.length === 1 && menu === "ProjectView.Popup" ? context["item.path"] : null;
+        const more = typeof path === "string" ? treeEntries(path) : null;
+        void openContextMenu(menu, at, { context, args: { item, items } }, false, more);
       },
       fileClass: (path) => decorationClass(currentDecoration(path)),
       onFileMarks: (listener) => useDecorations.subscribe((state, previous) => {

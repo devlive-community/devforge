@@ -15,10 +15,12 @@ pub mod launch;
 pub mod launcher;
 pub mod model;
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use devforge_base::{Error, Result};
+use devforge_process_sdk::test_folder::{TestFolder, shared_start};
 use devforge_process_sdk::{Cx, DownloadRequest, Host, Plugin, Reply, ServiceCall, UiCaller};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -157,6 +159,26 @@ impl TestPlugin {
         launch::java(options, java_home.as_deref())
     }
 
+    /// Fails when there is no JDK to run a configuration with.
+    fn has_jdk(host: &Host, args: &LaunchArgs) -> Result<Value> {
+        let options = &args.configuration.options;
+        if !options.jdk.trim().is_empty() {
+            return launch::java(options, None).map(|_| Value::Null);
+        }
+        let model = Self::model(host, &args.project).unwrap_or_default();
+        let module = model::module_of(
+            &model,
+            &options.module,
+            &options.class_name,
+            &options.package_name,
+        );
+        let module = module.map(|name| model["modules"][&name].clone());
+        let level = module.unwrap_or_default()["properties"]["java"]["languageLevel"].clone();
+        let asked = json!({ "project": args.project, "level": level });
+        host.call_service(JVM, "projectJava", asked, ASK_TIMEOUT)
+            .map(|_| Value::Null)
+    }
+
     /// How to run a configuration.
     fn launch(&self, host: &Host, args: LaunchArgs) -> Result<Value> {
         let options = args.configuration.options;
@@ -206,6 +228,31 @@ impl TestPlugin {
         Ok(json!({ "module": model["modules"][&name], "tests": true }))
     }
 
+    /// The configuration of the tests in a folder: those of the package its sources share, or of
+    /// the module when they share none.
+    fn folder(host: &Host, folder: &TestFolder) -> Result<Option<Value>> {
+        let classes = here::classes_in(folder);
+        let Some(package) = shared_start(classes.iter().map(|(_, p)| p.as_str()), ".") else {
+            return Ok(None);
+        };
+        let model = Self::model(host, &folder.project)?;
+        let mut modules = BTreeSet::new();
+        for (class, _) in &classes {
+            modules.insert(model::module_of(&model, "", class, "")?);
+        }
+        let mut modules = modules.into_iter();
+        let (Some(module), None, Some(name)) = (modules.next(), modules.next(), folder.name())
+        else {
+            return Ok(None);
+        };
+        let options = if package.is_empty() {
+            json!({ "scope": "module", "module": module })
+        } else {
+            json!({ "scope": "package", "packageName": package, "module": module })
+        };
+        Ok(Some(json!({ "name": name, "options": options })))
+    }
+
     /// Where the test at `location` is written.
     fn locate(host: &Host, args: &Value) -> Result<Value> {
         let project = args["project"]
@@ -234,7 +281,7 @@ fn asked(args: &Value) -> Value {
 impl Plugin for TestPlugin {
     fn call_service(&self, cx: &Cx, call: ServiceCall, reply: Reply) {
         let answer = match (call.implementation.as_str(), call.method.as_str()) {
-            (IMPLEMENTATION, method @ ("launch" | "debug" | "module")) => {
+            (IMPLEMENTATION, method @ ("launch" | "debug" | "module" | "sdk")) => {
                 self.call_extension(cx, IMPLEMENTATION, method, asked(&call.args))
             }
             _ => Err(Error::new("plugin.service.unsupported")
@@ -273,6 +320,9 @@ impl Plugin for TestPlugin {
         args: Value,
     ) -> Result<Value> {
         match (implementation, method) {
+            (IMPLEMENTATION | benchmarks::IMPLEMENTATION, "sdk") => {
+                Self::has_jdk(host, &parse(args)?)
+            }
             (IMPLEMENTATION, "launch") => self.launch(host, parse(args)?),
             (IMPLEMENTATION, "debug") => {
                 let launch = self.launch(host, parse(args)?)?;
@@ -280,6 +330,9 @@ impl Plugin for TestPlugin {
             }
             (IMPLEMENTATION, "module") => Self::module(host, parse(args)?),
             (IMPLEMENTATION, "threads") => host.call_service(JVM, "threads", args, ASK_TIMEOUT),
+            (IMPLEMENTATION, "folder") => {
+                Ok(Self::folder(host, &parse(args)?)?.unwrap_or(Value::Null))
+            }
             (IMPLEMENTATION, "locate") => Self::locate(host, &args),
             (benchmarks::IMPLEMENTATION, "launch") => {
                 self.launch_benchmarks(host, parse(args)?, false)

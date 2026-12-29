@@ -428,6 +428,8 @@ export function SettingsDialog() {
   }, [pages]);
 
   const drawn = pages.find((page) => page.id === current && page.module);
+  const part = useSettings((state) => state.part);
+  const given = useMemo(() => ({ part }), [part]);
 
   // Before the pages are known it is not known where one is shown.
   const known = pages.length > 0;
@@ -552,7 +554,7 @@ export function SettingsDialog() {
           </div>
         ) : drawn?.module ? (
           <div className="flex min-w-0 flex-1 flex-col">
-            <PluginModule key={drawn.id} plugin={drawn.plugin} module={drawn.module.path} version={drawn.module.version} />
+            <PluginModule key={`${drawn.id} ${part ?? ""}`} plugin={drawn.plugin} module={drawn.module.path} version={drawn.module.version} given={given} />
           </div>
         ) : !own && contents?.[0]?.groups ? (
           <GroupedPage

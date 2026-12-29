@@ -113,6 +113,7 @@ title = "run.goal.title"
 description = "run.goal.description"
 icon = "package"
 impl = "goal"
+sdk = "maven"
 debugger = "java"
 
 [extensions."org.devlive.devforge.platform.runConfigurationType".schema]

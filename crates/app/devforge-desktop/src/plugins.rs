@@ -1684,6 +1684,9 @@ struct ModulePagePayload {
     #[serde(default)]
     parent: Option<String>,
     module: String,
+    /// Whether SDKs are chosen there.
+    #[serde(default)]
+    sdks: bool,
 }
 
 /// A `settingsPage` extension: a page of the settings dialog the plugin draws with its UI
@@ -1709,6 +1712,7 @@ pub fn module_page(manifest: &Manifest, payload: &Value) -> Result<PageInfo> {
             path: page.module,
             version: manifest.plugin.version.to_string(),
         }),
+        sdks: page.sdks,
     })
 }
 

@@ -68,6 +68,7 @@ title = "run.script.title"
 description = "run.script.description"
 icon = "play"
 impl = "script"
+sdk = "php"
 produces = true
 places = [".php", ".phtml"]
 
@@ -89,6 +90,7 @@ title = "run.web.title"
 description = "run.web.description"
 icon = "play"
 impl = "web"
+sdk = "php"
 addresses = ["(?P<scheme>https?)://(?:localhost|127\\.0\\.0\\.1|0\\.0\\.0\\.0|\\[::1?\\]):(?P<port>\\d+)(?P<path>/[^\\s\"'\\x1b)]*)?"]
 
 [extensions."org.devlive.devforge.platform.runConfigurationType".schema]
@@ -107,10 +109,12 @@ title = "run.test.title"
 description = "run.test.description"
 icon = "test"
 impl = "test"
+sdk = "php"
 tests = true
 produces = true
 insteadOf = ["org.devlive.devforge.php/script"]
 places = [".php"]
+folders = true
 
 [extensions."org.devlive.devforge.platform.runConfigurationType".schema]
 type = "object"

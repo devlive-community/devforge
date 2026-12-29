@@ -93,3 +93,33 @@ fn a_folder_is_served() {
         ["-S", "localhost:8000", "-t", &folder, &router]
     );
 }
+
+fn folder(project: &Path, path: &str, files: &[&str]) -> TestFolder {
+    TestFolder {
+        project: project.to_path_buf(),
+        path: project.join(path),
+        files: files.iter().map(|file| project.join(file)).collect(),
+    }
+}
+
+#[test]
+fn a_folder_of_tests_is_run() {
+    let dir = tempfile::tempdir().expect("dir");
+    let project = dir.path();
+    std::fs::create_dir_all(project.join("tests/unit")).expect("folder");
+    std::fs::write(project.join("tests/unit/OrderTest.php"), TEST).expect("written");
+    std::fs::write(project.join("tests/Not.php"), "<?php\n").expect("written");
+    let made = produce_folder(&folder(
+        project,
+        "tests",
+        &["tests/Not.php", "tests/unit/OrderTest.php"],
+    ));
+    assert_eq!(
+        made,
+        Some(json!({ "name": "tests", "options": { "file": "tests" } }))
+    );
+    assert_eq!(
+        produce_folder(&folder(project, "tests", &["tests/Not.php"])),
+        None
+    );
+}

@@ -121,3 +121,38 @@ fn configurations_are_made_from_files() {
     let gone = locate(&location(project, "gone")).expect_err("gone");
     assert_eq!(gone.code(), "cpp.test-not-found");
 }
+
+fn folder(project: &Path, path: &str, files: &[&str]) -> TestFolder {
+    TestFolder {
+        project: project.to_path_buf(),
+        path: project.join(path),
+        files: files.iter().map(|file| project.join(file)).collect(),
+    }
+}
+
+#[test]
+fn a_folder_of_tests_is_run() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let project = dir.path();
+    for (path, text) in [
+        (
+            "app/CMakeLists.txt",
+            "project(app)\nadd_executable(tool main.cpp)\n",
+        ),
+        ("app/tests/cart.cpp", "TEST(Cart, Adds) {}\n"),
+    ] {
+        let path = project.join(path);
+        std::fs::create_dir_all(path.parent().expect("a folder")).expect("made");
+        std::fs::write(&path, text).expect("written");
+    }
+    let of = |path: &str| {
+        produce_folder(&folder(project, path, &["app/tests/cart.cpp"])).expect("tests")
+    };
+    assert_eq!(of("app")["options"]["arguments"], Value::Null);
+    let tests = of("app/tests");
+    assert_eq!(tests["options"]["folder"], "app");
+    assert_eq!(
+        tests["options"]["arguments"],
+        json!(["-R", "^(Cart\\.Adds)($|/)"])
+    );
+}

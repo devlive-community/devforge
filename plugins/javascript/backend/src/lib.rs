@@ -488,8 +488,20 @@ impl Plugin for JavaScriptPlugin {
                 let launch = run::script(&project, &parse(configuration.options)?, find)?;
                 Ok(own.first(launch))
             }
+            (SCRIPT, "sdk") => {
+                // The package manager the project uses, which may bring its own.
+                self.call_extension(host, SCRIPT, "launch", args)
+            }
+            (NODE | TEST, "sdk") => {
+                let args: RunArgs = parse(args)?;
+                let own = Node::of(&sdk(host, &args.project));
+                own.find("node")
+                    .map(|_| Value::Null)
+                    .ok_or_else(|| Error::new("javascript.program-missing").with("program", "node"))
+            }
             (NODE | TEST, "launch") => self.start(host, implementation, parse(args)?, false),
             (NODE | TEST, "debug") => self.start(host, implementation, parse(args)?, true),
+            (TEST, "folder") => Ok(testing::produce_folder(&parse(args)?).unwrap_or(Value::Null)),
             (TEST, "locate") => testing::locate(&args["location"]),
             (TEST, "produce") => {
                 let args: SourceArgs = parse(args)?;

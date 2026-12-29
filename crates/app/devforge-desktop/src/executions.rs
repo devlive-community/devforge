@@ -37,6 +37,13 @@
 //! Both start requests take `coverage: true` to measure which lines the run goes through, for
 //! types a plugin measures (see [`crate::coverage`]).
 //!
+//! A file or folder of the project view is started with it too, without `text`; `run/items`
+//! tells what it can run (see [`crate::run_items`]).
+//!
+//! Before anything starts, not even what runs before it, a type that needs an SDK says whether
+//! there is one (`sdk`). When there is none the start fails with its error, whose parameter `sdk`
+//! is the kind to choose one of.
+//!
 //! `run/places` (`{path, text}` → `[{line, name, type, tests, debuggable, coverable, location?}]`) tells which lines
 //! of a file being edited can be run so, for the editor to mark; `run/startHere` takes the
 //! `type` of the one chosen. `location` is how the test runner describes what is there (see
@@ -91,7 +98,7 @@ use crate::projects::Shell;
 use crate::run_addresses::Addresses;
 use crate::run_configurations::{
     self, BUILD, BuildAction, Configuration, DEBUG, LAUNCH, LOCATE, MAKE, MODULE, PLACES, PRODUCE,
-    RunTypes, Starter, THREADS, TypeDef,
+    RunTypes, SDK, Starter, THREADS, TypeDef,
 };
 use crate::run_history::RunHistory;
 use crate::run_order;
@@ -127,6 +134,12 @@ pub type TimedCaller =
 
 /// Saves the unsaved files of the project at a folder, and tells whether to build before a run.
 pub type Before = dyn Fn(&Path) -> Result<bool> + Send + Sync;
+
+/// The text of a file, as it is edited or on disk.
+pub type ReadText = dyn Fn(&Path) -> Result<String> + Send + Sync;
+
+/// The files of the project a window shows, without dependencies and build output.
+pub type ListFiles = dyn Fn(&str) -> Vec<PathBuf> + Send + Sync;
 
 /// The module of the project at a folder that a path is in.
 pub type FindModule = dyn Fn(&Path, &Path) -> Option<Value> + Send + Sync;
@@ -437,8 +450,11 @@ struct StartParams {
 #[serde(rename_all = "camelCase")]
 struct HereParams {
     path: PathBuf,
-    text: String,
+    /// As edited; that of the file when left out.
+    #[serde(default)]
+    text: Option<String>,
     /// The cursor's line, counted from 0.
+    #[serde(default)]
     line: usize,
     #[serde(default)]
     debug: bool,
@@ -613,6 +629,8 @@ pub struct Executions {
     coverage: Arc<Coverage>,
     before: OnceLock<Box<Before>>,
     modules: OnceLock<Box<FindModule>>,
+    read: OnceLock<Box<ReadText>>,
+    files: OnceLock<Box<ListFiles>>,
     history: OnceLock<Arc<RunHistory>>,
     executions: Mutex<BTreeMap<u64, Arc<Execution>>>,
     /// Configurations made from places of files, by project, newest first.
@@ -674,6 +692,8 @@ impl Executions {
             debugger: OnceLock::new(),
             before: OnceLock::new(),
             modules: OnceLock::new(),
+            read: OnceLock::new(),
+            files: OnceLock::new(),
             history: OnceLock::new(),
             executions: Mutex::default(),
             temporary: Mutex::default(),
@@ -710,7 +730,7 @@ impl Executions {
         let _ = self.debugger.set(debugger);
     }
 
-    fn root(&self, window: &str) -> Result<PathBuf> {
+    pub(crate) fn root(&self, window: &str) -> Result<PathBuf> {
         self.shell
             .project_of(window)
             .ok_or_else(|| Error::new("run.project.none"))
@@ -850,49 +870,53 @@ impl Executions {
         line: usize,
         kind: Option<&str>,
     ) -> Result<Option<Configuration>> {
-        let caller = self
-            .caller
-            .get()
-            .ok_or_else(|| Error::new("run.unavailable"))?;
-        let params = json!({ "project": root, "path": path, "text": text, "line": line });
-        for def in self.types.producers_for(path) {
-            if kind.is_some_and(|kind| kind != def.id) {
-                continue;
-            }
-            let Starter::Code { implementation } = &def.starter else {
-                continue;
-            };
-            match caller(
-                &def.plugin,
-                implementation,
-                PRODUCE,
-                &params,
-                PRODUCE_TIMEOUT,
-            ) {
-                Ok(Value::Null) => {}
-                Ok(answer) => match serde_json::from_value::<Produced>(answer) {
-                    Ok(produced) if !produced.name.trim().is_empty() => {
-                        let configuration = Configuration {
-                            name: produced.name,
-                            kind: def.id.clone(),
-                            options: produced.options,
-                            ..Configuration::default()
-                        };
-                        if self.types.check(&configuration).is_ok() {
-                            return Ok(Some(configuration));
-                        }
-                        tracing::warn!(kind = %def.id, "a produced configuration does not suit its type");
-                    }
-                    _ => {
-                        tracing::warn!(kind = %def.id, "a type answered produce with no configuration")
-                    }
-                },
-                Err(error) => {
-                    tracing::warn!(kind = %def.id, %error, "a type could not say what runs here")
-                }
-            }
+        if self.caller.get().is_none() {
+            return Err(Error::new("run.unavailable"));
         }
-        Ok(None)
+        let params = json!({ "project": root, "path": path, "text": text, "line": line });
+        let mut defs = self.types.producers_for(path);
+        defs.retain(|def| kind.is_none_or(|kind| kind == def.id));
+        Ok(defs
+            .iter()
+            .find_map(|def| self.made_by(def, PRODUCE, &params)))
+    }
+
+    /// The configuration the code of `def` makes when asked `method`; none when there is nothing
+    /// of its kind, or it fails.
+    pub(crate) fn made_by(
+        &self,
+        def: &TypeDef,
+        method: &str,
+        params: &Value,
+    ) -> Option<Configuration> {
+        let Starter::Code { implementation } = &def.starter else {
+            return None;
+        };
+        let caller = self.caller.get()?;
+        let answer = match caller(&def.plugin, implementation, method, params, PRODUCE_TIMEOUT) {
+            Ok(Value::Null) => return None,
+            Ok(answer) => answer,
+            Err(error) => {
+                tracing::warn!(kind = %def.id, %error, "a type could not say what runs here");
+                return None;
+            }
+        };
+        match serde_json::from_value::<Produced>(answer) {
+            Ok(produced) if !produced.name.trim().is_empty() => {
+                let configuration = Configuration {
+                    name: produced.name,
+                    kind: def.id.clone(),
+                    options: produced.options,
+                    ..Configuration::default()
+                };
+                if self.types.check(&configuration).is_ok() {
+                    return Some(configuration);
+                }
+                tracing::warn!(kind = %def.id, "a produced configuration does not suit its type");
+            }
+            _ => tracing::warn!(kind = %def.id, "a type answered with no configuration"),
+        }
+        None
     }
 
     /// The lines of the file at `path` (its text `text`) that can be run, in order; tests before
@@ -913,11 +937,7 @@ impl Executions {
                 continue;
             };
             let coverable = self.types.measurer_of(&def.id).is_some();
-            let debuggable = def
-                .debugger
-                .as_deref()
-                .zip(self.debugger.get())
-                .is_some_and(|(kind, debugger)| debugger.can_debug(kind));
+            let debuggable = self.debuggable(&def);
             let answer = caller(
                 &def.plugin,
                 implementation,
@@ -970,6 +990,17 @@ impl Executions {
         let made = self
             .produce(&root, path, text, line, kind)?
             .ok_or_else(|| Error::new("run.here.nothing"))?;
+        self.start_made(window, made, mode.into())
+    }
+
+    /// Runs the configuration `made` of a place, or the saved one it is.
+    pub(crate) fn start_made(
+        &self,
+        window: &str,
+        made: Configuration,
+        mode: Mode,
+    ) -> Result<Value> {
+        let root = self.root(window)?;
         let saved = run_configurations::list(&root)
             .configurations
             .into_iter()
@@ -982,7 +1013,7 @@ impl Executions {
             }
         };
         let name = configuration.name.clone();
-        let execution = self.start_configuration(window, root, configuration, mode.into(), &[])?;
+        let execution = self.start_configuration(window, root, configuration, mode, &[])?;
         Ok(json!({ "configuration": name, "execution": execution }))
     }
 
@@ -1078,6 +1109,7 @@ impl Executions {
         let lookup = |name: &str| self.find(root, name);
         run_order::check(&configuration, &lookup)?;
         if !run_order::is_group(&configuration) {
+            self.check_sdk(root, &configuration)?;
             let started = self.start_one(window, root.to_path_buf(), configuration, mode, tests)?;
             return Ok(vec![started]);
         }
@@ -1087,11 +1119,43 @@ impl Executions {
             .iter()
             .map(|member| Ok(self.mode_of(&self.types.check(member)?, member, mode)))
             .collect::<Result<Vec<Mode>>>()?;
+        for member in &members {
+            self.check_sdk(root, member)?;
+        }
         members
             .into_iter()
             .zip(modes)
             .map(|(member, mode)| self.start_one(window, root.to_path_buf(), member, mode, &[]))
             .collect()
+    }
+
+    /// Fails when `configuration` needs an SDK that is not there.
+    fn check_sdk(&self, root: &Path, configuration: &Configuration) -> Result<()> {
+        let def = self.types.check(configuration)?;
+        // Elsewhere it runs with what is there.
+        let (Some(kind), Starter::Code { implementation }, None, Some(caller)) = (
+            &def.sdk,
+            &def.starter,
+            &configuration.target,
+            self.caller.get(),
+        ) else {
+            return Ok(());
+        };
+        let params = json!({ "project": root, "configuration": configuration });
+        let asked = caller(&def.plugin, implementation, SDK, &params, PRODUCE_TIMEOUT);
+        let Err(error) = asked else {
+            return Ok(());
+        };
+        // A plugin that does not work says so when it is asked how to start.
+        if error.code().starts_with("plugin.") || error.code().starts_with("process.") {
+            tracing::warn!(kind = %def.id, %error, "a type could not say whether its SDK is there");
+            return Ok(());
+        }
+        Err(if error.param("sdk").is_some() {
+            error
+        } else {
+            error.with("sdk", kind.clone())
+        })
     }
 
     /// `mode` when `configuration`, of type `def`, can be started so, else [`Mode::Run`].
@@ -1490,6 +1554,42 @@ impl Executions {
             }
         }
         Ok((launches, compiled))
+    }
+
+    /// How the text of a file is read, and which files a window's project has; set once.
+    pub fn set_files(
+        &self,
+        read: impl Fn(&Path) -> Result<String> + Send + Sync + 'static,
+        files: impl Fn(&str) -> Vec<PathBuf> + Send + Sync + 'static,
+    ) {
+        let _ = self.read.set(Box::new(read));
+        let _ = self.files.set(Box::new(files));
+    }
+
+    pub(crate) fn text_of(&self, path: &Path) -> Result<String> {
+        let read = self
+            .read
+            .get()
+            .ok_or_else(|| Error::new("run.unavailable"))?;
+        read(path)
+    }
+
+    pub(crate) fn files_of(&self, window: &str) -> Vec<PathBuf> {
+        self.files
+            .get()
+            .map_or_else(Vec::new, |files| files(window))
+    }
+
+    pub(crate) fn types(&self) -> &RunTypes {
+        &self.types
+    }
+
+    /// Whether configurations of `def` can be debugged.
+    pub(crate) fn debuggable(&self, def: &TypeDef) -> bool {
+        def.debugger
+            .as_deref()
+            .zip(self.debugger.get())
+            .is_some_and(|(kind, debugger)| debugger.can_debug(kind))
     }
 
     /// How the module (an entity of the project model) a path of a project is in is found; set
@@ -2553,14 +2653,23 @@ impl Executions {
         let (this, label) = (Arc::clone(self), window.to_string());
         router.request("run/startHere", move |params, _context| {
             let params: HereParams = from_value(params)?;
-            this.start_here(
-                &label,
-                &params.path,
-                &params.text,
-                params.line,
-                params.kind.as_deref(),
-                Mode::of(params.debug, params.coverage),
-            )
+            let mode = Mode::of(params.debug, params.coverage);
+            let kind = params.kind.as_deref();
+            let text = match params.text {
+                Some(text) => text,
+                None if params.path.is_dir() => {
+                    let made = this
+                        .produce_folder(&label, &params.path, kind)?
+                        .ok_or_else(|| Error::new("run.here.nothing"))?;
+                    return this.start_made(&label, made, mode);
+                }
+                None => this.text_of(&params.path)?,
+            };
+            this.start_here(&label, &params.path, &text, params.line, kind, mode)
+        })?;
+        let (this, label) = (Arc::clone(self), window.to_string());
+        router.request("run/items", move |params, _context| {
+            crate::run_items::serve(&this, &label, params)
         })?;
         let (this, label) = (Arc::clone(self), window.to_string());
         router.request("run/places", move |params, _context| {

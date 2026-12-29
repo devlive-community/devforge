@@ -425,6 +425,10 @@ impl Plugin for GoPlugin {
                     sdk.ok_or_else(|| Error::new("native.program-not-found").with("path", dir))?;
                 Ok(json!({ "toolchain": sdk.toolchain(KIND, "") }))
             }
+            (PROGRAM | TEST, "sdk") => {
+                let args: RunArgs = parse(args)?;
+                Self::go(host, &args.project).map(|_| Value::Null)
+            }
             (PROGRAM | TEST, "launch") => self.start(host, implementation, parse(args)?, false),
             (PROGRAM | TEST, "debug") => self.start(host, implementation, parse(args)?, true),
             // Delve was started for it and listens.
@@ -449,6 +453,7 @@ impl Plugin for GoPlugin {
                 let args: SourceArgs = parse(args)?;
                 Ok(json!({ "places": run::test_places(&args.path, &args.text) }))
             }
+            (TEST, "folder") => Ok(run::produce_folder(&parse(args)?).unwrap_or(Value::Null)),
             (TEST, "locate") => run::locate(&args["location"]),
             _ => Err(Error::new("plugin.extension.unsupported")
                 .with("implementation", implementation)

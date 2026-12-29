@@ -1018,6 +1018,16 @@ impl Core {
         debugger.set_saver(move |project| saver.save_under(project).map(drop));
         let (saver, chosen) = (Arc::clone(&documents), Arc::clone(&settings));
         executions.set_history(Arc::new(RunHistory::new(Arc::clone(&store))?));
+        let (texts, listed) = (Arc::clone(&documents), Arc::clone(&search));
+        executions.set_files(
+            move |path| texts.readable(path),
+            move |window| {
+                let Some((root, files)) = listed.project_files(window) else {
+                    return Vec::new();
+                };
+                files.iter().map(|(path, _)| root.join(path)).collect()
+            },
+        );
         let modules = Arc::clone(&workspaces);
         executions.set_modules(move |project, path| {
             let model = modules.get(project)?.project;

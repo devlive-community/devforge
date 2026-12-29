@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use devforge_base::{Error, Result};
 use devforge_classes::{Decl, File, Kind, TokenKind};
+use devforge_process_sdk::test_folder::TestFolder;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
@@ -135,7 +136,11 @@ fn framework(options: &TestOptions, folder: &Path, path: Option<&Path>) -> Frame
         return Framework::Rspec;
     }
     // What the file requires, or the helper beside it.
-    let helper = path.with_file_name("test_helper.rb");
+    let helper = if path.is_dir() {
+        path.join("test_helper.rb")
+    } else {
+        path.with_file_name("test_helper.rb")
+    };
     let says = |path: &Path| {
         let text = std::fs::read_to_string(path).unwrap_or_default();
         text.contains("test/unit") || text.contains("test-unit")
@@ -190,6 +195,9 @@ pub fn tests(
     let file = options.file.trim();
     let path = (!file.is_empty()).then(|| project.join(file));
     let folder = match (options.folder.trim(), &path) {
+        ("", Some(path)) if path.is_dir() => {
+            tests_folder(project, &path.join("inner")).to_path_buf()
+        }
         ("", Some(path)) => tests_folder(project, path).to_path_buf(),
         (folder, _) => project.join(folder),
     };
@@ -226,6 +234,17 @@ pub fn tests(
         }
         args.push(format!("-r{helper}"));
         match shown {
+            Some(path) if Path::new(&path).is_dir() => {
+                let base = path.replace('\\', "\\\\").replace('\'', "\\'");
+                args.extend([
+                    "-e".into(),
+                    format!(
+                        "Dir.glob('**/{{*_test,test_*}}.rb', base: '{base}').sort.each {{ |it| \
+                         require File.join('{base}', it) unless it.end_with?('test_helper.rb') }}"
+                    ),
+                    "--".into(),
+                ]);
+            }
             Some(path) => args.push(path),
             None => args.extend([
                 "-e".into(),
@@ -450,6 +469,20 @@ pub fn produce_test(project: &Path, path: &Path, text: &str, line: usize) -> Opt
         }
         None => json!({ "name": file_name(path), "options": { "file": file } }),
     })
+}
+
+/// A configuration of the tests in a folder.
+pub fn produce_folder(folder: &TestFolder) -> Option<Value> {
+    let kinds: Vec<bool> = folder
+        .found(|path, text| (!found(path, text).is_empty()).then(|| is_spec(path)))
+        .collect();
+    let first = kinds.first()?;
+    let name = folder.name()?;
+    let mut options = json!({ "file": name });
+    if *first {
+        options["framework"] = json!("rspec");
+    }
+    Some(json!({ "name": name, "options": options }))
 }
 
 /// The line of the file at `path` that running it starts with.

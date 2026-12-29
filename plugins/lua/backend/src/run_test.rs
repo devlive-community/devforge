@@ -125,3 +125,24 @@ fn the_handler_tells_of_each_test() {
         assert_eq!(ended, ["passed", "failed", "skipped", "failed"]);
     }
 }
+
+fn folder(project: &Path, path: &str, files: &[&str]) -> TestFolder {
+    TestFolder {
+        project: project.to_path_buf(),
+        path: project.join(path),
+        files: files.iter().map(|file| project.join(file)).collect(),
+    }
+}
+
+#[test]
+fn a_folder_of_tests_is_run() {
+    let dir = tempfile::tempdir().expect("dir");
+    let project = dir.path();
+    std::fs::create_dir_all(project.join("spec/unit")).expect("folder");
+    std::fs::write(project.join("spec/unit/order_spec.lua"), SPEC).expect("written");
+    let made = produce_folder(&folder(project, "spec/unit", &["spec/unit/order_spec.lua"]));
+    assert_eq!(
+        made,
+        Some(json!({ "name": "spec/unit", "options": { "file": "spec/unit" } }))
+    );
+}

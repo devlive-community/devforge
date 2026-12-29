@@ -73,6 +73,7 @@ title = "run.script.title"
 description = "run.script.description"
 icon = "play"
 impl = "script"
+sdk = "ruby"
 produces = true
 places = [".rb"]
 
@@ -94,10 +95,12 @@ title = "run.test.title"
 description = "run.test.description"
 icon = "test"
 impl = "test"
+sdk = "ruby"
 tests = true
 produces = true
 insteadOf = ["org.devlive.devforge.ruby/script"]
 places = [".rb"]
+folders = true
 
 [extensions."org.devlive.devforge.platform.runConfigurationType".schema]
 type = "object"

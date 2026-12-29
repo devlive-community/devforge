@@ -40,3 +40,4 @@ ui = ["ui-module"]
 id = "toolchains"
 title = "settings.toolchains"
 module = "ui/toolchains.js"
+sdks = true

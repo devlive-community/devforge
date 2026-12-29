@@ -307,6 +307,26 @@ impl Plugin for CppPlugin {
                 let project = args["project"].as_str().unwrap_or_default();
                 self.launch_server(host, Path::new(project))
             }
+            (PROGRAM | TEST, "sdk") => {
+                let args: RunArgs = parse(args)?;
+                let target = args.configuration.options["target"].as_str();
+                if implementation == PROGRAM && target.is_none_or(|t| t.trim().is_empty()) {
+                    // A file is compiled by itself.
+                    let own = sdk(host, &args.project);
+                    let c = run::is_c_file(&args.configuration.options);
+                    let has = sdk::program(&own, if c { "cc" } else { "cxx" }).is_some()
+                        || runner::has_compiler(c);
+                    return if has {
+                        Ok(Value::Null)
+                    } else {
+                        Err(Error::new("cpp.compiler-missing"))
+                    };
+                }
+                // Chosen in the settings of this plugin, not among the SDKs.
+                cmake(host)
+                    .map(|_| Value::Null)
+                    .map_err(|error| error.with("sdk", ""))
+            }
             (PROGRAM | TEST, "launch") => Self::start(host, implementation, parse(args)?, false),
             (PROGRAM | TEST, "debug") => Self::start(host, implementation, parse(args)?, true),
             (SETTINGS, "detect") => Ok(detect(&args)),
@@ -320,6 +340,7 @@ impl Plugin for CppPlugin {
                 Ok(json!({ "toolchain": sdk.toolchain(KIND, "") }))
             }
             (DEBUGGER, "adapter") => Ok(lldb::reached(&args["arguments"])),
+            (TEST, "folder") => Ok(run::produce_folder(&parse(args)?).unwrap_or(Value::Null)),
             (TEST, "locate") => run::locate(&args["location"]),
             (PROGRAM | TEST, "produce" | "places") => {
                 let SourceArgs {
