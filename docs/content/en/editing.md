@@ -352,6 +352,14 @@ When you start a task while another one is changing the project, and a plugin of
 
 While DevForge is in the background, the system tells you when the agent is done, ended early or waits for your approval. On macOS this takes the installed application and your permission, which macOS asks for the first time; the icon in the Dock bounces in any case. On Linux it takes `notify-send`. On Windows the button in the taskbar flashes. You can turn it off under **Settings → AI**.
 
+### Use agents installed on your computer
+
+The list at the top of the Agent window has DevForge's own agent and those installed on this computer: **Claude Code**, **Codex** and **OpenCode**. Choose one and give it a task; it starts in the project with your account and settings there. It asks before it acts, as far as its own settings say so. **Take back** undoes what it changed with its edit tools; what it changed with commands cannot be taken back.
+
+They are found by themselves. **Settings › AI › Tools and MCP** shows where, and lets you choose another program. Other agents that speak the Agent Client Protocol go under **Other agents** there. These agents read files by themselves, so the AI ignore list does not hold for them.
+
+**Read the agents' earlier conversations**, off at first, lists what you said with them in this project before, also outside DevForge. The clock button in the window then opens one, to go on with it.
+
 ### Model and usage
 
 The agent uses the model the AI settings name for it. Below the text box you can choose another one for a session, and how hard it thinks where the model offers that; it counts from the next task on and stays with the session. Below the last answer you see how many tokens the task and the whole session took, sub-agents and summaries included.
