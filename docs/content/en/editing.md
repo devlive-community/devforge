@@ -338,6 +338,12 @@ A command that cannot start or takes more than 30 seconds also has you asked. Na
 
 Checks apply to DevForge’s own agent and its sub-agents, not to Claude Code, Codex and other installed agents, which have checks of their own.
 
+### Going on until a command succeeds
+
+In edit and auto mode, the target button below the task opens a field for a command, such as `npm test`. The task is then done only once that command succeeds: each time the agent would end, DevForge runs the command in the project’s folder, and when it fails, the agent is told what it said and goes on.
+
+It ends without that after 10 failures, when the agent changed nothing more, when the task’s budget is spent, or when you stop it; the line below the conversation says which. The command is yours, so it runs without asking and is not confined. A task that works in a copy of the project, because another agent is changing it, cannot have one.
+
 ### Confining the agent’s commands
 
 Under Settings › AI › Confine the agent’s commands, choose how far the commands the agent runs may reach:
