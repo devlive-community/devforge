@@ -1,16 +1,18 @@
-//! What a project keeps for the agent to use again: skills it reads when a task needs them, and
-//! commands the user calls by name.
+//! What a project keeps for the agent to use again: skills it reads when a task needs them,
+//! commands the user calls by name, and agents it has look into something.
 //!
 //! - `skills/<name>/SKILL.md`: a skill. Its `description` goes with every task, the
 //!   text only once the agent asks for it (`use_skill`) or the user types `/<name>`. Files next
 //!   to it are read with the agent's own tools.
 //! - `commands/<name>.md`: a command. `/<name> words` stands for its text, with
 //!   `$ARGUMENTS` for the words (they follow the text when it does not name them).
+//! - `agents/<name>.md`: an agent of its own for one kind of question ([`crate::ai_subagents`]).
+//!   Its text is what it is told; `/<name> words` has it look into the words.
 //!
 //! They lie in the agent's folders ([`crate::ai_folder`]), the first of which wins, and in the
 //! user's own folder ([`crate::ai_personal`]), which comes after them.
-//! Both may begin with `---` lines holding `description: …`. Files the project keeps home are
-//! not read, and neither allows the agent anything it may not do otherwise.
+//! All may begin with `---` lines holding `description: …`. Files the project keeps home are
+//! not read, and none allows the agent anything it may not do otherwise.
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -40,12 +42,13 @@ const LIST_TOKENS: u64 = 3_000;
 pub enum Kind {
     Skill,
     Command,
+    Agent,
     /// A command every project has. Its description is the page's, in the user's language.
     Builtin,
 }
 
 /// The commands every project has; one of the project's own of that name goes before it.
-const BUILTIN: [(&str, &str); 5] = [
+const BUILTIN: [(&str, &str); 6] = [
     (
         "explain",
         "Explain what is named below, or the project as a whole when nothing is: what it is \
@@ -63,6 +66,13 @@ const BUILTIN: [(&str, &str); 5] = [
          root for agents that will work on it: the commands to build, test and check it, how \
          the code is organised, and the conventions that its files show. Keep it short and \
          leave out what anyone would guess. If AGENTS.md is there already, improve it.",
+    ),
+    (
+        "investigate",
+        "Have what is named below looked into side by side, or the main parts of this project \
+         when nothing is: split it into two to four questions that do not depend on each other, \
+         give them all to investigate in one call, then put the answers together. Change \
+         nothing.",
     ),
     (
         "review",
@@ -100,6 +110,7 @@ pub fn file_in(kind: Kind, name: &str) -> String {
     match kind {
         Kind::Skill => format!("skills/{name}/SKILL.md"),
         Kind::Command => format!("commands/{name}.md"),
+        Kind::Agent => format!("agents/{name}.md"),
         Kind::Builtin => format!("/{name}"),
     }
 }
@@ -191,6 +202,7 @@ fn of_kind(
     let part = match kind {
         Kind::Skill => "skills",
         Kind::Command => "commands",
+        Kind::Agent => "agents",
         Kind::Builtin => return Vec::new(),
     };
     let names: BTreeSet<String> = folders
@@ -202,7 +214,7 @@ fn of_kind(
         .filter_map(|entry| {
             let name = entry.file_name().to_string_lossy().into_owned();
             match kind {
-                Kind::Command => name.strip_suffix(".md").map(str::to_string),
+                Kind::Command | Kind::Agent => name.strip_suffix(".md").map(str::to_string),
                 Kind::Skill | Kind::Builtin => Some(name),
             }
         })
@@ -223,7 +235,7 @@ fn of_kind(
 }
 
 /// What can be called with a slash in the project at `root`; a command wins over a skill of
-/// its name.
+/// its name, and that over an agent.
 pub fn all(
     root: &Path,
     ignore: &Ignore,
@@ -231,9 +243,11 @@ pub fn all(
     personal: Option<&Personal>,
 ) -> Vec<Entry> {
     let mut found = of_kind(root, ignore, folders, personal, Kind::Command);
-    for skill in of_kind(root, ignore, folders, personal, Kind::Skill) {
-        if found.iter().all(|entry| entry.name != skill.name) {
-            found.push(skill);
+    for kind in [Kind::Skill, Kind::Agent] {
+        for other in of_kind(root, ignore, folders, personal, kind) {
+            if found.iter().all(|entry| entry.name != other.name) {
+                found.push(other);
+            }
         }
     }
     for (name, _) in BUILTIN {
@@ -249,15 +263,16 @@ pub fn all(
     found
 }
 
-/// The skills there are, as they are told with every task.
+/// The skills or agents there are, as they are told with every task.
 pub fn listed(
+    kind: Kind,
     root: &Path,
     ignore: &Ignore,
     folders: &[String],
     personal: Option<&Personal>,
 ) -> Option<String> {
     let mut text = String::new();
-    for skill in of_kind(root, ignore, folders, personal, Kind::Skill) {
+    for skill in of_kind(root, ignore, folders, personal, kind) {
         let line = format!("\n- {}: {}", skill.name, skill.description);
         if estimate_tokens(&text) + estimate_tokens(&line) > LIST_TOKENS {
             break;
@@ -265,6 +280,19 @@ pub fn listed(
         text.push_str(&line);
     }
     (!text.is_empty()).then_some(text)
+}
+
+/// The file of the agent `name` and what it is told.
+pub fn agent(
+    root: &Path,
+    ignore: &Ignore,
+    folders: &[String],
+    personal: Option<&Personal>,
+    name: &str,
+) -> Option<(String, String)> {
+    let (file, text) = read(root, ignore, folders, personal, Kind::Agent, name)?;
+    let text = parted(&text).1.to_string();
+    Some((file, text))
 }
 
 fn told(path: &str, body: &str) -> String {
@@ -286,9 +314,10 @@ pub fn called(
         .map_or((call, ""), |(name, words)| (name, words.trim()));
     let of = |kind| read(root, ignore, folders, personal, kind, name);
     let skill = of(Kind::Skill);
+    let agent = of(Kind::Agent);
     let command = of(Kind::Command).or_else(|| {
-        // A skill of the project goes before what every project has.
-        skill.is_none().then(|| of(Kind::Builtin))?
+        // What the project has goes before what every project has.
+        (skill.is_none() && agent.is_none()).then(|| of(Kind::Builtin))?
     });
     if let Some((file, command)) = command {
         let body = parted(&command).1;
@@ -302,8 +331,19 @@ pub fn called(
         let text = told(&file, &body);
         return Some((file, text));
     }
-    let (file, skill) = skill?;
-    let text = told(&file, parted(&skill).1);
+    if let Some((file, skill)) = skill {
+        let text = told(&file, parted(&skill).1);
+        return Some((file, text));
+    }
+    let (file, _) = agent?;
+    let text = told(
+        &file,
+        &format!(
+            "Have the agent \"{name}\" look into this with investigate, as several questions in \
+             one call when its parts do not depend on each other, then tell what it found:\n\n\
+             {words}"
+        ),
+    );
     Some((file, text))
 }
 

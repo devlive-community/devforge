@@ -1,5 +1,5 @@
 //! What the user has for the agent in every project: a folder of this computer with rules
-//! (`AGENTS.md`), `commands/`, `skills/` and `memory/`, like the one a project has
+//! (`AGENTS.md`), `commands/`, `skills/`, `agents/` and `memory/`, like the one a project has
 //! ([`crate::ai_folder`]). It is DevForge's own unless the user names another
 //! (`ai.personalFolder`), such as the one kept for another agent (`~/.claude`).
 //!
@@ -172,17 +172,16 @@ impl Personal {
                 Some(item(Part::Rules, file.into(), parted(&text).0, file.into()))
             })
             .collect();
-        for kind in [Kind::Command, Kind::Skill] {
+        for (kind, part) in [
+            (Kind::Command, Part::Command),
+            (Kind::Skill, Part::Skill),
+            (Kind::Agent, Part::Agent),
+        ] {
             for Entry {
                 name, description, ..
             } in crate::ai_skills::own(self, kind)
             {
                 let file = crate::ai_skills::file_in(kind, &name);
-                let part = if kind == Kind::Skill {
-                    Part::Skill
-                } else {
-                    Part::Command
-                };
                 items.push(item(part, name, description, file));
             }
         }
@@ -204,6 +203,7 @@ enum Part {
     Rules,
     Command,
     Skill,
+    Agent,
     Memory,
 }
 

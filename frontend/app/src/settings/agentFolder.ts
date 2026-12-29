@@ -2,7 +2,7 @@
 
 /** Something in the user's own folder, for every project. */
 export interface PersonalItem {
-  part: "rules" | "command" | "skill" | "memory";
+  part: "rules" | "command" | "skill" | "agent" | "memory";
   name: string;
   description: string;
   path: string;
@@ -25,6 +25,7 @@ export interface FolderLook {
   exists: boolean;
   commands: number;
   skills: number;
+  agents: number;
   memory: number;
   choices: { value: string; exists: boolean }[];
 }

@@ -76,7 +76,7 @@ export function AgentFolder({ value, disabled, onCommit }: Props) {
     if (look.folder === null) return t("settings.ai.folder.invalid");
     if (!root) return t("settings.ai.folder.noProject");
     if (!look.exists) return t("settings.ai.folder.absent", { folder: look.folder });
-    return t("settings.ai.folder.holds", { commands: look.commands, skills: look.skills, memory: look.memory });
+    return t("settings.ai.folder.holds", { commands: look.commands, skills: look.skills, agents: look.agents, memory: look.memory });
   };
   return (
     <div className="w-80">

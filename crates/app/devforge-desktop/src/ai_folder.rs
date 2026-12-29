@@ -1,4 +1,4 @@
-//! The folder of a project that is the agent's: its commands (`commands/`), skills (`skills/`),
+//! The folder of a project that is the agent's: its commands (`commands/`), skills (`skills/`), agents (`agents/`),
 //! what it was told to remember (`memory/`) and rules of its own. The user names it
 //! (`ai.agentFolder`), so what was written for another agent (`.claude`, `.codex`) serves here
 //! too; `.devforge` is always looked at after it.
@@ -19,7 +19,7 @@ pub const SETTING: &str = "ai.agentFolder";
 pub const DEFAULT: &str = ".devforge";
 /// Where agents commonly keep such files.
 const COMMON: [&str; 4] = [DEFAULT, ".claude", ".codex", ".agents"];
-const PARTS: [&str; 3] = ["commands", "skills", "memory"];
+const PARTS: [&str; 4] = ["commands", "skills", "agents", "memory"];
 /// The list of what is remembered, and the most of it that goes with every task.
 const INDEX: &str = "MEMORY.md";
 const INDEX_CHARS: usize = 10_000;
@@ -131,6 +131,7 @@ pub struct Look {
     pub exists: bool,
     pub commands: usize,
     pub skills: usize,
+    pub agents: usize,
     pub memory: usize,
     pub choices: Vec<Choice>,
 }
@@ -166,6 +167,7 @@ pub fn look(root: Option<&Path>, value: &str) -> Look {
         exists: at.as_ref().is_some_and(|at| at.is_dir()),
         commands: count(&part("commands"), markdown),
         skills: count(&part("skills"), |path| path.join("SKILL.md").is_file()),
+        agents: count(&part("agents"), markdown),
         memory: count(&part("memory"), markdown),
         choices: names
             .into_iter()

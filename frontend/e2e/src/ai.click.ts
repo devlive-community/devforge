@@ -250,6 +250,7 @@ test("the agent has two questions looked into side by side", async () => {
     if (system.includes("for another agent")) {
       const question = JSON.stringify(messages.find((message) => message.role === "user")?.content);
       const path = question.includes("first") ? "one.txt" : "two.txt";
+      if (system.includes("Read every word") !== (path === "two.txt")) throw new Error("told to the wrong one");
       if (answer) return { delta: { role: "assistant", content: `Found in ${path}: ${JSON.stringify(answer.content)}` }, finish: "stop" };
       asked = [...asked, path];
       const call = { name: "read_file", arguments: JSON.stringify({ path }) };
@@ -261,17 +262,22 @@ test("the agent has two questions looked into side by side", async () => {
     }
     const questions = [
       { title: "The first file", question: "What does the first file say?" },
-      { title: "The second file", question: "What does the second file say?" },
+      { title: "The second file", question: "What does the second file say?", agent: "reader" },
     ];
     const call = { name: "investigate", arguments: JSON.stringify({ questions }) };
     return { delta: { role: "assistant", tool_calls: [{ index: 0, id: "call_0", type: "function", function: call }] }, finish: "tool_calls" };
   });
-  const app = await open({ "one.txt": "alpha\n", "two.txt": "beta\n" }, { settings: settings(url) });
+  const app = await open(
+    { "one.txt": "alpha\n", "two.txt": "beta\n", ".devforge/agents/reader.md": "---\ndescription: Reads closely\n---\nRead every word.\n" },
+    { settings: settings(url) },
+  );
   const { page } = app;
   try {
     await page.getByRole("button", { name: "AI Agent", exact: true }).click();
     const window = page.getByRole("region", { name: "AI Agent", exact: true });
-    await window.getByRole("textbox", { name: "Task" }).fill("What do the files say?");
+    await window.getByRole("textbox", { name: "Task" }).fill("/rea");
+    await window.getByRole("option", { name: /\/reader.*Reads closely.*Agent/ }).waitFor();
+    await window.getByRole("textbox", { name: "Task" }).fill("/investigate What do the files say?");
     await window.getByRole("button", { name: "Start", exact: true }).click();
     await window.getByText("Both are known.").waitFor({ timeout: 30_000 });
     assert.equal(await window.getByRole("img", { name: "Answered", exact: true }).count(), 2);
@@ -363,7 +369,7 @@ test("the agent works from the folder the user chooses", async () => {
     await row.getByText("Give a folder inside the project").waitFor();
     await row.getByRole("button", { name: "Browse" }).click();
     await page.getByRole("menuitem", { name: ".claude" }).click();
-    await row.getByText("Commands: 1, skills: 0, remembered: 1").waitFor();
+    await row.getByText("Commands: 1, skills: 0, agents: 0, remembered: 1").waitFor();
     assert.notEqual(await row.getByRole("textbox").getAttribute("aria-invalid"), "true");
     await dialog.getByRole("button", { name: "Close" }).click();
 
@@ -749,7 +755,7 @@ test("files are dropped on the agent's composer and opened from its answers", as
     await box.fill("/");
     await window.getByRole("option", { name: "/init" }).waitFor();
     await box.fill("/zzz");
-    await window.getByText("No command or skill has this name").waitFor();
+    await window.getByText("No command, skill or agent has this name").waitFor();
     await box.fill("Look at");
     await page.getByRole("treeitem", { name: "src" }).click();
     await page.getByRole("treeitem", { name: "top.txt" }).dragTo(box);
@@ -956,11 +962,6 @@ test("a task shows how long it runs, how full the context is and its trace", asy
     await size.fill("5k");
     await page.getByText("A number of at least 16k").waitFor();
     if (process.env["CLICK_SHOTS"]) await page.screenshot({ path: join(process.env["CLICK_SHOTS"], "ai-context.png") });
-  } finally {
-    await app.close();
-    server.close();
-  }
-});
     // What is chosen counts at once, not only for the next task.
     await size.fill("2m");
     const settingsDialog = page.getByRole("dialog", { name: "Settings" });
@@ -968,3 +969,8 @@ test("a task shows how long it runs, how full the context is and its trace", asy
     await settingsDialog.getByRole("button", { name: "Close" }).first().click();
     await settingsDialog.waitFor({ state: "hidden" });
     await window.getByText("Context: 1.3K of 2M").waitFor();
+  } finally {
+    await app.close();
+    server.close();
+  }
+});

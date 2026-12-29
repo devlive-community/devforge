@@ -20,6 +20,10 @@ fn project() -> tempfile::TempDir {
     );
     write(".devforge/commands/fix.md", "Fix it.\n");
     write(".devforge/commands/not a name.md", "x\n");
+    write(
+        ".devforge/agents/security.md",
+        "---\nname: security\ndescription: Looks for holes\ntools: Read\n---\n\nTrust no input.\n",
+    );
     temp
 }
 
@@ -69,17 +73,26 @@ fn skills_and_commands_are_listed_with_what_they_are_for() {
             ("explain".into(), String::new(), Kind::Builtin),
             ("fix".into(), "Fix it.".into(), Kind::Command),
             ("init".into(), String::new(), Kind::Builtin),
+            ("investigate".into(), String::new(), Kind::Builtin),
             ("release".into(), "How to release".into(), Kind::Skill),
             ("review".into(), "Review a file".into(), Kind::Command),
+            ("security".into(), "Looks for holes".into(), Kind::Agent),
             ("test".into(), String::new(), Kind::Builtin),
         ]
     );
     assert_eq!(
-        listed(temp.path(), &ignore(), &folders(), None).as_deref(),
+        listed(Kind::Skill, temp.path(), &ignore(), &folders(), None).as_deref(),
         Some("\n- release: How to release")
     );
+    assert_eq!(
+        listed(Kind::Agent, temp.path(), &ignore(), &folders(), None).as_deref(),
+        Some("\n- security: Looks for holes")
+    );
     let empty = tempfile::tempdir().expect("temp");
-    assert_eq!(listed(empty.path(), &ignore(), &folders(), None), None);
+    assert_eq!(
+        listed(Kind::Skill, empty.path(), &ignore(), &folders(), None),
+        None
+    );
 }
 
 #[test]
@@ -96,6 +109,20 @@ fn a_call_stands_for_the_text_with_its_words() {
     );
     assert!(text("/fix the login").is_some_and(|t| t.contains("Fix it.\n\nthe login")));
     assert!(text("/release").is_some_and(|t| t.contains("\nTag it.\n")));
+    let asked = text("/security the login").expect("agent");
+    assert!(asked.contains("\"security\"") && asked.contains("\n\nthe login"));
+    assert!(!asked.contains("Trust no input"));
+    assert_eq!(
+        agent(temp.path(), &ignore(), &folders(), None, "security"),
+        Some((
+            ".devforge/agents/security.md".into(),
+            "Trust no input.".into()
+        ))
+    );
+    assert_eq!(
+        agent(temp.path(), &ignore(), &folders(), None, "../x"),
+        None
+    );
     let init = text("/init in English").expect("built in");
     assert!(init.contains("AGENTS.md") && init.contains("\n\nin English\n"));
     for other in [

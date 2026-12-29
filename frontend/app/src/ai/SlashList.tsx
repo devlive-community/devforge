@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 
 import type { SlashEntry } from "./agentModel.ts";
 
-type Builtin = "explain" | "fix" | "init" | "review" | "test";
+type Builtin = "explain" | "fix" | "init" | "investigate" | "review" | "test";
 
 interface Props {
   entries: SlashEntry[];

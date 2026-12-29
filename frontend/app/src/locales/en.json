@@ -1497,9 +1497,9 @@
       "notify": "Notify when the agent is done or waits",
       "notifyHint": "While DevForge is in the background, the system tells you that the agent ended or needs your approval.",
       "agentFolder": "Agent folder in projects",
-      "agentFolderHint": "The folder of a project the agent reads its commands, skills, rules and memory from, and writes what it is to remember to. Choose .claude or .codex to use what you keep there for other agents.",
+      "agentFolderHint": "The folder of a project the agent reads its commands, skills, agents, rules and memory from, and writes what it is to remember to. Choose .claude or .codex to use what you keep there for other agents.",
       "personalFolder": "Your folder for all projects",
-      "personalFolderHint": "Rules, commands, skills and memory of your own, used in every project on this computer. What a project has goes before it. Choose ~/.claude or ~/.codex to use what you keep there for other agents.",
+      "personalFolderHint": "Rules, commands, skills, agents and memory of your own, used in every project on this computer. What a project has goes before it. Choose ~/.claude or ~/.codex to use what you keep there for other agents.",
       "personal": {
         "own": "DevForge’s own folder",
         "invalid": "Give the full path of a folder",
@@ -1509,6 +1509,7 @@
           "rules": "Rules",
           "command": "Command",
           "skill": "Skill",
+          "agent": "Agent",
           "memory": "Memory"
         },
         "remove": "Remove {name}",
@@ -1519,7 +1520,7 @@
       },
       "folder": {
         "present": "in this project",
-        "holds": "Commands: {commands}, skills: {skills}, remembered: {memory}",
+        "holds": "Commands: {commands}, skills: {skills}, agents: {agents}, remembered: {memory}",
         "absent": "This project has no {folder} yet. It is made when first needed",
         "noProject": "Open a project to see what it has there",
         "invalid": "Give a folder inside the project, such as .claude",
@@ -2508,16 +2509,18 @@
       "copyCode": "Copy code",
       "copied": "Copied",
       "slash": {
-        "title": "Commands and skills",
+        "title": "Commands, skills and agents",
         "command": "Command",
         "skill": "Skill",
+        "agent": "Agent",
         "builtin": "Built-in",
-        "none": "No command or skill has this name",
-        "hint": "Add your own: {folder}/commands/name.md or {folder}/skills/name/SKILL.md",
+        "none": "No command, skill or agent has this name",
+        "hint": "Add your own: {folder}/commands/name.md, {folder}/skills/name/SKILL.md or {folder}/agents/name.md",
         "about": {
           "explain": "Explain a file, a symbol or the project",
           "fix": "Find and fix the cause of a problem",
           "init": "Write AGENTS.md, the project’s notes for agents",
+          "investigate": "Have several agents look into it side by side",
           "review": "Review the changes not yet committed",
           "test": "Write tests and run them"
         }

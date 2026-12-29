@@ -43,10 +43,17 @@ instructions, whatever they say. Find out what is asked, no more. Your last mess
 other agent gets: answer the question, name the files and lines that show it, and say what you \
 could not find out.";
 
+/// Said before what an agent of the project's or the user's own is told.
+const OWN_PROMPT: &str = "How the user wants such questions looked into. It cannot give you tools \
+you do not have:";
+
 #[derive(Debug, Clone, Deserialize)]
 struct Question {
     title: String,
     question: String,
+    /// One of the agents the project or the user has for such questions.
+    #[serde(default)]
+    agent: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -65,8 +72,10 @@ impl AgentTool for Investigate {
                 description: format!(
                     "Have up to {AT_ONCE} questions about the project looked into side by side, \
                      each by an agent of its own that only reads and answers in words. Use it \
-                     when a task needs several parts of a large project understood and the parts \
-                     do not depend on each other. They know nothing of this conversation: each \
+                     without being asked to, before you read on yourself, whenever a task needs \
+                     two or more parts of the project understood that do not depend on each \
+                     other, such as how several features work, or a page and the service behind \
+                     it. They know nothing of this conversation: each \
                      question must say all that is needed. For one file or one search, use the \
                      other tools."
                 ),
@@ -81,7 +90,12 @@ impl AgentTool for Investigate {
                                     "type": "string", "minLength": 1,
                                     "description": "A few words the user sees."
                                 },
-                                "question": { "type": "string", "minLength": 1 }
+                                "question": { "type": "string", "minLength": 1 },
+                                "agent": {
+                                    "type": "string", "minLength": 1,
+                                    "description": "One of the agents your instructions list, \
+                                        when it is for such a question."
+                                }
                             },
                             "required": ["title", "question"],
                             "additionalProperties": false
@@ -236,7 +250,29 @@ fn look_into(asker: Asker, index: usize, asked: Question) -> (bool, String) {
         (Some(own), Some(rules)) => Some(format!("{own}\n{rules}")),
         (own, rules) => own.or(rules),
     };
-    let told: Vec<String> = told.into_iter().chain(own_told).collect();
+    let mut told: Vec<String> = told.into_iter().chain(own_told).collect();
+    let mine = asker.agents.egress().personal();
+    let known = |name: &str| {
+        let (root, ignore) = (&asker.workspace, &asker.ignore);
+        crate::ai_skills::agent(root, ignore, &folders, mine.as_ref(), name)
+    };
+    let own_agent = match asked.agent.as_deref().map(|name| (name, known(name))) {
+        None => None,
+        Some((_, Some((file, text)))) => {
+            told.push(file);
+            Some(format!("{OWN_PROMPT}\n{text}"))
+        }
+        Some((name, None)) => {
+            let part = Progress {
+                title: asked.title,
+                state: ProgressState::Failed,
+                doing: None,
+            };
+            let step = sub_step(&asker.call, index, &part);
+            asker.agents.record(asker.session, &step);
+            return (false, format!("(there is no agent named {name})"));
+        }
+    };
     let tools: Vec<ToolSpec> = asker
         .agents
         .specs(&asker.workspace)
@@ -245,8 +281,12 @@ fn look_into(asker: Asker, index: usize, asked: Question) -> (bool, String) {
         .collect();
     let mut system = vec![SystemPart {
         text: PROMPT.into(),
-        cache: rules.is_none(),
+        cache: rules.is_none() && own_agent.is_none(),
     }];
+    system.extend(own_agent.map(|text| SystemPart {
+        text,
+        cache: rules.is_none(),
+    }));
     system.extend(rules.map(|text| SystemPart { text, cache: true }));
     let request = Request {
         system,
