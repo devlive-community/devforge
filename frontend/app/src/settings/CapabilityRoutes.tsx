@@ -141,7 +141,6 @@ export function CapabilityRoutes({ value, disabled, onChange }: { value: unknown
         <p className="text-xs text-fg-muted">{t("settings.languages.noServers")}</p>
       ) : (
         <Tabs
-          wrap
           value={language.id}
           onValueChange={setCurrent}
           aria-label={t("settings.languages.routes")}
@@ -156,7 +155,7 @@ export function CapabilityRoutes({ value, disabled, onChange }: { value: unknown
           }))}
         >
           <div className="flex flex-col gap-1.5 px-1 pt-3">
-            <p className="pb-1 text-xs text-fg">{t("settings.languages.providers", { names: names.join(", ") })}</p>
+            <p className="pb-1 text-xs text-fg">{t("settings.languages.providers", { language: languageName(language.id), names: names.join(", ") })}</p>
             {language.capabilities.map((capability) => {
               const chosen = choices?.[language.id]?.[capability.id] ?? "auto";
               const title = capability.id in CAPABILITY_TITLES ? t(CAPABILITY_TITLES[capability.id as keyof typeof CAPABILITY_TITLES]) : capability.id;

@@ -1434,7 +1434,7 @@
       "text": "Any text",
       "autoFirst": "Automatic: {name}",
       "all": "Also show languages with a single provider",
-      "providers": "Provided by: {names}",
+      "providers": "{language} is provided by: {names}",
       "off": "Off",
       "noServers": "No language has more than one provider yet.",
       "capability": {

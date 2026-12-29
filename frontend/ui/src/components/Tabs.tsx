@@ -1,4 +1,4 @@
-import { useId, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import { cn } from "../cn.ts";
 
@@ -15,16 +15,46 @@ export interface TabsProps<T> {
   items: readonly TabItem<T>[];
   /** Rendered in the panel of the selected tab. */
   children?: ReactNode;
-  /** Those that do not fit go on in further lines instead of scrolling. */
-  wrap?: boolean | undefined;
   className?: string | undefined;
   "aria-label"?: string | undefined;
 }
 
-/** Tabs with an underline; ←/→, Home and End move between them. Those that do not fit scroll. */
-export function Tabs<T extends string>({ value, onValueChange, items, children, wrap, className, ...rest }: TabsProps<T>) {
+/** Tabs with an underline; ←/→, Home and End move between them. Those that do not fit scroll, with
+ * the wheel too, and fade out at the edge they go on behind. */
+export function Tabs<T extends string>({ value, onValueChange, items, children, className, ...rest }: TabsProps<T>) {
   const base = useId();
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
+  const list = useRef<HTMLDivElement>(null);
+  const [more, setMore] = useState({ before: false, after: false });
+
+  useEffect(() => {
+    const node = list.current;
+    if (!node) return;
+    const measure = () => {
+      const before = node.scrollLeft > 1;
+      const after = node.scrollLeft + node.clientWidth < node.scrollWidth - 1;
+      setMore((was) => (was.before === before && was.after === after ? was : { before, after }));
+    };
+    // A mouse's wheel only turns up and down. At either end it goes on to scroll the page.
+    const wheel = (event: WheelEvent) => {
+      if (event.ctrlKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
+      const was = node.scrollLeft;
+      node.scrollLeft += event.deltaY;
+      if (node.scrollLeft !== was) event.preventDefault();
+    };
+    measure();
+    const sizes = new ResizeObserver(measure);
+    sizes.observe(node);
+    node.addEventListener("scroll", measure, { passive: true });
+    node.addEventListener("wheel", wheel, { passive: false });
+    return () => {
+      sizes.disconnect();
+      node.removeEventListener("scroll", measure);
+      node.removeEventListener("wheel", wheel);
+    };
+  }, [items.length]);
+
+  const fade = `linear-gradient(to right, ${more.before ? "transparent, black 32px" : "black"}, ${more.after ? "black calc(100% - 32px), transparent" : "black"})`;
   const enabled = items.map((item, index) => (item.disabled ? -1 : index)).filter((index) => index >= 0);
 
   function move(event: KeyboardEvent, from: number) {
@@ -44,7 +74,7 @@ export function Tabs<T extends string>({ value, onValueChange, items, children, 
 
   return (
     <div className={cn("flex min-h-0 flex-col", className)}>
-      <div role="tablist" aria-label={rest["aria-label"]} className={cn("flex shrink-0 gap-1 px-1 shadow-[inset_0_-1px_0_var(--df-border)]", wrap ? "flex-wrap" : "overflow-x-auto [scrollbar-width:none]")}>
+      <div ref={list} role="tablist" aria-label={rest["aria-label"]} style={more.before || more.after ? { maskImage: fade } : undefined} className="flex shrink-0 gap-1 overflow-x-auto px-1 shadow-[inset_0_-1px_0_var(--df-border)] [scrollbar-width:none]">
         {items.map((item, index) => {
           const selected = item.value === value;
           return (
