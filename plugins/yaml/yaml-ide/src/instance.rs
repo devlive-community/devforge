@@ -111,8 +111,8 @@ fn build(node: &SyntaxNode, key: Option<Span>, depth: usize, anchors: &mut Ancho
             ALIAS_NODE => {
                 let name = tokens(node).find(|token| token.kind() == ALIAS);
                 let value = name.and_then(|name| anchors.get(&name.text()[1..]).cloned());
-                return value.map_or_else(
-                    || Instance {
+                return value.map_or(
+                    Instance {
                         span: whole,
                         mark: whole,
                         kind: Kind::Invalid,
