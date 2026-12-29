@@ -27,7 +27,7 @@ fn with<T>(root: &Path, f: impl FnOnce(&ToolCx<'_>) -> T) -> T {
         token: &token,
         open_text: &open,
         tell: &|_| {},
-        sandbox: devforge_ai::Sandbox::Off,
+        sandbox: devforge_ai::Confinement::default(),
     })
 }
 

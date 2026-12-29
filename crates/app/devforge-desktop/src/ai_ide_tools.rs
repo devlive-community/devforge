@@ -907,20 +907,20 @@ impl AgentTool for TerminalCommand {
                 .ok_or_else(|| Error::new("ai.tool-no-window"))?;
             let start = crate::ai_code_tools::Start::Command {
                 line: command,
-                sandbox: cx.sandbox,
+                sandbox: cx.sandbox.clone(),
             };
             let report = (code.run)(cx.root, &start, seconds(BACKGROUND_SECONDS), cx.token)?;
             let mut text = crate::ai_code_tools::told_report(&report);
             if !report.running && report.exit_code != Some(0) {
-                text.push_str(crate::ai_sandbox::note(cx.sandbox));
+                text.push_str(crate::ai_sandbox::note(cx.sandbox.level));
             }
             return Ok(answer(text));
         }
         let limit = seconds(COMMAND_DEFAULT_SECONDS);
-        let ran = run_line(cx.root, &command, cx.sandbox, limit, cx.token)?;
+        let ran = run_line(cx.root, &command, &cx.sandbox, limit, cx.token)?;
         let mut text = ran.told(limit, cx.token);
         if ran.status.is_some_and(|status| !status.success()) {
-            text.push_str(crate::ai_sandbox::note(cx.sandbox));
+            text.push_str(crate::ai_sandbox::note(cx.sandbox.level));
         }
         Ok(answer(text))
     }
@@ -968,7 +968,7 @@ impl Ran {
 pub fn run_line(
     root: &Path,
     line: &str,
-    sandbox: devforge_ai::Sandbox,
+    sandbox: &devforge_ai::Confinement,
     limit: Duration,
     token: &CancellationToken,
 ) -> Result<Ran> {
@@ -980,7 +980,7 @@ pub fn run_given(
     root: &Path,
     line: &str,
     input: Option<String>,
-    sandbox: devforge_ai::Sandbox,
+    sandbox: &devforge_ai::Confinement,
     limit: Duration,
     token: &CancellationToken,
 ) -> Result<Ran> {

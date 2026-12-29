@@ -663,7 +663,12 @@ fn draw(
             "--remote-debugging-port=0",
         ])
         .arg(format!("--user-data-dir={}", folder.path().display()));
-    if cx.sandbox == Sandbox::Offline {
+    if cx.sandbox.level == Sandbox::Hosts {
+        // It leaves out this computer by itself.
+        let port = crate::ai_gateway::port(&cx.sandbox.hosts)?;
+        command.arg(format!("--proxy-server=http://127.0.0.1:{port}"));
+    }
+    if cx.sandbox.level == Sandbox::Offline {
         command.arg(
             "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost , EXCLUDE *.localhost , \
              EXCLUDE 127.0.0.1 , EXCLUDE [::1]",

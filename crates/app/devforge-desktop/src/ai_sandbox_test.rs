@@ -145,6 +145,47 @@ fn a_confined_command_reads_no_keys() {
     assert!(!reads(root.join("link/id")), "nor through a link");
 }
 
+#[cfg(target_os = "macos")]
+#[test]
+fn a_command_confined_to_hosts_reaches_them_through_the_proxy() {
+    let (_temp, root, _beside) = project();
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("listen");
+    let port = listener.local_addr().expect("address").port();
+    std::thread::spawn(move || {
+        for mut client in listener.incoming().flatten() {
+            let _ = std::io::Read::read(&mut client, &mut [0; 1024]);
+            let _ = std::io::Write::write_all(
+                &mut client,
+                b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nhi",
+            );
+        }
+    });
+    let confinement = Confinement {
+        level: Sandbox::Hosts,
+        hosts: vec!["localhost".into()],
+    };
+    let run = |line: &str| {
+        let (program, arguments) = command(&root, line, &confinement).expect("command");
+        let shown = confined(&program, &arguments).expect("shown");
+        assert!(!shown.join(" ").contains("PROXY"), "{shown:?}");
+        let output = std::process::Command::new(program)
+            .args(&arguments)
+            .current_dir(&root)
+            .output()
+            .expect("run");
+        String::from_utf8_lossy(&output.stdout).into_owned()
+    };
+    // Through the proxy even for this computer, which it would leave out by itself.
+    let ask = |url: &str| run(&format!("curl -s -m 5 --noproxy '' {url}"));
+    assert_eq!(ask(&format!("http://localhost:{port}/")), "hi");
+    assert!(
+        ask("http://192.0.2.1/").contains("192.0.2.1"),
+        "refused by the proxy"
+    );
+    let past = "curl -s -m 5 --noproxy '*' http://192.0.2.1/ || echo $?";
+    assert_eq!(run(past).trim(), "7", "not permitted at once");
+}
+
 #[test]
 fn a_console_shows_the_command_without_what_confines_it() {
     let words = |text: &str| text.split(' ').map(String::from).collect::<Vec<_>>();
@@ -156,6 +197,10 @@ fn a_console_shows_the_command_without_what_confines_it() {
     assert_eq!(
         shown(BUBBLEWRAP, "--dev /dev -- sh -c x"),
         Some(words("sh -c x"))
+    );
+    assert_eq!(
+        shown(SEATBELT, "-p profile /usr/bin/env A=b C=d sh -c x=y"),
+        Some(words("sh -c x=y"))
     );
     assert_eq!(shown("sh", "-c x"), None);
 }

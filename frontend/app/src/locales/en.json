@@ -1704,10 +1704,13 @@
       "mcpServersHint": "Servers whose tools the agent may call, each under its name: a program with command, args and env, or a server over HTTP with url and headers. Write $'{env:NAME}' for a value kept in an environment variable.",
       "sandbox": "Confine the agent’s commands",
       "sandboxHint": "Confined commands write only in the project, temporary folders, and build caches, cannot use Docker, and cannot read keys and passwords in your home folder, such as ~/.ssh. On macOS, and on Linux with bubblewrap installed; elsewhere they do not run if you chose to confine them. A project or your organization can only make it stricter.",
+      "sandboxHosts": "Hosts commands may reach",
+      "sandboxHostsHint": "Counts with “Also only listed hosts”. One for each line, such as registry.npmjs.org; *.example.com stands for everything below example.com. Your own computer is always in reach.",
       "sandboxes": {
         "auto": "In auto mode, write only in the project",
         "off": "Off",
         "project": "Write only in the project",
+        "hosts": "Also only listed hosts",
         "offline": "Also without network"
       },
       "hooks": "Commands that run along",

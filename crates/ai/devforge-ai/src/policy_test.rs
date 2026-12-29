@@ -146,11 +146,43 @@ fn commands_are_confined_as_the_strictest_layer_says() {
 #[test]
 fn an_agent_left_to_itself_is_confined_unless_the_user_chose() {
     let mut policy = Policy::default();
-    assert_eq!(policy.confined(AgentMode::Auto, || true), Sandbox::Project);
-    assert_eq!(policy.confined(AgentMode::Auto, || false), Sandbox::Off);
-    assert_eq!(policy.confined(AgentMode::Edit, || true), Sandbox::Off);
+    assert_eq!(
+        policy.confined(AgentMode::Auto, || true).level,
+        Sandbox::Project
+    );
+    assert_eq!(
+        policy.confined(AgentMode::Auto, || false).level,
+        Sandbox::Off
+    );
+    assert_eq!(
+        policy.confined(AgentMode::Edit, || true).level,
+        Sandbox::Off
+    );
     policy.sandbox = Some(Sandbox::Off);
-    assert_eq!(policy.confined(AgentMode::Auto, || true), Sandbox::Off);
+    assert_eq!(
+        policy.confined(AgentMode::Auto, || true).level,
+        Sandbox::Off
+    );
     policy.sandbox = Some(Sandbox::Offline);
-    assert_eq!(policy.confined(AgentMode::Ask, || false), Sandbox::Offline);
+    assert_eq!(
+        policy.confined(AgentMode::Ask, || false).level,
+        Sandbox::Offline
+    );
+}
+
+#[test]
+fn a_project_only_shortens_the_list_of_hosts() {
+    let with = |hosts: &[&str]| Layer {
+        sandbox: Some(Sandbox::Hosts),
+        sandbox_hosts: Some(hosts.iter().map(ToString::to_string).collect()),
+        ..Layer::default()
+    };
+    let of = |layers: &[(Source, Layer)]| {
+        Policy::resolve(layers, true).confined(AgentMode::Edit, || true)
+    };
+    let user = (Source::User, with(&["a.test", "b.test"]));
+    let project = (Source::Project, with(&["b.test", "c.test"]));
+    assert_eq!(of(&[user, project.clone()]).hosts, ["b.test"]);
+    // One the user left open is limited to what the project lists.
+    assert_eq!(of(&[project]).hosts, ["b.test", "c.test"]);
 }

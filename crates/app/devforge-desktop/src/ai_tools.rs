@@ -37,7 +37,7 @@ pub struct ToolCx<'a> {
     /// Tells how the parts of a long call are getting on.
     pub tell: &'a dyn Fn(&[Progress]),
     /// How the commands it runs are confined.
-    pub sandbox: devforge_ai::Sandbox,
+    pub sandbox: devforge_ai::Confinement,
 }
 
 /// A part of a long call, as its card shows it.

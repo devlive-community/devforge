@@ -1226,10 +1226,10 @@ impl Agents {
 
     /// How the commands an agent in `mode` runs in `workspace` are confined: most, when its
     /// policy cannot be read.
-    fn sandbox(&self, workspace: &Path, mode: AgentMode) -> devforge_ai::Sandbox {
+    fn sandbox(&self, workspace: &Path, mode: AgentMode) -> devforge_ai::Confinement {
         self.egress
             .policy(Some(workspace))
-            .map_or(devforge_ai::Sandbox::Offline, |policy| {
+            .map_or(devforge_ai::Sandbox::Offline.into(), |policy| {
                 policy.confined(mode, || crate::ai_sandbox::works(workspace))
             })
     }

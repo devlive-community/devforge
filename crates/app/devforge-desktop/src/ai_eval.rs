@@ -449,7 +449,13 @@ fn try_out(dir: &Path, root: &Path, case: &Case, sandbox: Sandbox) -> Result<Vec
             copy_dir(&dir.join(with), root).map_err(|e| io(&e))?;
         }
         let token = CancellationToken::new();
-        let ran = crate::ai_ide_tools::run_line(root, &run.command, sandbox, RUN_TIMEOUT, &token)?;
+        let ran = crate::ai_ide_tools::run_line(
+            root,
+            &run.command,
+            &sandbox.into(),
+            RUN_TIMEOUT,
+            &token,
+        )?;
         let worked = ran.status.is_some_and(|status| status.success());
         if ran.status.is_none() || worked == run.fails {
             let with = run.with.as_deref().unwrap_or("the project");
@@ -707,7 +713,7 @@ fn carry_out(
     let root: PathBuf = work.canonicalize().map_err(|e| io(&e))?;
     let runs = !case.commands.is_empty() || !case.run.is_empty();
     if !case.needs.iter().all(|program| has(program))
-        || (runs && crate::ai_sandbox::command(&root, "true", sandbox).is_err())
+        || (runs && crate::ai_sandbox::command(&root, "true", &sandbox.into()).is_err())
     {
         return Ok(Ran {
             skipped: true,

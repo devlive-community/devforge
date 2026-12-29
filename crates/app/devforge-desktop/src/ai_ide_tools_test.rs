@@ -71,7 +71,7 @@ fn with<T>(root: &Path, f: impl FnOnce(&ToolCx<'_>) -> T) -> T {
         token: &token,
         open_text: &open,
         tell: &|_| {},
-        sandbox: devforge_ai::Sandbox::Off,
+        sandbox: devforge_ai::Confinement::default(),
     })
 }
 
@@ -312,7 +312,7 @@ fn commands_run_in_the_project_with_their_output() {
 fn ran(line: &str, limit: Duration) -> Ran {
     let dir = tempfile::tempdir().expect("project");
     let off = devforge_ai::Sandbox::Off;
-    run_line(dir.path(), line, off, limit, &CancellationToken::new()).expect("ran")
+    run_line(dir.path(), line, &off.into(), limit, &CancellationToken::new()).expect("ran")
 }
 
 /// Quotes, signs of other scripts, several lines and both outputs reach the shell and come back.

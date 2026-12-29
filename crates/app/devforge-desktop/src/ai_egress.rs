@@ -78,6 +78,7 @@ pub const AGENT_ROLE: &str = "agent";
 pub const WEB: &str = "ai.web";
 pub const AGENT_MODE: &str = "ai.agentMode";
 pub const SANDBOX: &str = "ai.sandbox";
+pub const SANDBOX_HOSTS: &str = "ai.sandboxHosts";
 pub const TERMINAL: &str = "ai.terminal";
 pub const SAVE_BODIES: &str = "ai.saveBodies";
 /// The model of each role: `{chat: {provider, model, effort?}, …}`.
@@ -215,14 +216,20 @@ impl Egress {
 
     /// The user's layer, from the `ai.*` settings.
     pub fn user_layer(&self) -> Layer {
+        let sandbox: Option<devforge_ai::Sandbox> = self
+            .setting(SANDBOX)
+            .and_then(|v| serde_json::from_value(v).ok());
         Layer {
             enabled: self.setting(ENABLED).and_then(|v| v.as_bool()),
             web: self.setting(WEB).and_then(|v| v.as_bool()),
             agent_mode: self
                 .setting(AGENT_MODE)
                 .and_then(|v| serde_json::from_value(v).ok()),
-            sandbox: self
-                .setting(SANDBOX)
+            sandbox,
+            // Only where it applies: it would otherwise shorten a project's list.
+            sandbox_hosts: (sandbox == Some(devforge_ai::Sandbox::Hosts))
+                .then(|| self.setting(SANDBOX_HOSTS))
+                .flatten()
                 .and_then(|v| serde_json::from_value(v).ok()),
             terminal: self
                 .setting(TERMINAL)

@@ -13,7 +13,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use devforge_ai::agent::{Call, Check, Risk};
-use devforge_ai::{Ignore, Sandbox};
+use devforge_ai::{Confinement, Ignore};
 use devforge_base::CancellationToken;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -114,7 +114,13 @@ impl Hook {
             When::Changed => CHANGED_LIMIT,
             When::Done => DONE_LIMIT,
         };
-        match run_line(root, &self.line(files), Sandbox::Off, limit, token) {
+        match run_line(
+            root,
+            &self.line(files),
+            &Confinement::default(),
+            limit,
+            token,
+        ) {
             Ok(Ran { status, .. }) if status.is_some_and(|status| status.success()) => None,
             Ok(_) if token.is_cancelled() => None,
             Ok(ran) => Some(format!(
@@ -150,7 +156,14 @@ impl Hook {
         });
         let line = self.line(&files.iter().collect::<Vec<_>>());
         let input = Some(format!("{input}\n"));
-        let ran = run_given(root, &line, input, Sandbox::Off, BEFORE_LIMIT, token);
+        let ran = run_given(
+            root,
+            &line,
+            input,
+            &Confinement::default(),
+            BEFORE_LIMIT,
+            token,
+        );
         let short = |text: &str| text.chars().take(REASON).collect::<String>();
         match ran {
             Ok(ran) => match ran.status.and_then(|status| status.code()) {

@@ -141,7 +141,7 @@ fn a_command_goes_on_in_the_run_window_until_it_is_ended() {
     let run = |line: &str, limit: Duration| {
         let start = Start::Command {
             line: line.into(),
-            sandbox: devforge_ai::Sandbox::Off,
+            sandbox: devforge_ai::Confinement::default(),
         };
         (f.code.run)(root, &start, limit, &token).expect("run")
     };

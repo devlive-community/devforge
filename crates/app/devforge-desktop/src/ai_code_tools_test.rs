@@ -114,7 +114,7 @@ impl Fake {
             token: &CancellationToken::new(),
             open_text: &|_: &Path| None,
             tell: &|_| {},
-            sandbox: devforge_ai::Sandbox::Off,
+            sandbox: devforge_ai::Confinement::default(),
         })
     }
 }

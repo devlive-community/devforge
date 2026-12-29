@@ -382,7 +382,7 @@ impl Reach {
         let summary = match start {
             Start::Configuration(name) => self.executions.start(&window, name, false, &[])?,
             Start::Command { line, sandbox } => {
-                let (program, arguments) = crate::ai_sandbox::command(root, line, *sandbox)?;
+                let (program, arguments) = crate::ai_sandbox::command(root, line, sandbox)?;
                 let configuration = Configuration {
                     // A name has one line.
                     name: line.split_whitespace().collect::<Vec<_>>().join(" "),

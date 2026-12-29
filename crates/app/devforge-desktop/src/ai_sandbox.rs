@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::{Mutex, PoisonError};
 
-use devforge_ai::Sandbox;
+use devforge_ai::{Confinement, Sandbox};
 use devforge_base::programs::shell;
 use devforge_base::{Error, Result};
 
@@ -28,6 +28,13 @@ pub fn note(sandbox: Sandbox) -> &'static str {
              .git/config), and cannot use Docker or read \
              keys and passwords in the home folder. If this failed because of that, tell the user, \
              who can change it in the settings; do not work around it."
+        }
+        Sandbox::Hosts => {
+            "\nCommands are confined: they can write only in the project (not to .git/hooks and \
+             .git/config), reach only the hosts the user lists, through the proxy the environment \
+             names, and cannot use Docker or read keys and passwords in the home folder. If this \
+             failed because of that, tell the user, who can change it in the settings; do not \
+             work around it."
         }
         Sandbox::Offline => {
             "\nCommands are confined: they can write only in the project (not to .git/hooks and \
@@ -216,7 +223,7 @@ impl Places {
                 each(&folders[..1], "literal")
             ));
         }
-        if sandbox == Sandbox::Offline {
+        if sandbox >= Sandbox::Hosts {
             let sockets: String = self
                 .writable
                 .iter()
@@ -279,7 +286,7 @@ impl Places {
                 arguments.push(path.display().to_string());
             }
         }
-        if sandbox == Sandbox::Offline {
+        if sandbox >= Sandbox::Hosts {
             arguments.push("--unshare-net".into());
         }
         arguments.push("--".into());
@@ -289,6 +296,7 @@ impl Places {
 
 const SEATBELT: &str = "/usr/bin/sandbox-exec";
 const BUBBLEWRAP: &str = "/usr/bin/bwrap";
+const ENV: &str = "/usr/bin/env";
 
 /// What is confined of the command line `program` with `arguments`, for people to read; none
 /// when it confines nothing.
@@ -297,6 +305,14 @@ pub fn confined<'a>(program: &str, arguments: &'a [String]) -> Option<&'a [Strin
         SEATBELT => 2,
         BUBBLEWRAP => arguments.iter().position(|a| a == "--")? + 1,
         _ => return None,
+    };
+    // Nor the variables that name the way out.
+    let from = match arguments.get(from) {
+        Some(program) if program == ENV => {
+            let assigned = |a: &&String| a.contains('=');
+            from + 1 + arguments[from + 1..].iter().take_while(assigned).count()
+        }
+        _ => from,
     };
     arguments.get(from..)
 }
@@ -330,12 +346,17 @@ fn bubblewrap_works(wrapping: &[String]) -> bool {
 
 /// Whether commands in the project at `root` can be confined on this system.
 pub fn works(root: &Path) -> bool {
-    command(root, "true", Sandbox::Project).is_ok()
+    command(root, "true", &Sandbox::Project.into()).is_ok()
 }
 
 /// The program and arguments that run the shell's command line `line` in the project at `root`,
-/// confined as `sandbox` says. Errors: `ai.sandbox-unavailable`.
-pub fn command(root: &Path, line: &str, sandbox: Sandbox) -> Result<(String, Vec<String>)> {
+/// confined as `confinement` says. Errors: `ai.sandbox-unavailable`.
+pub fn command(
+    root: &Path,
+    line: &str,
+    confinement: &Confinement,
+) -> Result<(String, Vec<String>)> {
+    let sandbox = confinement.level;
     let (shell, shell_arguments) = shell(line);
     if sandbox == Sandbox::Off {
         return Ok((shell.into(), shell_arguments));
@@ -343,13 +364,22 @@ pub fn command(root: &Path, line: &str, sandbox: Sandbox) -> Result<(String, Vec
     let (program, mut arguments) = if cfg!(target_os = "macos") {
         let profile = Places::of(root).profile(sandbox);
         (SEATBELT, vec!["-p".into(), profile])
-    } else if cfg!(target_os = "linux") {
+    } else if cfg!(target_os = "linux") && sandbox != Sandbox::Hosts {
         (BUBBLEWRAP, Places::of(root).wrapping(sandbox))
     } else {
         return Err(Error::new("ai.sandbox-unavailable"));
     };
     if !Path::new(program).is_file() || (program == BUBBLEWRAP && !bubblewrap_works(&arguments)) {
         return Err(Error::new("ai.sandbox-unavailable"));
+    }
+    if sandbox == Sandbox::Hosts {
+        let port = crate::ai_gateway::port(&confinement.hosts)?;
+        arguments.push(ENV.into());
+        arguments.extend(
+            crate::ai_gateway::variables(port)
+                .into_iter()
+                .map(|(name, value)| format!("{name}={value}")),
+        );
     }
     arguments.push(shell.into());
     arguments.extend(shell_arguments);

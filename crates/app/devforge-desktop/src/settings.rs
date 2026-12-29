@@ -692,11 +692,18 @@ fn platform_pages() -> Vec<(&'static str, &'static str, Value)> {
                     },
                     // See ai_sandbox.rs.
                     "sandbox": {
-                        "type": "string", "enum": ["auto", "off", "project", "offline"], "default": "auto",
-                        "x-enumTitles": ["settings.ai.sandboxes.auto", "settings.ai.sandboxes.off", "settings.ai.sandboxes.project", "settings.ai.sandboxes.offline"],
+                        "type": "string", "enum": ["auto", "off", "project", "hosts", "offline"], "default": "auto",
+                        "x-enumTitles": ["settings.ai.sandboxes.auto", "settings.ai.sandboxes.off", "settings.ai.sandboxes.project", "settings.ai.sandboxes.hosts", "settings.ai.sandboxes.offline"],
                         "x-group": "agent",
                         "title": "settings.ai.sandbox",
                         "description": "settings.ai.sandboxHint", "x-order": 6
+                    },
+                    // See ai_gateway.rs.
+                    "sandboxHosts": {
+                        "type": "array", "items": { "type": "string", "minLength": 1 }, "default": [],
+                        "x-group": "agent",
+                        "title": "settings.ai.sandboxHosts",
+                        "description": "settings.ai.sandboxHostsHint", "x-order": 6
                     },
                     // See ai_hooks.rs. Never from a project: it would run what it likes.
                     "hooks": {

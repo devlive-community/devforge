@@ -543,7 +543,7 @@ fn the_agent_debugs_as_the_user_does() {
             token: &token,
             open_text: &|_: &Path| None,
             tell: &|_| {},
-            sandbox: devforge_ai::Sandbox::Off,
+            sandbox: devforge_ai::Confinement::default(),
         };
         tool.run(&cx, &input).map(|answer| answer.text)
     };

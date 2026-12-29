@@ -90,7 +90,7 @@ pub enum Start {
     /// A command line of the shell, in the project's root.
     Command {
         line: String,
-        sandbox: devforge_ai::Sandbox,
+        sandbox: devforge_ai::Confinement,
     },
 }
 

@@ -41,8 +41,27 @@ pub enum Sandbox {
     Off,
     /// They write only in the project.
     Project,
-    /// Nor do they reach other computers.
+    /// Nor do they reach other computers than the hosts the user lists.
+    Hosts,
+    /// Nor any other computer.
     Offline,
+}
+
+/// How a command is confined, with the hosts it may reach ([`Sandbox::Hosts`]).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Confinement {
+    pub level: Sandbox,
+    /// Names as they are, and `*.name` for all below one.
+    pub hosts: Vec<String>,
+}
+
+impl From<Sandbox> for Confinement {
+    fn from(level: Sandbox) -> Self {
+        Self {
+            level,
+            hosts: Vec::new(),
+        }
+    }
 }
 
 /// Where a layer comes from, from the lowest.
@@ -77,6 +96,9 @@ pub struct Layer {
     pub agent_mode: Option<AgentMode>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sandbox: Option<Sandbox>,
+    /// The hosts commands may reach when they are confined to some.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sandbox_hosts: Option<Vec<String>>,
     /// The model of each role (`chat`, `agent`…).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub roles: BTreeMap<String, Route>,
@@ -97,6 +119,9 @@ pub struct Policy {
     /// `None`: nobody chose, see [`Policy::confined`].
     #[serde(default)]
     pub sandbox: Option<Sandbox>,
+    /// `None`: no layer lists any.
+    #[serde(default)]
+    pub sandbox_hosts: Option<Vec<String>>,
     pub roles: BTreeMap<String, Route>,
     /// What the organization set, which the user cannot change.
     pub locked: BTreeSet<String>,
@@ -112,6 +137,7 @@ impl Default for Policy {
             terminal: Vec::new(),
             agent_mode: AgentMode::Edit,
             sandbox: None,
+            sandbox_hosts: None,
             roles: BTreeMap::new(),
             locked: BTreeSet::new(),
         }
@@ -171,6 +197,13 @@ impl Policy {
                 set("sandbox".into());
                 policy.sandbox = policy.sandbox.max(Some(sandbox));
             }
+            if let Some(allowed) = &layer.sandbox_hosts {
+                set("sandboxHosts".into());
+                policy.sandbox_hosts = Some(match policy.sandbox_hosts.take() {
+                    None => allowed.clone(),
+                    Some(before) => before.into_iter().filter(|h| allowed.contains(h)).collect(),
+                });
+            }
             if let Some(commands) = &layer.terminal {
                 set("terminal".into());
                 match source {
@@ -192,12 +225,17 @@ impl Policy {
 
     /// How the commands of an agent in `mode` are confined where that `works`. Left to itself,
     /// an agent whose commands nobody looks at writes only in the project.
-    pub fn confined(&self, mode: AgentMode, works: impl FnOnce() -> bool) -> Sandbox {
-        match self.sandbox {
+    pub fn confined(&self, mode: AgentMode, works: impl FnOnce() -> bool) -> Confinement {
+        let level = match self.sandbox {
             Some(chosen) => chosen,
             None if mode == AgentMode::Auto && works() => Sandbox::Project,
             None => Sandbox::Off,
-        }
+        };
+        let hosts = match level {
+            Sandbox::Hosts => self.sandbox_hosts.clone().unwrap_or_default(),
+            _ => Vec::new(),
+        };
+        Confinement { level, hosts }
     }
 
     /// Whether requests may go to `provider`. Errors: `ai.disabled`, `ai.provider-not-allowed`
