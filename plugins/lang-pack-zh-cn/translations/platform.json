@@ -1339,6 +1339,10 @@
       "colorsHint": "在样式表的颜色值和其他代码里写成颜色的字符串前显示色块，点击可以选择其他颜色",
       "overview": "在滚动条旁标出位置",
       "overviewHint": "显示文件中的问题、未提交的改动和查找结果在哪里",
+      "indentGuides": "显示缩进参考线",
+      "indentGuidesHint": "沿每个缩进的代码块画一条竖线，光标所在的代码块加深",
+      "bracketColors": "按层级给括号着色",
+      "bracketColorsHint": "同一对括号颜色相同；字符串和注释中的括号不着色",
       "todoWords": "TODO 窗口列出的标记词",
       "todoWordsHint": "按整词查找，区分大小写"
     },
