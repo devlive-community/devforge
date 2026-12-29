@@ -502,7 +502,9 @@
       "archive": {
         "corrupt": "The archive {archive} is damaged: {reason}",
         "not-an-entry": "{path} is not in the archive",
-        "read-failed": "{path} cannot be read from the archive: {reason}"
+        "read-failed": "{path} cannot be read from the archive: {reason}",
+        "locked": "{path} has a password",
+        "too-large": "{path} is larger than {limit} MB and is not unpacked"
       },
       "encoding": {
         "unknown": "The encoding {encoding} is not known",

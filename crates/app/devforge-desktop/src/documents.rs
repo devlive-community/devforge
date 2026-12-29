@@ -19,11 +19,13 @@ use devforge_ext::{MessageBus, Scope};
 use devforge_protocol::{Endpoint, Router};
 use devforge_text::{TextBuffer, TextEdit, TextRange, TextSize};
 use devforge_vfs::{
-    Scheme, TextFormat, Vfs, VfsChangeSet, VfsPath, decode_text, encode_text, told_by_bytes,
+    ArchiveFileSystem, FileSystemProvider, Scheme, TextFormat, Vfs, VfsChangeSet, VfsPath,
+    decode_text, encode_text, told_by_bytes,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::binary_files::BinaryFiles;
 use crate::file_formats::{ChosenEncodings, Conversion, FORMAT};
 use crate::file_systems::View;
 use crate::sessions::{Listeners, from_value, lock, to_value};
@@ -130,6 +132,7 @@ struct Shadows {
 pub struct Documents {
     manager: Arc<DocumentManager>,
     vfs: Arc<Vfs>,
+    bytes: Arc<BinaryFiles>,
     redirect: RedirectSlot,
     opened: OpenedHooks,
     changed: Arc<ChangedHooks>,
@@ -347,6 +350,8 @@ impl Documents {
         let bus = MessageBus::new("desktop");
         let scope = Scope::root("documents");
         let vfs = Arc::new(Vfs::new());
+        let archives = Arc::new(ArchiveFileSystem::jar());
+        vfs.register(Arc::clone(&archives) as Arc<dyn FileSystemProvider>);
         let manager = DocumentManager::new(Arc::clone(&vfs), Arc::clone(&bus));
         let shadows: Arc<Mutex<Shadows>> = Arc::default();
         let listeners: Arc<Listeners> = Arc::default();
@@ -365,6 +370,7 @@ impl Documents {
         })?;
         Ok(Self {
             manager,
+            bytes: Arc::new(BinaryFiles::new(archives)),
             vfs,
             redirect: RedirectSlot::default(),
             opened: OpenedHooks::default(),
@@ -383,6 +389,11 @@ impl Documents {
 
     pub fn manager(&self) -> &Arc<DocumentManager> {
         &self.manager
+    }
+
+    /// The bytes of files that are not text.
+    pub fn bytes(&self) -> &Arc<BinaryFiles> {
+        &self.bytes
     }
 
     /// The VFS documents are read from, where plugins' file systems are served.
@@ -427,6 +438,11 @@ impl Documents {
             Some(local) if elsewhere.is_none() => {
                 let known = self.redirect.2.get().is_some_and(|known| known(&local));
                 crate::binary_files::refuse(&local, known)
+            }
+            None if elsewhere.is_none() && path.scheme().as_str() == Scheme::JAR => {
+                let name = Path::new(path.path());
+                let known = self.redirect.2.get().is_some_and(|known| known(name));
+                self.bytes.refuse(&path, known)
             }
             _ => Ok(()),
         }
@@ -1000,7 +1016,7 @@ impl Documents {
             }
             to_value(&this.open_requested(&label, &params.path)?)
         })?;
-        crate::binary_files::serve(router)?;
+        self.bytes.serve(router)?;
         crate::file_formats::serve(self, router)?;
         let this = Arc::clone(self);
         router.request("document/text", move |params, _context| {

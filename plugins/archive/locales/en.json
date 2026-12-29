@@ -1,0 +1,20 @@
+{
+  "plugin.archive.name": "Archive Viewer",
+  "plugin.archive.description": "Lists the files in ZIP and JAR archives, opens them, and lets the AI read them",
+  "editor.archive": "Archive",
+  "archive.toolbar": "Archive",
+  "archive.find": "Find files",
+  "archive.name": "Name",
+  "archive.size": "Size",
+  "archive.packed": "Packed",
+  "archive.written": "Modified",
+  "archive.about": "{count, plural, one {# file} other {# files}}, {size}, packed {packed}",
+  "archive.password": "(password)",
+  "archive.locked": "{name} has a password and cannot be opened here",
+  "archive.empty": "The archive is empty",
+  "archive.notFound": "No file is found",
+  "archive.ask": "Ask the Agent",
+  "archive.noAgent": "The Agent is not available. AI may be turned off.",
+  "archive.opening": "Opening the archive…",
+  "archive.again": "Try again"
+}

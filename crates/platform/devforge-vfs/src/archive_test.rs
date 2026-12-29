@@ -4,7 +4,7 @@ use std::path::Path;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipWriter};
 
-use super::ArchiveFileSystem;
+use super::{ArchiveFileSystem, name_of};
 use crate::{FileKind, FileSystemProvider, VfsPath};
 
 fn zip_bytes(files: &[(&str, &[u8])]) -> Vec<u8> {
@@ -128,4 +128,27 @@ fn reports_errors_with_codes() {
 
     let plain = VfsPath::parse("jar:///no/entry.jar").expect("valid");
     assert_eq!(code(provider.read(&plain)), "vfs.archive.not-an-entry");
+}
+
+#[test]
+fn names_that_are_not_utf8_are_read_as_chinese() {
+    assert_eq!(name_of("说明.txt".as_bytes()), "说明.txt");
+    assert_eq!(name_of(b"\xcb\xb5\xc3\xf7.txt"), "说明.txt");
+}
+
+#[test]
+fn files_are_listed_with_their_sizes() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let jar = dir.path().join("a.jar");
+    let long = [b'x'; 1000];
+    std::fs::write(&jar, zip_bytes(&[("dir/", b""), ("dir/long.txt", &long)])).expect("write");
+    let listed = ArchiveFileSystem::jar()
+        .entries(&jar_path(&jar, ""))
+        .expect("entries");
+    assert_eq!(listed.len(), 1);
+    assert_eq!(
+        (listed[0].name.as_str(), listed[0].len),
+        ("dir/long.txt", 1000)
+    );
+    assert!(listed[0].packed < 1000 && !listed[0].locked);
 }

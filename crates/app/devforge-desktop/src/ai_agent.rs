@@ -729,7 +729,10 @@ impl Agents {
     pub fn set_file_texts(&self, texts: Arc<crate::file_texts::FileTexts>) {
         let mut tools = self.tools.write().unwrap_or_else(|p| p.into_inner());
         if let Some(tool) = tools.iter_mut().find(|t| t.spec().def.name == "read_file") {
-            *tool = Arc::new(crate::ai_tools::ReadFile { texts: Some(texts) });
+            *tool = Arc::new(crate::ai_tools::ReadFile {
+                texts: Some(texts),
+                ..Default::default()
+            });
         }
     }
 

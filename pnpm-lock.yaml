@@ -242,6 +242,8 @@ importers:
         specifier: ^7.0.2
         version: 7.0.2
 
+  plugins/archive: {}
+
   plugins/hex: {}
 
   plugins/jupyter: {}

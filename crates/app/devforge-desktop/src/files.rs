@@ -27,7 +27,7 @@ use devforge_protocol::Router;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::documents::Documents;
+use crate::documents::{Documents, requested_path};
 use crate::file_templates::{FileTemplates, fill, package_of, today};
 use crate::projects::Projects;
 use crate::sessions::{from_value, to_value};
@@ -378,16 +378,30 @@ impl Files {
     pub fn image(&self, window: &str, path: &Path) -> Result<(&'static str, Vec<u8>)> {
         let unknown = || Error::new("files.not-an-image").with("path", path.display().to_string());
         let media = picture_type(path).ok_or_else(unknown)?;
+        let packed = path.to_str().filter(|text| text.starts_with("jar://"));
+        let packed = packed.map(requested_path).transpose()?;
+        // Where it is on disk.
+        let disk = match &packed {
+            Some(entry) => Path::new(entry.path()),
+            None => path,
+        };
         // A document names the picture: one naming a network share must not have it asked,
         // unless the project itself is on one.
         let shared = |p: &Path| {
             let text = p.to_string_lossy();
             text.starts_with("//") || text.starts_with("\\\\")
         };
-        if shared(path) && !shared(&self.root(window)?) {
+        if shared(disk) && !shared(&self.root(window)?) {
             return Err(
                 Error::new("files.outside-project").with("path", path.display().to_string())
             );
+        }
+        if let Some(entry) = packed {
+            let bytes = self.documents.bytes().in_archive(&entry)?;
+            if bytes.len() as u64 > MAX_IMAGE_BYTES {
+                return Err(unknown());
+            }
+            return Ok((media, bytes.to_vec()));
         }
         let (_, file) = self.inside(window, path)?;
         let size = fs::metadata(&file)

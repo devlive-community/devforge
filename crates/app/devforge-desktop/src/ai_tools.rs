@@ -13,6 +13,8 @@ use devforge_base::{CancellationToken, Error, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use devforge_vfs::{FileSystemProvider, VfsPath};
+
 use crate::ai_paths::{Place, place};
 
 /// The most lines `read_file` answers at once.
@@ -157,6 +159,7 @@ fn spec(name: &str, description: &str, risk: Risk, schema: Value) -> ToolSpec {
 pub struct ReadFile {
     /// Gives the text of documents.
     pub texts: Option<Arc<crate::file_texts::FileTexts>>,
+    pub archives: devforge_vfs::ArchiveFileSystem,
 }
 
 #[derive(Deserialize)]
@@ -169,13 +172,34 @@ struct ReadInput {
     end_line: Option<usize>,
 }
 
+impl ReadFile {
+    /// The name and the text of the file `entry` in `archive`, which may lead into another
+    /// archive (`lib/b.jar!/a.txt`).
+    fn in_archive(&self, cx: &ToolCx<'_>, archive: &str, entry: &str) -> Result<(String, String)> {
+        let (file, relative) = resolve(cx, archive)?;
+        let relative = format!("{relative}!/{entry}");
+        // What is kept from the AI on disk is kept from it in an archive too.
+        if entry.split("!/").any(|part| cx.ignore.ignores(part)) {
+            return Err(Error::new("ai.policy-blocked").with("path", relative));
+        }
+        let local = VfsPath::from_local(&file)?;
+        let path = VfsPath::parse(&format!("jar://{}!/{entry}", local.path()))?;
+        let bytes = self.archives.read(&path)?;
+        if bytes.iter().take(8000).any(|b| *b == 0) {
+            return Err(Error::new("ai.tool-binary").with("path", relative));
+        }
+        Ok((relative, String::from_utf8_lossy(&bytes).into_owned()))
+    }
+}
+
 impl AgentTool for ReadFile {
     fn spec(&self) -> ToolSpec {
         spec(
             "read_file",
             "Read a text file of the project, with line numbers. Paths are relative to the project \
              root. Long files come in parts: give startLine and endLine (1-based, inclusive) to \
-             read another part. Documents an installed plugin can read are given as their text.",
+             read another part. Documents an installed plugin can read are given as their text. \
+             A file in a zip or jar is read as libs/a.jar!/its/path.",
             Risk::Read,
             json!({
                 "type": "object",
@@ -196,10 +220,19 @@ impl AgentTool for ReadFile {
             start_line,
             end_line,
         } = input(value)?;
-        let (file, relative) = resolve(cx, &path)?;
+        let packed = path
+            .split_once("!/")
+            .map(|(archive, entry)| self.in_archive(cx, archive, entry))
+            .transpose()?;
+        let (file, relative) = match &packed {
+            Some((relative, _)) => (PathBuf::new(), relative.clone()),
+            None => resolve(cx, &path)?,
+        };
         let stopped = || cx.token.is_cancelled();
         let document = self.texts.as_ref().and_then(|t| t.of(&file, &stopped));
-        let text = if let Some(text) = document {
+        let text = if let Some((_, text)) = packed {
+            text
+        } else if let Some(text) = document {
             text?.to_string()
         } else if let Some(text) = (cx.open_text)(&file) {
             text

@@ -19,6 +19,8 @@ use crate::provider::{DirEntry, FileKind, FileSystemProvider, Metadata};
 
 /// How many opened archives stay cached.
 const CACHE_CAPACITY: usize = 64;
+/// The most bytes of one entry: they are read into memory.
+const MOST_BYTES: u64 = 256 * 1024 * 1024;
 
 trait ReadSeek: Read + Seek + Send {}
 impl<T: Read + Seek + Send> ReadSeek for T {}
@@ -29,6 +31,24 @@ struct EntryInfo {
     len: u64,
     /// Index in the zip central directory; `None` for synthesized directories.
     index: Option<usize>,
+    packed: u64,
+    modified: Option<ZipTime>,
+    locked: bool,
+}
+
+/// When an entry was written, as `[year, month, day, hour, minute]`; archives name no time zone.
+pub type ZipTime = [u16; 5];
+
+/// A file of an archive, for a list of them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ArchiveEntry {
+    /// Its path in the archive, without a leading `/`.
+    pub name: String,
+    pub len: u64,
+    pub packed: u64,
+    pub modified: Option<ZipTime>,
+    /// Whether it can only be read with a password.
+    pub locked: bool,
 }
 
 /// Identity of the archive bytes, used to detect changes on disk.
@@ -59,6 +79,12 @@ impl fmt::Debug for ArchiveFileSystem {
     }
 }
 
+impl Default for ArchiveFileSystem {
+    fn default() -> Self {
+        Self::jar()
+    }
+}
+
 impl ArchiveFileSystem {
     /// Provider for `jar://` paths (jar, war, ear and any zip-format archive).
     pub fn jar() -> Self {
@@ -75,6 +101,21 @@ impl ArchiveFileSystem {
             scheme: scheme.to_string(),
             cache: Mutex::new(Vec::new()),
         }
+    }
+
+    /// All files of the archive whose root is `path` (`jar:///libs/a.jar!/`), by name.
+    pub fn entries(&self, path: &VfsPath) -> Result<Vec<ArchiveEntry>> {
+        let (archive, _) = self.locate(path)?;
+        let files = archive.entries.iter().filter(|(_, e)| e.index.is_some());
+        Ok(files
+            .map(|(name, info)| ArchiveEntry {
+                name: name.clone(),
+                len: info.len,
+                packed: info.packed,
+                modified: info.modified,
+                locked: info.locked,
+            })
+            .collect())
     }
 
     /// Splits `path` into the opened archive and the entry key inside it.
@@ -159,10 +200,7 @@ fn read_archive(archive: &str, stamp: Stamp, reader: Box<dyn ReadSeek>) -> Resul
         let file = zip
             .by_index_raw(index)
             .map_err(|err| corrupt(err.to_string()))?;
-        let name = file
-            .name()
-            .map_err(|err| corrupt(err.to_string()))?
-            .replace('\\', "/");
+        let name = name_of(file.name_raw()).replace('\\', "/");
         let key = name.trim_matches('/').to_string();
         if key.is_empty() || key.split('/').any(|segment| segment == "..") {
             continue;
@@ -180,6 +218,17 @@ fn read_archive(archive: &str, stamp: Stamp, reader: Box<dyn ReadSeek>) -> Resul
                 kind: FileKind::File,
                 len: file.size(),
                 index: Some(index),
+                packed: file.compressed_size(),
+                modified: file.last_modified().map(|at| {
+                    [
+                        at.year(),
+                        at.month().into(),
+                        at.day().into(),
+                        at.hour().into(),
+                        at.minute().into(),
+                    ]
+                }),
+                locked: file.encrypted(),
             }
         };
         entries.insert(key, info);
@@ -191,11 +240,23 @@ fn read_archive(archive: &str, stamp: Stamp, reader: Box<dyn ReadSeek>) -> Resul
     })
 }
 
+/// The name `raw` writes. Archives made on Windows often have names in the system's encoding
+/// without saying so: what is not UTF-8 is most often Chinese then.
+fn name_of(raw: &[u8]) -> String {
+    match std::str::from_utf8(raw) {
+        Ok(name) => name.to_string(),
+        Err(_) => encoding_rs::GB18030.decode(raw).0.into_owned(),
+    }
+}
+
 fn directory() -> EntryInfo {
     EntryInfo {
         kind: FileKind::Directory,
         len: 0,
         index: None,
+        packed: 0,
+        modified: None,
+        locked: false,
     }
 }
 
@@ -236,6 +297,17 @@ impl FileSystemProvider for ArchiveFileSystem {
         let index = info
             .index
             .ok_or_else(|| Error::new("vfs.io.is-a-directory").with("path", path.to_string()))?;
+        if info.locked {
+            return Err(Error::new("vfs.archive.locked").with("path", path.to_string()));
+        }
+        let too_large = || {
+            Error::new("vfs.archive.too-large")
+                .with("path", path.to_string())
+                .with("limit", MOST_BYTES / 1024 / 1024)
+        };
+        if info.len > MOST_BYTES {
+            return Err(too_large());
+        }
         let mut zip = archive
             .reader
             .lock()
@@ -245,10 +317,15 @@ impl FileSystemProvider for ArchiveFileSystem {
                 .with("path", path.to_string())
                 .with("reason", reason)
         };
-        let mut file = zip.by_index(index).map_err(|err| failed(err.to_string()))?;
+        let file = zip.by_index(index).map_err(|err| failed(err.to_string()))?;
         let mut bytes = Vec::with_capacity(usize::try_from(info.len).unwrap_or(0));
-        file.read_to_end(&mut bytes)
+        // What it says about its size may be wrong.
+        file.take(MOST_BYTES + 1)
+            .read_to_end(&mut bytes)
             .map_err(|err| failed(err.to_string()))?;
+        if bytes.len() as u64 > MOST_BYTES {
+            return Err(too_large());
+        }
         Ok(bytes)
     }
 

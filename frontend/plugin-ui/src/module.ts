@@ -195,7 +195,15 @@ export interface BinaryFile {
    * with an `Error` whose message can be shown.
    */
   bytes(from: number, length: number): Promise<Uint8Array>;
+  /**
+   * The files in it when it is a ZIP archive; rejects as `bytes` does. `root` with a file's
+   * name after it is a path for `openFile`.
+   */
+  entries(): Promise<{ root: string; entries: ArchiveEntry[] }>;
 }
+
+/** A file of an archive: its name, size, packed size, when it was written, and whether it has a password. */
+export type ArchiveEntry = [name: string, size: number, packed: number, written: [year: number, month: number, day: number, hour: number, minute: number] | null, locked: boolean];
 
 /**
  * What the `define` of a `fileEditor`'s `textModule` gives, instead of a component: the text of

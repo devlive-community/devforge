@@ -13,7 +13,7 @@ mod provider;
 mod vfs;
 mod watch;
 
-pub use archive::ArchiveFileSystem;
+pub use archive::{ArchiveEntry, ArchiveFileSystem, ZipTime};
 pub use devforge_base::FileId;
 pub use encoding::{
     DecodedText, GUESS, LineSeparator, TextFormat, decode_text, decode_text_as, encode_text,
