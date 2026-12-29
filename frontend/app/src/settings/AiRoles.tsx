@@ -23,7 +23,7 @@ interface Provider {
   title: string;
 }
 
-const ROLES = ["chat", "agent", "edit", "completion", "commit"] as const;
+const ROLES = ["chat", "agent", "subagent", "edit", "completion", "commit"] as const;
 const NONE = "";
 
 export function AiRoles({ value, disabled, onChange }: { value: unknown; disabled: boolean; onChange: (value: unknown) => void }) {
@@ -103,7 +103,7 @@ export function AiRoles({ value, disabled, onChange }: { value: unknown; disable
               value={provider}
               disabled={disabled}
               onValueChange={(chosen: string) => chooseProvider(role, chosen)}
-              options={[{ value: NONE, label: t("settings.ai.none") }, ...providers.map((p) => ({ value: p.id, label: pluginText(p.plugin, p.title) }))]}
+              options={[{ value: NONE, label: t(role === "subagent" ? "settings.ai.asAgent" : "settings.ai.none") }, ...providers.map((p) => ({ value: p.id, label: pluginText(p.plugin, p.title) }))]}
             />
             <Select
               size="sm"

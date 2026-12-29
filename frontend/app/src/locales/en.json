@@ -736,8 +736,13 @@
       "skill-unknown": "There is no skill named {name}",
       "memory-unknown": "Nothing is remembered under the name {name}",
       "personal-unavailable": "Your folder for the agent cannot be used. Give its full path in the AI settings",
-      "personal-unknown": "{path} is no longer in your folder",
       "personal-failed": "Your folder for the agent could not be changed: {reason}",
+      "extra-name": "“{name}” cannot be a name: use letters, digits, - and _, at most 64",
+      "extra-exists": "There is already one called {name}",
+      "extra-no-skill": "{path} is no skill: it has no SKILL.md",
+      "extra-large": "{path} is too large for a skill (at most 500 files and 20 MB)",
+      "extra-unknown": "{path} is no longer there",
+      "extra-failed": "This could not be changed: {reason}",
       "web-address": "{url} is not an http or https address",
       "web-binary": "The address holds {type}, not text",
       "search-answer": "The search service did not answer with results as JSON: {reason}",
@@ -1503,8 +1508,19 @@
       "personal": {
         "own": "DevForge’s own folder",
         "invalid": "Give the full path of a folder",
-        "items": "What your folder holds",
-        "empty": "Nothing here yet. Write rules, or ask the agent to remember something for all projects.",
+        "editRules": "Edit rules"
+      },
+      "extras": "Skills, agents and commands",
+      "extrasHint": "What the agent finds now: skills it reads when a task needs them, agents it has look into something, commands you call with /name, and its rules and memory. Click one to edit it.",
+      "extra": {
+        "whose": "Where they count",
+        "project": "This project",
+        "own": "All my projects",
+        "new": "New…",
+        "take": "Add a skill from a folder",
+        "empty": "The agent finds nothing here yet.",
+        "elsewhere": "{count, plural, one {# more is in {folder}, which the agent does not look at} other {# more are in {folder}, which the agent does not look at}}",
+        "use": "Use {folder}",
         "part": {
           "rules": "Rules",
           "command": "Command",
@@ -1512,11 +1528,27 @@
           "agent": "Agent",
           "memory": "Memory"
         },
+        "newTitle": "New skill, agent or command",
+        "kind": "Kind",
+        "about": {
+          "skill": "Tells how to do something. The agent reads it by itself when a task needs it.",
+          "agent": "Looks into one kind of question for the agent, also several at once. It only reads.",
+          "command": "A request you often make, called with /name."
+        },
+        "name": "Name",
+        "nameHint": "Letters, digits, - and _",
+        "for": "What it is for",
+        "make": "Create",
+        "start": {
+          "skill": "Write here, step by step, how it is done and how to check the result.",
+          "agent": "Write here what to look at, what to look for and how to report it.",
+          "command": "Write the request here. $ARGUMENTS stands for the words after the name."
+        },
         "remove": "Remove {name}",
         "removeTitle": "Remove {name}?",
-        "removeText": "It is moved to the trash and no longer counts in any project.",
-        "removeConfirm": "Move to trash",
-        "editRules": "Edit rules"
+        "removeProject": "It is moved to the trash and no longer counts in this project.",
+        "removeOwn": "It is moved to the trash and no longer counts in any project.",
+        "removeConfirm": "Move to trash"
       },
       "folder": {
         "present": "in this project",
@@ -1546,11 +1578,13 @@
       "rolesHint": "Which model answers each kind of request. Providers come from AI plugins; sign in on the Accounts page first.",
       "noProviders": "No AI provider plugin is installed.",
       "none": "None",
+      "asAgent": "Same as the agent",
       "model": "Model",
       "effortDefault": "Default effort",
       "role": {
         "chat": "Chat",
         "agent": "Agent",
+        "subagent": "Sub-agents",
         "edit": "Edit",
         "completion": "Completion",
         "commit": "Small tasks"

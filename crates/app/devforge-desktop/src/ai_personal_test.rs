@@ -45,7 +45,7 @@ fn the_folder_is_the_users_choice() {
     assert_eq!(defaults.folder("~/.claude"), Some(home.join(".claude")));
     assert_eq!(defaults.folder("some/where"), None);
     let looked = look(&defaults, "some/where");
-    assert!(looked.folder.is_none() && !looked.exists && looked.items.is_empty());
+    assert!(looked.folder.is_none() && !looked.exists);
     assert_eq!(looked.choices, [home.join(".codex")]);
 }
 
@@ -97,7 +97,10 @@ fn what_the_user_has_counts_after_the_project() {
         ]
     );
     let skill = personal.items().pop().expect("skill");
-    assert_eq!(whole(skill), mine.path().join("skills/ship"));
+    assert_eq!(
+        crate::ai_extras::whole(skill),
+        mine.path().join("skills/ship")
+    );
 
     let tool = crate::ai_skills::UseSkill(egress(mine.path()));
     let read = |file: &str| {

@@ -27,6 +27,8 @@ export type Control =
   /** The project's folder that is the agent's. */
   | { kind: "agentFolder" }
   | { kind: "personalFolder" }
+  /** The skills, agents and the like; it holds no value. */
+  | { kind: "agentExtras" }
   | { kind: "select"; options: { value: string; title: string | null }[] }
   | { kind: "number"; integer: boolean; minimum: number | null; maximum: number | null }
   | { kind: "text" }
@@ -58,6 +60,7 @@ export function controlFor(schema: Schema): Control {
   if (schema["x-control"] === "modelPrices") return { kind: "modelPrices" };
   if (schema["x-control"] === "toolWindowButtons") return { kind: "toolWindowButtons" };
   if (schema["x-control"] === "agentFolder") return { kind: "agentFolder" };
+  if (schema["x-control"] === "agentExtras") return { kind: "agentExtras" };
   if (schema["x-control"] === "personalFolder") return { kind: "personalFolder" };
   if (schema["x-control"] === "telemetryUsage") return { kind: "telemetryUsage" };
   if (schema["x-control"] === "updateChannel") {

@@ -19,6 +19,7 @@ mod ai_edit;
 mod ai_egress;
 #[cfg(any(test, feature = "headless"))]
 pub mod ai_eval;
+mod ai_extras;
 mod ai_folder;
 mod ai_hooks;
 mod ai_ide_tools;

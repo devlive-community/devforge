@@ -31,6 +31,7 @@ import { PathField } from "./PathField.tsx";
 import { LanguageSelect } from "./LanguageSelect.tsx";
 import { SchemeSelect } from "../keymap/SchemeSelect.tsx";
 import { ThemeSelect } from "./ThemeSelect.tsx";
+import { AgentExtras } from "./AgentExtras.tsx";
 import { AgentFolder } from "./AgentFolder.tsx";
 import { ToolWindowButtons } from "./ToolWindowButtons.tsx";
 import { UpdateChannel } from "../updates/Updates.tsx";
@@ -188,6 +189,9 @@ export function PropertyRow({ plugin, property, onSet }: { plugin: string; prope
       break;
     case "agentFolder":
       field = <AgentFolder value={property.value} disabled={disabled} onCommit={(value) => onSet(property.key, value)} />;
+      break;
+    case "agentExtras":
+      field = <AgentExtras disabled={disabled} onFolder={(folder) => onSet("ai.agentFolder", folder)} />;
       break;
     case "personalFolder":
       field = <PersonalFolder value={property.value} disabled={disabled} onCommit={(value) => onSet(property.key, value)} />;

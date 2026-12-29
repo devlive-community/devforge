@@ -1639,7 +1639,8 @@ impl Core {
         self.telemetry.serve(&mut router)?;
         crate::ai_providers::serve(&self.ai, &mut router)?;
         crate::ai_egress::serve(&self.ai_egress, &mut router)?;
-        crate::ai_personal::serve(&self.ai_egress, self.projects.shell(), &mut router)?;
+        crate::ai_personal::serve(&self.ai_egress, &mut router)?;
+        crate::ai_extras::serve(&self.ai_egress, self.projects.shell(), &mut router)?;
         crate::ai_context::serve(&self.ai_context, &self.ai_egress, &mut router)?;
         crate::ai_chat::serve(&self.ai_chat, &mut router)?;
         crate::ai_edit::serve(&self.ai_edits, &mut router)?;

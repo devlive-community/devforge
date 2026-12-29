@@ -578,16 +578,15 @@ test("what the user has for every project counts, is remembered with approval an
   });
   const app = await open({ "a.txt": "x\n" }, { settings: settings(url) });
   const { page } = app;
-  const mine = async () => {
+  const mine = async (setting = "ai.personalFolder") => {
     await choose(page, "File", "Settings…");
     const dialog = page.getByRole("dialog", { name: "Settings" });
     await dialog.getByRole("button", { name: "AI", exact: true }).click();
     await dialog.getByRole("tab", { name: "Agent", exact: true }).click();
-    return dialog.locator("div.border-b", { hasText: "ai.personalFolder" });
+    return dialog.locator("div.border-b", { hasText: setting });
   };
   try {
     let row = await mine();
-    await row.getByText("Nothing here yet.").waitFor();
     await row.getByRole("textbox").fill("not/whole");
     await row.getByRole("textbox").press("Enter");
     await row.getByText("Give the full path of a folder").waitFor();
@@ -613,10 +612,67 @@ test("what the user has for every project counts, is remembered with approval an
     await window.getByText("Kept.").waitFor({ timeout: 30_000 });
     assert.ok(asked.includes("Answer briefly."));
 
-    row = await mine();
+    row = await mine("ai.extras");
+    await row.getByRole("combobox", { name: "Where they count" }).click();
+    await page.getByRole("option", { name: "All my projects" }).click();
     await row.getByRole("button", { name: "commits", exact: true }).waitFor();
     await row.getByRole("button", { name: "Remove commits" }).click();
     await page.getByRole("button", { name: "Move to trash" }).click();
+  } finally {
+    await app.close();
+    server.close();
+  }
+});
+
+test("skills are found, taken over and made in the settings, and sub-agents get their own model", async () => {
+  const used: string[] = [];
+  const { server, url } = await model(({ model: name, messages }) => {
+    const sub = JSON.stringify(messages[0]).includes("for another agent");
+    used.push(`${sub ? "sub" : "agent"} ${name}`);
+    if (sub || messages.some((message) => message.role === "tool")) return { delta: { role: "assistant", content: "Known." }, finish: "stop" };
+    const input = JSON.stringify({ questions: [{ title: "One", question: "What is one?" }] });
+    return { delta: { role: "assistant", tool_calls: [{ index: 0, id: "c1", type: "function", function: { name: "investigate", arguments: input } }] }, finish: "tool_calls" };
+  });
+  const base = settings(url);
+  const roles = { ...base["ai.roles"], subagent: { ...base["ai.roles"].agent, model: "small" } };
+  const app = await open({ "a.txt": "x\n", ".claude/skills/draw/SKILL.md": "---\ndescription: How to draw\n---\nDraw.\n" }, { settings: { ...base, "ai.roles": roles } });
+  const { page } = app;
+  const row = async () => {
+    await choose(page, "File", "Settings…");
+    const dialog = page.getByRole("dialog", { name: "Settings" });
+    await dialog.getByRole("button", { name: "AI", exact: true }).click();
+    await dialog.getByRole("tab", { name: "Agent", exact: true }).click();
+    return dialog.locator("div.border-b", { hasText: "ai.extras" });
+  };
+  try {
+    let skills = await row();
+    await skills.getByText("The agent finds nothing here yet.").waitFor();
+    await skills.getByText("1 more is in .claude").waitFor();
+    await skills.getByRole("button", { name: "Use .claude" }).click();
+    await skills.getByRole("button", { name: "draw", exact: true }).getByText("How to draw").waitFor();
+    await skills.getByRole("button", { name: "New…" }).click();
+    const asked = page.getByRole("dialog", { name: "New skill, agent or command" });
+    await asked.getByRole("textbox", { name: "Name", exact: true }).fill("draw");
+    await asked.getByRole("textbox", { name: "What it is for" }).fill("How we ship");
+    await asked.getByRole("button", { name: "Create" }).click();
+    await asked.getByText("There is already one called draw").waitFor();
+    await asked.getByRole("textbox", { name: "Name", exact: true }).fill("ship");
+    await asked.getByRole("button", { name: "Create" }).click();
+    await page.getByRole("tab", { name: "SKILL.md" }).waitFor();
+    assert.match(await readFile(join(app.project, ".claude/skills/ship/SKILL.md"), "utf8"), /^---\nname: ship\ndescription: How we ship\n---\n\nWrite here/);
+    skills = await row();
+    await skills.getByRole("button", { name: "Remove draw" }).click();
+    await page.getByRole("button", { name: "Move to trash" }).click();
+    await skills.getByRole("button", { name: "Remove draw" }).waitFor({ state: "hidden" });
+    await skills.getByRole("button", { name: "ship", exact: true }).waitFor();
+    await page.getByRole("dialog", { name: "Settings" }).getByRole("button", { name: "Close" }).first().click();
+
+    await page.getByRole("button", { name: "AI Agent", exact: true }).click();
+    const window = page.getByRole("region", { name: "AI Agent", exact: true });
+    await window.getByRole("textbox", { name: "Task" }).fill("Look");
+    await window.getByRole("button", { name: "Start", exact: true }).click();
+    await window.getByText("Known.", { exact: true }).last().waitFor({ timeout: 30_000 });
+    assert.deepEqual(used, [`agent ${base["ai.roles"].agent.model}`, "sub small", `agent ${base["ai.roles"].agent.model}`]);
   } finally {
     await app.close();
     server.close();

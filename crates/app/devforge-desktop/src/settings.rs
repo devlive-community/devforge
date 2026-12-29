@@ -553,6 +553,14 @@ fn platform_pages() -> Vec<(&'static str, &'static str, Value)> {
                         "title": "settings.ai.personalFolder",
                         "description": "settings.ai.personalFolderHint", "x-order": 8
                     },
+                    // Holds nothing itself; see ai_extras.rs.
+                    "extras": {
+                        "type": "null", "default": null,
+                        "x-control": "agentExtras",
+                        "x-group": "agent",
+                        "title": "settings.ai.extras",
+                        "description": "settings.ai.extrasHint", "x-order": 6
+                    },
                     "notify": {
                         "type": "boolean", "default": true,
                         "x-group": "agent",

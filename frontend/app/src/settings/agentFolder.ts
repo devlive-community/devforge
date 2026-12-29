@@ -1,7 +1,7 @@
 // The project's folder the agent reads its commands, skills and memory from.
 
-/** Something in the user's own folder, for every project. */
-export interface PersonalItem {
+/** One of the agent's rules, commands, skills, agents or things it remembers. */
+export interface Extra {
   part: "rules" | "command" | "skill" | "agent" | "memory";
   name: string;
   description: string;
@@ -13,7 +13,6 @@ export interface PersonalLook {
   /** The folder as it is used, or null when what was typed is no full path. */
   folder: string | null;
   exists: boolean;
-  items: PersonalItem[];
   /** The folders of other agents this computer has. */
   choices: string[];
 }
@@ -28,4 +27,13 @@ export interface FolderLook {
   agents: number;
   memory: number;
   choices: { value: string; exists: boolean }[];
+}
+
+/** What the core answers to `aiAgent/extras`. */
+export interface Extras {
+  /** Where new ones go. */
+  folder: string | null;
+  items: Extra[];
+  /** Folders of other agents in the project that have some and are not looked at. */
+  elsewhere: { folder: string; count: number }[];
 }

@@ -18,7 +18,7 @@ use crate::ai_paths::kept_home;
 pub const SETTING: &str = "ai.agentFolder";
 pub const DEFAULT: &str = ".devforge";
 /// Where agents commonly keep such files.
-const COMMON: [&str; 4] = [DEFAULT, ".claude", ".codex", ".agents"];
+pub const COMMON: [&str; 4] = [DEFAULT, ".claude", ".codex", ".agents"];
 const PARTS: [&str; 4] = ["commands", "skills", "agents", "memory"];
 /// The list of what is remembered, and the most of it that goes with every task.
 const INDEX: &str = "MEMORY.md";

@@ -106,6 +106,8 @@ pub const CHANGED: &str = "aiAgent/changed";
 pub const FINISHED: &str = "ai.agentFinished";
 const ROLE: &str = crate::ai_egress::AGENT_ROLE;
 const FALLBACK_ROLE: &str = "chat";
+/// The role whose model looks into questions for the agent; without one, it is the agent's.
+const SUB_ROLE: &str = "subagent";
 const TITLE_CHARS: usize = 60;
 const ANSWER_TOKENS: u32 = 16_000;
 const CONTEXT_TOKENS: u64 = 40_000;
@@ -1566,6 +1568,14 @@ impl Agents {
             .ok_or_else(|| Error::new("ai.not-configured").with("role", ROLE))
     }
 
+    /// The model of the agents a run with `route` has look into something.
+    fn sub_route(&self, workspace: &Path, route: &Route) -> Route {
+        let policy = self.egress.policy(Some(workspace)).ok();
+        policy
+            .and_then(|policy| policy.roles.get(SUB_ROLE).cloned())
+            .unwrap_or_else(|| route.clone())
+    }
+
     fn takes(&self, route: &Route) -> Takes {
         let models = self.ai.models(&route.provider).unwrap_or_default();
         let model = models.into_iter().find(|m| m.id == route.model);
@@ -2276,7 +2286,7 @@ impl RunHost {
             session: self.session,
             call: call.id.clone(),
             workspace: self.workspace.clone(),
-            route: self.route.clone(),
+            route: self.agents.sub_route(&self.workspace, &self.route),
             token: self.token.clone(),
             ignore,
         }

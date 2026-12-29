@@ -186,10 +186,27 @@ fn read(
     })
 }
 
-/// What the user has of `kind` for every project.
-pub fn own(personal: &Personal, kind: Kind) -> Vec<Entry> {
+/// What `folders` of `root` have of `kind`, each with its file.
+pub fn files(root: &Path, ignore: &Ignore, folders: &[String], kind: Kind) -> Vec<(Entry, String)> {
+    of_kind(root, ignore, folders, None, kind)
+        .into_iter()
+        .filter_map(|entry| {
+            let (file, _) = read(root, ignore, folders, None, kind, &entry.name)?;
+            Some((entry, file))
+        })
+        .collect()
+}
+
+/// What the user has of `kind` for every project, each with its file in their folder.
+pub fn own(personal: &Personal, kind: Kind) -> Vec<(Entry, String)> {
     let root = &personal.folder;
     of_kind(root, &personal.ignore, &[], Some(personal), kind)
+        .into_iter()
+        .map(|entry| {
+            let file = file_in(kind, &entry.name);
+            (entry, file)
+        })
+        .collect()
 }
 
 fn of_kind(

@@ -1,5 +1,5 @@
-import { Button, ConfirmDialog, IconButton, Input, type MenuEntry, Tooltip, toast } from "@devforge/ui";
-import { FolderOpen, Trash2 } from "lucide-react";
+import { Button, IconButton, Input, type MenuEntry, Tooltip, toast } from "@devforge/ui";
+import { FolderOpen } from "lucide-react";
 import { useEffect, useState, type MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -7,7 +7,7 @@ import { call } from "../ai/host.ts";
 import { openMenu } from "../chrome/contextMenu.tsx";
 import { openFile } from "../editor/store.ts";
 import { errorText } from "../errors.ts";
-import type { PersonalItem, PersonalLook } from "./agentFolder.ts";
+import type { PersonalLook } from "./agentFolder.ts";
 import { closeSettings } from "./store.ts";
 
 interface Props {
@@ -18,8 +18,7 @@ interface Props {
 
 /**
  * The user's own folder for the agent, which counts in every project: DevForge's, that of another
- * agent, one picked, or typed; and what is in it, to open or to remove. The box of the list keeps
- * its height whatever it holds.
+ * agent, one picked, or typed.
  */
 export function PersonalFolder({ value, disabled, onCommit }: Props) {
   const { t } = useTranslation();
@@ -27,8 +26,6 @@ export function PersonalFolder({ value, disabled, onCommit }: Props) {
   const [text, setText] = useState(stored);
   const [look, setLook] = useState<PersonalLook | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  const [asked, setAsked] = useState<PersonalItem | null>(null);
-  const [removed, setRemoved] = useState(0);
   useEffect(() => setText(stored), [stored]);
   useEffect(() => {
     let current = true;
@@ -40,7 +37,7 @@ export function PersonalFolder({ value, disabled, onCommit }: Props) {
     return () => {
       current = false;
     };
-  }, [stored, removed]);
+  }, [stored]);
 
   const choose = (folder: string) => {
     if (folder.trim() !== stored) onCommit(folder.trim() || null);
@@ -69,18 +66,7 @@ export function PersonalFolder({ value, disabled, onCommit }: Props) {
     void openFile(path);
   };
   const rules = () => call<{ path: string }>("aiAgent/personalRules").then(({ path }) => show(path), tell);
-  const remove = async (item: PersonalItem) => {
-    try {
-      await call("aiAgent/personalRemove", { path: item.path });
-    } catch (reason) {
-      tell(reason);
-    }
-    setAsked(null);
-    setRemoved((count) => count + 1);
-  };
-
   const invalid = look !== null && look.folder === null;
-  const items = look?.items ?? [];
   const line = problem ?? (look ? (look.folder ?? t("settings.ai.personal.invalid")) : t("settings.path.looking"));
   return (
     <div className="w-80">
@@ -102,38 +88,9 @@ export function PersonalFolder({ value, disabled, onCommit }: Props) {
       <Tooltip content={line}>
         <p className={`mt-1 h-4 truncate text-xs ${problem || invalid ? "text-warning" : "text-fg-muted"}`}>{line}</p>
       </Tooltip>
-      <ul aria-label={t("settings.ai.personal.items")} className="mt-2 h-32 overflow-y-auto rounded-md border border-border">
-        {items.length === 0 && <li className="p-2 text-xs text-fg-muted">{t("settings.ai.personal.empty")}</li>}
-        {items.map((item) => (
-          <li key={item.path} className="flex h-8 items-center gap-2 pr-1 pl-2 text-xs">
-            <span className="w-12 shrink-0 text-fg-muted">{t(`settings.ai.personal.part.${item.part}`)}</span>
-            <Tooltip content={item.description || item.name}>
-              <button type="button" className="min-w-0 flex-1 truncate text-left hover:underline" onClick={() => show(item.path)}>
-                {item.name}
-              </button>
-            </Tooltip>
-            <IconButton
-              label={t("settings.ai.personal.remove", { name: item.name })}
-              icon={<Trash2 size={13} />}
-              onClick={() => setAsked(item)}
-            />
-          </li>
-        ))}
-      </ul>
       <Button size="sm" className="mt-2" disabled={invalid || look === null} onClick={() => void rules()}>
         {t("settings.ai.personal.editRules")}
       </Button>
-      <ConfirmDialog
-        open={asked !== null}
-        onOpenChange={(open) => !open && setAsked(null)}
-        title={t("settings.ai.personal.removeTitle", { name: asked?.name ?? "" })}
-        message={t("settings.ai.personal.removeText")}
-        confirmLabel={t("settings.ai.personal.removeConfirm")}
-        cancelLabel={t("common.cancel")}
-        closeLabel={t("common.close")}
-        danger
-        onConfirm={() => asked && void remove(asked)}
-      />
     </div>
   );
 }

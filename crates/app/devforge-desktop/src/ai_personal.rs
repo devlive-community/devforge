@@ -18,10 +18,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::ai_egress::Egress;
+use crate::ai_extras::{Item, Part};
 use crate::ai_paths::kept_home;
-use crate::ai_skills::{Entry, Kind, parted, plain};
+use crate::ai_skills::{Kind, parted, plain};
 use crate::ai_tools::{AgentTool, ToolAnswer, ToolCx};
-use crate::projects::Shell;
 use crate::sessions::{from_value, to_value};
 
 /// The setting that names the folder.
@@ -157,7 +157,7 @@ impl Personal {
     }
 
     /// Everything in the folder.
-    fn items(&self) -> Vec<Item> {
+    pub fn items(&self) -> Vec<Item> {
         let item = |part, name: String, description, file: String| Item {
             part,
             name,
@@ -172,18 +172,9 @@ impl Personal {
                 Some(item(Part::Rules, file.into(), parted(&text).0, file.into()))
             })
             .collect();
-        for (kind, part) in [
-            (Kind::Command, Part::Command),
-            (Kind::Skill, Part::Skill),
-            (Kind::Agent, Part::Agent),
-        ] {
-            for Entry {
-                name, description, ..
-            } in crate::ai_skills::own(self, kind)
-            {
-                let file = crate::ai_skills::file_in(kind, &name);
-                items.push(item(part, name, description, file));
-            }
+        for kind in [Kind::Command, Kind::Skill, Kind::Agent] {
+            let own = crate::ai_skills::own(self, kind);
+            items.extend(crate::ai_extras::items_of(&self.folder, own));
         }
         for (name, about) in self.memories() {
             let file = memory_file(&name);
@@ -197,33 +188,12 @@ fn memory_file(name: &str) -> String {
     format!("memory/{name}.md")
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-enum Part {
-    Rules,
-    Command,
-    Skill,
-    Agent,
-    Memory,
-}
-
-/// Something in the folder, for the settings.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-struct Item {
-    part: Part,
-    name: String,
-    description: String,
-    /// The file to open.
-    path: PathBuf,
-}
-
 /// The folder a user typed and what else there is to choose.
 #[derive(Debug, Serialize)]
 struct Look {
     /// The folder as it is used; none when what was typed is no full path.
     folder: Option<PathBuf>,
     exists: bool,
-    items: Vec<Item>,
     /// The other agents' folders this computer has.
     choices: Vec<PathBuf>,
 }
@@ -232,7 +202,6 @@ fn look(defaults: &Defaults, setting: &str) -> Look {
     let personal = defaults.personal(setting);
     Look {
         exists: personal.as_ref().is_some_and(|p| p.folder.is_dir()),
-        items: personal.as_ref().map(Personal::items).unwrap_or_default(),
         choices: defaults
             .home
             .iter()
@@ -251,18 +220,13 @@ fn io(error: &std::io::Error) -> Error {
     Error::new("ai.personal-failed").with("reason", error.to_string())
 }
 
-/// Adds the requests of the settings page: `aiAgent/personal {folder?}` looks at a folder,
-/// `aiAgent/personalRules` answers the `path` of the rules, made when missing, and
-/// `aiAgent/personalRemove {path}` moves one of the items to the trash. Errors:
-/// `ai.personal-unavailable`, `ai.personal-unknown` (`path`), `ai.personal-failed` (`reason`).
-pub fn serve(egress: &Arc<Egress>, shell: &Arc<dyn Shell>, router: &mut Router) -> Result<()> {
+/// Adds the requests of the settings page: `aiAgent/personal {folder?}` looks at a folder, and
+/// `aiAgent/personalRules` answers the `path` of the rules, made when missing. Errors:
+/// `ai.personal-unavailable`, `ai.personal-failed` (`reason`).
+pub fn serve(egress: &Arc<Egress>, router: &mut Router) -> Result<()> {
     #[derive(Deserialize)]
     struct LookParams {
         folder: Option<String>,
-    }
-    #[derive(Deserialize)]
-    struct PathParams {
-        path: PathBuf,
     }
     let this = Arc::clone(egress);
     router.request("aiAgent/personal", move |params, _context| {
@@ -280,28 +244,7 @@ pub fn serve(egress: &Arc<Egress>, shell: &Arc<dyn Shell>, router: &mut Router) 
         }
         to_value(&json!({ "path": path }))
     })?;
-    let (this, shell) = (Arc::clone(egress), Arc::clone(shell));
-    router.request("aiAgent/personalRemove", move |params, _context| {
-        let PathParams { path } = from_value(params)?;
-        let items = this.personal().ok_or_else(unavailable)?.items();
-        let item = items
-            .into_iter()
-            .find(|item| item.path == path)
-            .ok_or_else(|| {
-                Error::new("ai.personal-unknown").with("path", path.display().to_string())
-            })?;
-        shell.trash(&[whole(item)])?;
-        Ok(Value::Null)
-    })?;
     Ok(())
-}
-
-/// What goes when `item` is removed: a skill is a folder.
-fn whole(item: Item) -> PathBuf {
-    match (item.part, item.path.parent()) {
-        (Part::Skill, Some(folder)) => folder.to_path_buf(),
-        _ => item.path,
-    }
 }
 
 /// Reads one of the things remembered for every project.
