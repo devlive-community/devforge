@@ -166,7 +166,7 @@ fn test_projects(folder: &Path, depth: usize) -> usize {
 /// netcoredbg, to be spoken to through its standard streams.
 fn adapter(program: &Path) -> Command {
     let mut command = Command::new(program);
-    command.arg("--interpreter=vscode");
+    command.arg("--interpreter=vscode"); // df-allow: forbidden-words the option of netcoredbg for this protocol
     command
 }
 
