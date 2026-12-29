@@ -954,7 +954,7 @@ impl Core {
             )
             .with_network(network)
             .with_documents(Arc::clone(&documents))
-            .with_secrets(secrets)
+            .with_secrets(Arc::clone(&secrets))
             .with_notices(Arc::clone(&notices))
             .with_workspaces(Arc::clone(&workspaces))
             .with_indexes(Arc::clone(&declared_indexes), Arc::clone(&indexing))
@@ -1087,9 +1087,11 @@ impl Core {
         let ai_mcp = Arc::new(crate::ai_mcp::McpServers::new(
             Arc::clone(&settings),
             Arc::clone(&ai_egress),
+            secrets,
             crate::ai_mcp::http_sender(Arc::clone(&downloads)),
         ));
         ai_agents.set_mcp(Arc::clone(&ai_mcp));
+        ai_context.set_servers(Arc::clone(&ai_mcp));
         plugins.set_ai_agents(Arc::clone(&ai_agents));
         // Each finished AI audit record goes to the running plugins allowed to read them
         // (`ai = ["audit"]`), as `ai.audited`, for an organization's central audit.
@@ -1677,7 +1679,7 @@ impl Core {
         crate::ai_edit::serve(&self.ai_edits, &mut router)?;
         crate::ai_agent::serve(&self.ai_agents, &mut router)?;
         crate::ai_background::serve(&self.ai_background, &mut router)?;
-        crate::ai_mcp::serve(&self.ai_mcp, &mut router)?;
+        crate::ai_mcp::serve(&self.ai_mcp, &self.projects, &mut router)?;
         crate::ai_acp::serve(&self.ai_acp, &mut router)?;
         self.downloads.serve(&mut router)?;
         self.grammars.serve(&mut router)?;

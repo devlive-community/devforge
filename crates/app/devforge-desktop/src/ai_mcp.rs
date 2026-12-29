@@ -9,7 +9,9 @@
 //! `${workspaceFolder}` in its strings are filled in, so tokens stay out of the file.
 //!
 //! A server is connected when a run first needs it, and stays connected while its setup is the
-//! same; one that failed is tried again after a while, or at once on `aiMcp/restart`.
+//! same; one that failed is tried again after a while, or at once on `aiMcp/restart`, and one
+//! that ended is started again. What a server offers is listed again once it says it changed,
+//! or, over HTTP, where that is not always heard, after a while.
 //!
 //! Errors: `mcp.config-invalid` (`server`, `reason`), `mcp.tool-error` (`server`, `reason`), and
 //! those of [`crate::mcp`].
@@ -20,20 +22,26 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use devforge_ai::{Risk, ToolDef, ToolSpec};
-use devforge_base::{Error, Result};
+use devforge_base::{CancellationToken, Error, Result};
 use devforge_protocol::Router;
+use devforge_settings::SecretStore;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::ai_egress::Egress;
 use crate::ai_tools::{AgentTool, ToolAnswer, ToolCx};
-use crate::mcp::{Answered, Client, Http, Launch, McpTool, Post, StdioServer};
+use crate::mcp::{
+    Answered, Client, Http, Launch, McpPrompt, McpResource, McpTool, Post, StdioServer,
+};
+use crate::mcp_oauth::{OauthConfig, SignIns, Told};
 use crate::settings::SettingsService;
 
 pub const SERVERS: &str = "ai.mcpServers";
 pub const PROJECT_FILE: &str = ".devforge/mcp.json";
 /// How long a server that failed to connect is left before it is tried again.
 const RETRY_AFTER: Duration = Duration::from_secs(120);
+/// How long what an HTTP server offers is taken for unchanged.
+const LISTED_FOR: Duration = Duration::from_secs(60);
 /// How long a tool may take.
 const CALL_TIMEOUT: Duration = Duration::from_secs(300);
 /// The most of an HTTP answer read.
@@ -55,6 +63,8 @@ pub struct ServerConfig {
     pub url: Option<String>,
     #[serde(default)]
     pub headers: BTreeMap<String, String>,
+    #[serde(default)]
+    pub oauth: OauthConfig,
     #[serde(default)]
     pub disabled: bool,
 }
@@ -115,8 +125,16 @@ impl ServerConfig {
             cwd: self.cwd.as_ref().map(fill),
             url: self.url.as_ref().map(fill),
             headers: fill_map(&self.headers),
+            oauth: self.oauth.clone(),
             disabled: self.disabled,
         }
+    }
+
+    /// The address of a server users can sign in to: one that is not sent a token already.
+    fn signs_in(&self) -> Option<&str> {
+        let named = |name: &String| name.eq_ignore_ascii_case("authorization");
+        let own = self.command.is_some() || self.headers.keys().any(named);
+        self.url.as_deref().filter(|_| !own)
     }
 }
 
@@ -201,6 +219,8 @@ pub enum State {
     Connected {
         server: Option<String>,
         tools: Vec<String>,
+        resources: usize,
+        prompts: usize,
     },
     Failed {
         error: Value,
@@ -217,13 +237,52 @@ pub struct ServerInfo {
     pub name: String,
     pub origin: Origin,
     pub kind: &'static str,
+    /// Whether the user signed in to it.
+    pub signed_in: bool,
     #[serde(flatten)]
     pub state: State,
 }
 
-struct Connected {
-    client: Client,
-    tools: Vec<McpTool>,
+/// What a server offers.
+#[derive(Debug, Clone)]
+pub(crate) struct Lists {
+    pub tools: Vec<McpTool>,
+    pub resources: Vec<McpResource>,
+    pub prompts: Vec<McpPrompt>,
+    at: Instant,
+}
+
+impl Lists {
+    fn of(client: &Client) -> Result<Self> {
+        Ok(Self {
+            tools: client.tools()?,
+            // Tools are what a server is there for: they work also when these cannot be listed.
+            resources: client.resources().unwrap_or_default(),
+            prompts: client.prompts().unwrap_or_default(),
+            at: Instant::now(),
+        })
+    }
+}
+
+pub(crate) struct Connected {
+    pub client: Client,
+    http: bool,
+    lists: Mutex<Lists>,
+}
+
+impl Connected {
+    /// What the server offers now.
+    pub fn lists(&self) -> Lists {
+        let mut lists = lock(&self.lists);
+        let old = self.http && lists.at.elapsed() > LISTED_FOR;
+        if self.client.changed() || old {
+            match Lists::of(&self.client) {
+                Ok(now) => *lists = now,
+                Err(error) => tracing::warn!(%error, "what an MCP server offers was not listed"),
+            }
+        }
+        lists.clone()
+    }
 }
 
 enum Slot {
@@ -244,6 +303,9 @@ pub struct McpServers {
     settings: Arc<SettingsService>,
     egress: Arc<Egress>,
     send: Arc<HttpSend>,
+    signs: Arc<SignIns>,
+    /// Ends the sign-in under way.
+    signing: Mutex<CancellationToken>,
     kept: Mutex<HashMap<(PathBuf, String), Kept>>,
 }
 
@@ -264,16 +326,20 @@ fn system_env(name: &str) -> Option<String> {
 }
 
 impl McpServers {
-    /// `send` sends an HTTP request through the user's network setup.
+    /// `send` sends an HTTP request through the user's network setup; `secrets` keeps sign-ins.
     pub fn new(
         settings: Arc<SettingsService>,
         egress: Arc<Egress>,
+        secrets: Arc<dyn SecretStore>,
         send: impl Fn(&Post) -> Result<Answered> + Send + Sync + 'static,
     ) -> Self {
+        let send: Arc<HttpSend> = Arc::new(send);
         Self {
             settings,
             egress,
-            send: Arc::new(send),
+            signs: Arc::new(SignIns::new(secrets, Arc::clone(&send))),
+            signing: Mutex::default(),
+            send,
             kept: Mutex::new(HashMap::new()),
         }
     }
@@ -318,6 +384,8 @@ impl McpServers {
             })?),
             (None, Some(url)) => {
                 let send = Arc::clone(&self.send);
+                let signs = Arc::clone(&self.signs);
+                let signs_in = config.signs_in().map(str::to_string);
                 Box::new(Http::new(
                     url.clone(),
                     config
@@ -325,14 +393,21 @@ impl McpServers {
                         .iter()
                         .map(|(k, v)| (k.clone(), v.clone()))
                         .collect(),
-                    move |post| send(post),
+                    move |post| match &signs_in {
+                        Some(url) => signed(&signs, url, &*send, post),
+                        None => send(post),
+                    },
                 ))
             }
             (None, None) => return Err(Error::new("mcp.config-invalid")),
         };
         let client = Client::connect(transport)?;
-        let tools = client.tools()?;
-        Ok(Connected { client, tools })
+        let lists = Mutex::new(Lists::of(&client)?);
+        Ok(Connected {
+            client,
+            http: config.url.is_some(),
+            lists,
+        })
     }
 
     /// `server` of `root`, connected; `force` tries again one that failed.
@@ -359,7 +434,9 @@ impl McpServers {
         // Only this server waits while it connects.
         let mut slot = lock(&slot);
         match &*slot {
-            Some(Slot::Connected(connected)) => return Ok(Arc::clone(connected)),
+            Some(Slot::Connected(connected)) if !connected.client.ended() => {
+                return Ok(Arc::clone(connected));
+            }
             Some(Slot::Failed(error, at)) if !force && at.elapsed() < RETRY_AFTER => {
                 return Err(error.clone());
             }
@@ -379,21 +456,99 @@ impl McpServers {
         }
     }
 
+    /// The filled setup of the server `name` of `root`, which the user signs in to.
+    fn signing_in(&self, root: &Path, name: &str) -> Result<(String, OauthConfig)> {
+        let mut servers = self.servers(root).into_iter().flatten();
+        let server = servers.find(|server| server.name == name && !server.config.disabled);
+        let config = server.map(|server| server.config.filled(root, &system_env));
+        let found = config.and_then(|config| {
+            let url = config.signs_in()?.to_string();
+            Some((url, config.oauth))
+        });
+        found.ok_or_else(|| {
+            Error::new("mcp.config-invalid")
+                .with("server", name)
+                .with("reason", "no address to sign in to")
+        })
+    }
+
+    /// Forgets the connections to `url`, whose user changed.
+    fn leave(&self, url: &str) {
+        lock(&self.kept).retain(|_, kept| kept.config.url.as_deref() != Some(url));
+    }
+
+    /// Has the user sign in to the server `name` of `root` in the browser `open` opens, then
+    /// connects it. One sign-in at a time: another takes its place.
+    pub fn sign_in(
+        &self,
+        root: &Path,
+        name: &str,
+        told: &Told,
+        open: impl FnOnce(&str) -> Result<()>,
+    ) -> Result<()> {
+        let (url, config) = self.signing_in(root, name)?;
+        let token = CancellationToken::new();
+        std::mem::replace(&mut *lock(&self.signing), token.clone()).cancel();
+        self.signs.sign_in(&url, &config, told, &token, open)?;
+        self.leave(&url);
+        self.restart(root, Some(name));
+        Ok(())
+    }
+
+    pub fn stop_sign_in(&self) {
+        lock(&self.signing).cancel();
+    }
+
+    pub fn sign_out(&self, root: &Path, name: &str) -> Result<()> {
+        let (url, _) = self.signing_in(root, name)?;
+        self.leave(&url);
+        self.signs.sign_out(&url)
+    }
+
+    /// Whether AI may be used in `root`.
+    pub(crate) fn allowed(&self, root: &Path) -> bool {
+        self.egress
+            .policy(Some(root))
+            .is_ok_and(|policy| policy.enabled)
+    }
+
+    /// Whether there may be any server.
+    pub fn any(&self) -> bool {
+        let set = self.settings.settings().get(SERVERS);
+        let named = set.as_ref().and_then(Value::as_object);
+        named.is_some_and(|all| !all.is_empty()) || !lock(&self.kept).is_empty()
+    }
+
+    /// The servers of `root` that can be reached, connecting those not yet connected.
+    pub(crate) fn reached(&self, root: &Path) -> Vec<(String, Arc<Connected>)> {
+        let servers = self.servers(root).into_iter().flatten();
+        servers
+            .filter(|server| !server.config.disabled)
+            .filter_map(|server| {
+                let connected = self.connected(root, &server, false).ok()?;
+                Some((server.name, connected))
+            })
+            .collect()
+    }
+
+    /// The server `name` of `root`, connected; none when there is none.
+    pub(crate) fn named(&self, root: &Path, name: &str) -> Result<Option<Arc<Connected>>> {
+        let mut servers = self.servers(root).into_iter().flatten();
+        let server = servers.find(|server| server.name == name && !server.config.disabled);
+        server
+            .map(|server| self.connected(root, &server, false))
+            .transpose()
+    }
+
     /// The tools of `root`'s servers, connecting those not yet connected; a server that cannot
     /// be reached is left out.
     pub fn tools(&self, root: &Path) -> Vec<Arc<dyn AgentTool>> {
         let mut tools: Vec<Arc<dyn AgentTool>> = Vec::new();
-        for server in self.servers(root).into_iter().flatten() {
-            if server.config.disabled {
-                continue;
-            }
-            let Ok(connected) = self.connected(root, &server, false) else {
-                continue;
-            };
-            for tool in &connected.tools {
+        for (server, connected) in self.reached(root) {
+            for tool in connected.lists().tools {
                 tools.push(Arc::new(ServerTool {
-                    server: server.name.clone(),
-                    tool: tool.clone(),
+                    server: server.clone(),
+                    tool,
                     connected: Arc::clone(&connected),
                 }));
             }
@@ -413,6 +568,7 @@ impl McpServers {
                         .unwrap_or_default(),
                     origin: Origin::Settings,
                     kind: "",
+                    signed_in: false,
                     state: State::Failed {
                         error: error_value(&error),
                     },
@@ -427,10 +583,15 @@ impl McpServers {
                         State::Disabled
                     } else if connect || self.asked(root, &server) {
                         match self.connected(root, &server, false) {
-                            Ok(connected) => State::Connected {
-                                server: connected.client.server.clone(),
-                                tools: connected.tools.iter().map(|t| t.name.clone()).collect(),
-                            },
+                            Ok(connected) => {
+                                let lists = connected.lists();
+                                State::Connected {
+                                    server: connected.client.server.clone(),
+                                    tools: lists.tools.into_iter().map(|t| t.name).collect(),
+                                    resources: lists.resources.len(),
+                                    prompts: lists.prompts.len(),
+                                }
+                            }
                             Err(error) => State::Failed {
                                 error: error_value(&error),
                             },
@@ -438,10 +599,16 @@ impl McpServers {
                     } else {
                         State::Idle
                     };
+                    let filled = server.config.filled(root, &system_env);
+                    let signed_in = !server.config.disabled
+                        && filled
+                            .signs_in()
+                            .is_some_and(|url| self.signs.signed_in(url));
                     ServerInfo {
                         name: server.name,
                         origin: server.origin,
                         kind,
+                        signed_in,
                         state,
                     }
                 }
@@ -521,15 +688,35 @@ impl AgentTool for ServerTool {
 }
 
 /// Sends `post` with `downloads`, as the user set the network up.
+/// Sends `post` with the user's token for `url`, renewed once when the server refuses it.
+fn signed(signs: &SignIns, url: &str, send: &HttpSend, post: &Post) -> Result<Answered> {
+    let with = |token: &str| {
+        let mut post = post.clone();
+        let value = format!("Bearer {token}");
+        post.headers.push(("Authorization".into(), value));
+        send(&post)
+    };
+    let Some(token) = signs.token(url, None)? else {
+        return send(post);
+    };
+    let answered = with(&token)?;
+    if answered.status == 401
+        && let Some(renewed) = signs.token(url, Some(&token))?
+    {
+        return with(&renewed);
+    }
+    Ok(answered)
+}
+
 pub fn http_sender(
     downloads: Arc<crate::downloads::Downloads>,
 ) -> impl Fn(&Post) -> Result<Answered> + Send + Sync + 'static {
     move |post| {
         let request = devforge_download::HttpRequest {
-            method: "POST".into(),
+            method: if post.body.is_some() { "POST" } else { "GET" }.into(),
             url: post.url.clone(),
             headers: post.headers.clone(),
-            body: Some(post.body.clone().into_bytes()),
+            body: post.body.clone().map(String::into_bytes),
             ..Default::default()
         };
         let answer = downloads.downloader()?.send(&request, HTTP_LIMIT)?;
@@ -549,6 +736,14 @@ struct ListParams {
 }
 
 #[derive(Debug, Deserialize)]
+struct SignInParams {
+    workspace: PathBuf,
+    name: String,
+    #[serde(flatten, default)]
+    told: Told,
+}
+
+#[derive(Debug, Deserialize)]
 struct RestartParams {
     workspace: PathBuf,
     #[serde(default)]
@@ -556,8 +751,37 @@ struct RestartParams {
 }
 
 /// The `aiMcp/*` routes: `aiMcp/servers {workspace, connect?}` lists the servers and what
-/// became of them; `aiMcp/restart {workspace, name?}` connects them again.
-pub fn serve(servers: &Arc<McpServers>, router: &mut Router) -> Result<()> {
+/// became of them; `aiMcp/restart {workspace, name?}` connects them again;
+/// `aiMcp/signIn {workspace, name, done, failed}` has the user sign in (the two texts are what
+/// their browser shows in the end), `aiMcp/stopSignIn` stops that, `aiMcp/signOut {workspace,
+/// name}` signs out;
+/// `aiMcp/resources {workspace}` and `aiMcp/prompts {workspace}` list what they offer.
+pub fn serve(
+    servers: &Arc<McpServers>,
+    projects: &Arc<crate::projects::Projects>,
+    router: &mut Router,
+) -> Result<()> {
+    let (this, browser) = (Arc::clone(servers), Arc::clone(projects));
+    router.request("aiMcp/signIn", move |params, _context| {
+        let params: SignInParams = crate::sessions::from_value(params)?;
+        let root = &params.workspace;
+        this.sign_in(root, &params.name, &params.told, |url| {
+            browser.open_url(url)
+        })?;
+        crate::sessions::to_value(&this.list(root, false))
+    })?;
+    let this = Arc::clone(servers);
+    router.request("aiMcp/stopSignIn", move |_params, _context| {
+        this.stop_sign_in();
+        Ok(Value::Null)
+    })?;
+    let this = Arc::clone(servers);
+    router.request("aiMcp/signOut", move |params, _context| {
+        let params: SignInParams = crate::sessions::from_value(params)?;
+        this.sign_out(&params.workspace, &params.name)?;
+        this.restart(&params.workspace, Some(&params.name));
+        crate::sessions::to_value(&this.list(&params.workspace, false))
+    })?;
     let this = Arc::clone(servers);
     router.request("aiMcp/servers", move |params, _context| {
         let params: ListParams = crate::sessions::from_value(params)?;
@@ -570,6 +794,16 @@ pub fn serve(servers: &Arc<McpServers>, router: &mut Router) -> Result<()> {
         this.restart(&params.workspace, params.name.as_deref());
         serde_json::to_value(this.list(&params.workspace, false))
             .map_err(|e| Error::new("protocol.encode").with("reason", e.to_string()))
+    })?;
+    let this = Arc::clone(servers);
+    router.request("aiMcp/resources", move |params, _context| {
+        let params: ListParams = crate::sessions::from_value(params)?;
+        crate::sessions::to_value(&this.resources(&params.workspace))
+    })?;
+    let this = Arc::clone(servers);
+    router.request("aiMcp/prompts", move |params, _context| {
+        let params: ListParams = crate::sessions::from_value(params)?;
+        crate::sessions::to_value(&this.prompts(&params.workspace))
     })?;
     Ok(())
 }

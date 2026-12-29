@@ -91,6 +91,7 @@ import {
   sayMore,
   setMode,
   agentFolder,
+  promptEntries,
   slashEntries,
   exportSession,
   startTask,
@@ -577,10 +578,19 @@ export function AgentPanel() {
     setClosed(false);
     if (!slashed) return;
     // Told together, so the list has its last words from the start.
+    let left = false;
     void Promise.all([slashEntries(), agentFolder()]).then(([found, named]) => {
+      if (left) return;
       setFolder(named);
       setEntries(found);
+      // Servers may have to be started first: what is there already does not wait for them.
+      void promptEntries().then((prompts) => {
+        if (!left && prompts.length > 0) setEntries([...found, ...prompts]);
+      });
     });
+    return () => {
+      left = true;
+    };
   }, [slashed]);
   const matches = closed ? [] : slashMatches(text, entries);
   // Shown while a name is typed, also when nothing has it: what can be typed is said there.

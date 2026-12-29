@@ -12,7 +12,7 @@ export interface Typed {
 
 export interface Candidate {
   /** `mention` is a kind of mention, the others what one names. */
-  kind: "mention" | "file" | "folder" | "symbol";
+  kind: "mention" | "file" | "folder" | "symbol" | "resource";
   label: string;
   detail: string;
   /** What stands in the text once it is chosen. */

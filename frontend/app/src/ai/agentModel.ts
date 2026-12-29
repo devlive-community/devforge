@@ -268,14 +268,17 @@ export function onlyResults(content: readonly Block[]): boolean {
 export interface SlashEntry {
   name: string;
   description: string;
-  kind: "skill" | "command" | "agent" | "builtin";
+  kind: "skill" | "command" | "agent" | "builtin" | "prompt";
+  /** What a prompt of an MCP server takes. */
+  arguments?: string;
 }
 
 /** The entries whose name begins as `text` does, while it is nothing but a slash and a name. */
 export function slashMatches(text: string, entries: readonly SlashEntry[]): SlashEntry[] {
   const typed = /^\/(\S*)$/.exec(text)?.[1]?.toLowerCase();
   if (typed === undefined) return [];
-  return entries.filter((entry) => entry.name.toLowerCase().startsWith(typed));
+  // A prompt is `server:name`: it is found by either.
+  return entries.filter(({ name }) => name.toLowerCase().startsWith(typed) || name.toLowerCase().split(":")[1]?.startsWith(typed));
 }
 
 /** Whether `text` went along for the model only: pieces of context, the project's rules. */

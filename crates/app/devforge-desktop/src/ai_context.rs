@@ -37,7 +37,7 @@ const SYMBOL_LINES: usize = 40;
 const SYMBOL_MATCHES: usize = 3;
 
 /// The mentions the platform answers, and those the editor fills in itself.
-const CORE_MENTIONS: [&str; 4] = ["file", "folder", "symbol", "problems"];
+const CORE_MENTIONS: [&str; 5] = ["file", "folder", "symbol", "problems", "resource"];
 const CLIENT_MENTIONS: [&str; 2] = ["selection", "run"];
 
 /// A context provider a plugin declares.
@@ -175,6 +175,8 @@ pub struct AiContext {
     texts: OnceLock<Arc<crate::file_texts::FileTexts>>,
     symbols: OnceLock<Box<SymbolFinder>>,
     problems: OnceLock<Box<ProblemTeller>>,
+    /// The MCP servers, whose resources can be mentioned.
+    servers: OnceLock<Arc<crate::ai_mcp::McpServers>>,
 }
 
 impl std::fmt::Debug for AiContext {
@@ -297,6 +299,10 @@ impl AiContext {
         let _ = self.problems.set(Box::new(teller));
     }
 
+    pub fn set_servers(&self, servers: Arc<crate::ai_mcp::McpServers>) {
+        let _ = self.servers.set(servers);
+    }
+
     pub fn add(&self, def: ContextProviderDef) {
         read_write(&self.providers).push(def);
     }
@@ -321,6 +327,9 @@ impl AiContext {
             own("symbol", false, Some("ai.mentions.symbolArgument")),
             own("problems", false, None),
         ];
+        if self.servers.get().is_some_and(|servers| servers.any()) {
+            kinds.push(own("resource", false, Some("ai.mentions.resourceArgument")));
+        }
         kinds.extend(CLIENT_MENTIONS.iter().map(|m| own(m, true, None)));
         let providers = self
             .providers
@@ -560,6 +569,15 @@ impl AiContext {
                         weight: 1.0,
                         truncated: false,
                     });
+                }
+                "resource" => {
+                    let root = needs_root()?;
+                    let argument = argument
+                        .or_else(|| mention.next_word())
+                        .ok_or_else(|| missing("@resource:docs:file:///readme.md"))?;
+                    let servers = self.servers.get();
+                    let servers = servers.ok_or_else(|| Error::new("ai.context-unavailable"))?;
+                    all.push(servers.resource(root, argument)?);
                 }
                 other => {
                     let provider = self

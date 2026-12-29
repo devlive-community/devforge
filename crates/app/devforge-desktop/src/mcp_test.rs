@@ -108,7 +108,8 @@ fn http_keeps_the_session_the_server_names() {
         vec![("Authorization".into(), "Bearer t".into())],
         move |post| {
             log.lock().expect("seen").push(post.clone());
-            let message: Value = serde_json::from_str(&post.body).expect("json");
+            let message: Value =
+                serde_json::from_str(post.body.as_deref().expect("body")).expect("json");
             Ok(Answered {
                 status: if message["method"] == "boom" {
                     500
@@ -178,14 +179,38 @@ fn fake_server() {
     };
     // The test harness began a line of its own.
     send(json!(null));
+    let mut grown = false;
     for line in std::io::stdin().lock().lines() {
         let Ok(message) = serde_json::from_str::<Value>(&line.expect("line")) else {
             continue;
         };
         let id = message["id"].clone();
         let result = match message["method"].as_str() {
-            Some("initialize") => json!({ "serverInfo": { "name": "fake" }, "capabilities": {} }),
-            Some("tools/list") => json!({ "tools": [{ "name": "echo" }] }),
+            Some("initialize") => json!({ "serverInfo": { "name": "fake" },
+                    "capabilities": { "resources": {}, "prompts": {} } }),
+            Some("tools/list") => {
+                let late = if grown {
+                    vec![json!({ "name": "late" })]
+                } else {
+                    vec![]
+                };
+                json!({ "tools": ([vec![json!({ "name": "echo" })], late].concat()) })
+            }
+            Some("resources/list") => json!({ "resources": [
+                { "uri": "note://a b", "name": "a", "title": "Note A" }] }),
+            Some("resources/read") => json!({ "contents": [
+                { "uri": message["params"]["uri"], "text": format!("at {}", message["params"]["uri"]) }] }),
+            Some("prompts/list") => json!({ "prompts": [{ "name": "greet",
+                "description": "Greets.", "arguments": [{ "name": "who", "required": true }] }] }),
+            Some("prompts/get") => json!({ "messages": [{ "role": "user", "content": {
+                "type": "text",
+                "text": format!("Greet {}", message["params"]["arguments"]["who"]) } }] }),
+            Some("tools/call") if message["params"]["name"] == "leave" => break,
+            Some("tools/call") if message["params"]["name"] == "grow" => {
+                grown = true;
+                send(json!({ "jsonrpc": "2.0", "method": "notifications/tools/list_changed" }));
+                json!({ "content": [] })
+            }
             Some("tools/call") => {
                 // The server asks something of its own first; the client answers it.
                 send(json!({ "jsonrpc": "2.0", "id": "p", "method": "ping" }));

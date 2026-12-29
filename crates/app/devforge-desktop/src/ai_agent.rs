@@ -1870,6 +1870,10 @@ impl Agents {
         ) {
             files.insert(file);
             content.push(Block::text(told));
+        } else if let Some(servers) = self.mcp.get()
+            && let Some(told) = servers.called(&task.workspace, text)?
+        {
+            content.push(Block::text(told));
         }
         content.extend(task.images.iter().map(|picture| Block::Image {
             media_type: picture.media_type.clone(),

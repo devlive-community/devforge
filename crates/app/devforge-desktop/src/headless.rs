@@ -103,8 +103,10 @@ impl Shell for NoShell {
 
     fn quit(&self) {}
 
-    fn open_url(&self, _url: &str) -> Result<()> {
-        Err(unavailable())
+    /// Written beside the project when dialogs are answered, for whoever drives this to visit.
+    fn open_url(&self, url: &str) -> Result<()> {
+        let folder = lock(&self.saves).clone().ok_or_else(unavailable)?;
+        std::fs::write(folder.join("opened-url.txt"), url).map_err(|_| unavailable())
     }
 
     fn reveal(&self, _path: &Path) -> Result<()> {

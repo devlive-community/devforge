@@ -37,7 +37,10 @@ export function SlashList({ entries, folder, active, onPick }: Props) {
                 onClick={() => onPick(entry)}
                 className={cn("flex cursor-pointer items-baseline gap-2 px-2 py-1 hover:bg-hover", i === active && "bg-active")}
               >
-                <span className="shrink-0 font-mono text-fg">/{entry.name}</span>
+                <span className="max-w-[60%] shrink-0 truncate font-mono text-fg">
+                  /{entry.name}
+                  {entry.arguments ? <span className="text-fg-subtle"> {entry.arguments}</span> : null}
+                </span>
                 <span className="min-w-0 flex-1 truncate text-fg-muted" title={about}>
                   {about}
                 </span>

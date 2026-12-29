@@ -418,6 +418,14 @@ export async function slashEntries(): Promise<SlashEntry[]> {
   return (await attempt<SlashEntry[]>("aiAgent/commands", { workspace: root })) ?? [];
 }
 
+/** The prompts of the project's MCP servers, which are connected for it. */
+export async function promptEntries(): Promise<SlashEntry[]> {
+  const root = workspace();
+  if (!root) return [];
+  const found = await call<Omit<SlashEntry, "kind">[]>("aiMcp/prompts", { workspace: root }).catch(() => []);
+  return found.map((prompt) => ({ ...prompt, kind: "prompt" }));
+}
+
 /** The project's folder with the agent's commands and skills. */
 export async function agentFolder(): Promise<string> {
   const look = await attempt<{ folder: string | null }>("aiAgent/folder", { workspace: workspace() });

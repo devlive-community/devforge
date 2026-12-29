@@ -29,6 +29,7 @@ mod ai_hooks;
 mod ai_ide_tools;
 mod ai_installed;
 mod ai_mcp;
+mod ai_mcp_offers;
 mod ai_paths;
 mod ai_personal;
 mod ai_plugin_tools;
@@ -103,6 +104,7 @@ mod markers;
 mod marketplace;
 mod marketplace_service;
 mod mcp;
+mod mcp_oauth;
 mod menus;
 #[cfg(feature = "shell")]
 mod native_menu;

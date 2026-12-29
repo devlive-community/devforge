@@ -57,10 +57,21 @@ async function symbols(query: string, limit: number): Promise<Candidate[]> {
   return found.map((hit) => ({ kind: "symbol", label: hit.title, detail: hit.detail, text: `@symbol:${hit.title}`, open: false }));
 }
 
+/** Those of the MCP servers, which are connected for it. */
+async function resources(query: string, limit: number): Promise<Candidate[]> {
+  const all = await call<{ name: string; server: string; uri: string; argument: string }[]>("aiMcp/resources", { workspace: workspace() });
+  const low = query.toLowerCase();
+  return all
+    .filter(({ name, server, uri }) => `${server} ${name} ${uri}`.toLowerCase().includes(low))
+    .slice(0, limit)
+    .map(({ name, server, uri, argument }) => ({ kind: "resource", label: name, detail: `${server} · ${uri}`, text: `@resource:${argument}`, open: false }));
+}
+
 async function candidates({ mention, query }: Typed, kinds: readonly MentionKind[]): Promise<Candidate[]> {
   if (mention === "file") return files(query, MOST);
   if (mention === "folder") return folders(query, MOST);
   if (mention === "symbol") return symbols(query, MOST);
+  if (mention === "resource") return resources(query, MOST);
   if (mention) return [];
   const named = kinds
     .filter((kind) => kind.mention.startsWith(query.toLowerCase()))

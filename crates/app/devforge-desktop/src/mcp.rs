@@ -1,5 +1,6 @@
 //! A client of the Model Context Protocol: it connects to an MCP server, over its standard
-//! input and output (a program it starts) or over HTTP, and lists and calls the server's tools.
+//! input and output (a program it starts) or over HTTP, lists and calls the server's tools, and
+//! reads its resources and prompts.
 //!
 //! Messages are JSON-RPC 2.0. Over stdio each is one line; over HTTP each request is a POST
 //! answered with JSON or with server-sent events carrying the answer, the session named by the
@@ -9,7 +10,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -38,6 +39,21 @@ pub trait Transport: Send + Sync {
     ) -> Result<Value>;
     /// Sends a notification.
     fn notify(&self, message: &Value) -> Result<()>;
+    /// Whether the server said, since this was asked last, that what it offers changed.
+    fn changed(&self) -> bool {
+        false
+    }
+    /// Whether nothing can be sent any more: the server has to be connected again.
+    fn ended(&self) -> bool {
+        false
+    }
+}
+
+/// Whether `message` says that what the server offers changed.
+fn tells_change(message: &Value) -> bool {
+    message["method"]
+        .as_str()
+        .is_some_and(|m| m.starts_with("notifications/") && m.ends_with("/list_changed"))
 }
 
 /// A tool a server offers.
@@ -49,6 +65,34 @@ pub struct McpTool {
     pub description: Option<String>,
     #[serde(default = "empty_schema")]
     pub input_schema: Value,
+}
+
+/// A resource a server offers.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct McpResource {
+    pub uri: String,
+    pub name: String,
+    #[serde(default)]
+    pub title: Option<String>,
+}
+
+/// A prompt a server offers.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct McpPrompt {
+    pub name: String,
+    #[serde(default)]
+    pub title: Option<String>,
+    #[serde(default)]
+    pub description: Option<String>,
+    #[serde(default)]
+    pub arguments: Vec<McpArgument>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct McpArgument {
+    pub name: String,
+    #[serde(default)]
+    pub required: bool,
 }
 
 fn empty_schema() -> Value {
@@ -68,6 +112,8 @@ pub struct Client {
     next: AtomicU64,
     /// The server's name and version, as it gave them.
     pub server: Option<String>,
+    /// What it can do, as it said.
+    capabilities: Value,
 }
 
 impl std::fmt::Debug for Client {
@@ -101,6 +147,7 @@ impl Client {
             transport,
             next: AtomicU64::new(1),
             server: None,
+            capabilities: Value::Null,
         };
         let answer = client.call(
             &CancellationToken::new(),
@@ -112,6 +159,7 @@ impl Client {
             }),
             INITIALIZE_TIMEOUT,
         )?;
+        client.capabilities = answer["capabilities"].clone();
         client.server =
             answer["serverInfo"]["name"]
                 .as_str()
@@ -151,8 +199,59 @@ impl Client {
         }
     }
 
-    /// The server's tools, every page of them.
+    /// The server's tools.
     pub fn tools(&self) -> Result<Vec<McpTool>> {
+        self.every("tools/list", "tools")
+    }
+
+    /// The server's resources; none when it has no such thing.
+    pub fn resources(&self) -> Result<Vec<McpResource>> {
+        if self.capabilities["resources"].is_null() {
+            return Ok(Vec::new());
+        }
+        self.every("resources/list", "resources")
+    }
+
+    /// The server's prompts; none when it has no such thing.
+    pub fn prompts(&self) -> Result<Vec<McpPrompt>> {
+        if self.capabilities["prompts"].is_null() {
+            return Ok(Vec::new());
+        }
+        self.every("prompts/list", "prompts")
+    }
+
+    /// The text of the resource at `uri`; empty when it has none.
+    pub fn read_resource(&self, uri: &str) -> Result<String> {
+        let token = CancellationToken::new();
+        let answer = self.call(
+            &token,
+            "resources/read",
+            json!({ "uri": uri }),
+            LIST_TIMEOUT,
+        )?;
+        let parts = answer["contents"].as_array().into_iter().flatten();
+        let texts: Vec<&str> = parts.filter_map(|part| part["text"].as_str()).collect();
+        Ok(shortened(texts.join("\n")))
+    }
+
+    /// The messages of prompt `name` with `arguments`.
+    pub fn prompt(&self, name: &str, arguments: &serde_json::Map<String, Value>) -> Result<Value> {
+        let token = CancellationToken::new();
+        let params = json!({ "name": name, "arguments": arguments });
+        self.call(&token, "prompts/get", params, LIST_TIMEOUT)
+    }
+
+    /// Whether what the server offers changed since this was asked last.
+    pub fn changed(&self) -> bool {
+        self.transport.changed()
+    }
+
+    pub fn ended(&self) -> bool {
+        self.transport.ended()
+    }
+
+    /// Every page of what `method` lists under `key`.
+    fn every<T: serde::de::DeserializeOwned>(&self, method: &str, key: &str) -> Result<Vec<T>> {
         let mut tools = Vec::new();
         let mut cursor: Option<String> = None;
         loop {
@@ -160,13 +259,8 @@ impl Client {
                 Some(cursor) => json!({ "cursor": cursor }),
                 None => json!({}),
             };
-            let page = self.call(
-                &CancellationToken::new(),
-                "tools/list",
-                params,
-                LIST_TIMEOUT,
-            )?;
-            let found: Vec<McpTool> = serde_json::from_value(page["tools"].clone())
+            let page = self.call(&CancellationToken::new(), method, params, LIST_TIMEOUT)?;
+            let found: Vec<T> = serde_json::from_value(page[key].clone())
                 .map_err(|e| Error::new("mcp.answer-invalid").with("reason", e.to_string()))?;
             tools.extend(found);
             match page["nextCursor"].as_str() {
@@ -228,7 +322,10 @@ pub fn result_text(answer: &Value) -> String {
     {
         parts.push(structured.to_string());
     }
-    let text = parts.join("\n");
+    shortened(parts.join("\n"))
+}
+
+fn shortened(text: String) -> String {
     match text.char_indices().nth(RESULT_CHARS) {
         Some((at, _)) => format!("{}\n(the rest of the answer is left out)", &text[..at]),
         None => text,
@@ -248,6 +345,8 @@ pub struct StdioServer {
     child: Mutex<Child>,
     input: Arc<Mutex<ChildStdin>>,
     waiting: Waiting,
+    changed: Arc<AtomicBool>,
+    ended: Arc<AtomicBool>,
 }
 
 /// How to start a stdio server.
@@ -311,6 +410,9 @@ impl StdioServer {
         let input = Arc::new(Mutex::new(input));
         let waiting: Waiting = Arc::default();
         let (reader_input, reader_waiting) = (Arc::clone(&input), Arc::clone(&waiting));
+        let changed = Arc::new(AtomicBool::new(false));
+        let ended = Arc::new(AtomicBool::new(false));
+        let (reader_changed, reader_ended) = (Arc::clone(&changed), Arc::clone(&ended));
         std::thread::Builder::new()
             .name("mcp-stdio".into())
             .spawn(move || {
@@ -319,9 +421,13 @@ impl StdioServer {
                     let Ok(message) = serde_json::from_str::<Value>(line.trim()) else {
                         continue;
                     };
+                    if tells_change(&message) {
+                        reader_changed.store(true, Ordering::SeqCst);
+                    }
                     receive(message, &reader_input, &reader_waiting);
                 }
                 // The server is gone: whoever waits hears so.
+                reader_ended.store(true, Ordering::SeqCst);
                 lock(&reader_waiting).clear();
             })
             .map_err(|e| {
@@ -333,6 +439,8 @@ impl StdioServer {
             child: Mutex::new(child),
             input,
             waiting,
+            changed,
+            ended,
         })
     }
 }
@@ -396,6 +504,14 @@ impl Transport for StdioServer {
     fn notify(&self, message: &Value) -> Result<()> {
         write_line(&self.input, message)
     }
+
+    fn changed(&self) -> bool {
+        self.changed.swap(false, Ordering::SeqCst)
+    }
+
+    fn ended(&self) -> bool {
+        self.ended.load(Ordering::SeqCst)
+    }
 }
 
 impl Drop for StdioServer {
@@ -411,7 +527,8 @@ impl Drop for StdioServer {
 pub struct Post {
     pub url: String,
     pub headers: Vec<(String, String)>,
-    pub body: String,
+    /// What is posted; nothing is asked for with a `GET`.
+    pub body: Option<String>,
     pub timeout: Duration,
 }
 
@@ -431,6 +548,9 @@ pub struct Http {
     headers: Vec<(String, String)>,
     session: Mutex<Option<String>>,
     send: Box<SendFn>,
+    changed: AtomicBool,
+    /// The server knows its session no longer.
+    ended: AtomicBool,
 }
 
 impl Http {
@@ -445,6 +565,8 @@ impl Http {
             headers,
             session: Mutex::new(None),
             send: Box::new(send),
+            changed: AtomicBool::new(false),
+            ended: AtomicBool::new(false),
         }
     }
 
@@ -462,7 +584,7 @@ impl Http {
         let answered = (self.send)(&Post {
             url: self.url.clone(),
             headers,
-            body: message.to_string(),
+            body: Some(message.to_string()),
             timeout,
         })?;
         if let Some((_, session)) = answered
@@ -471,6 +593,17 @@ impl Http {
             .find(|(name, _)| name.eq_ignore_ascii_case("mcp-session-id"))
         {
             *lock(&self.session) = Some(session.clone());
+        }
+        if answered.status == 404 && lock(&self.session).is_some() {
+            self.ended.store(true, Ordering::SeqCst);
+        }
+        // Told along with an answer, as nothing else is listened to.
+        if answered.body.contains("/list_changed") {
+            self.changed.store(true, Ordering::SeqCst);
+        }
+        let named = |(name, _): &(String, String)| name.eq_ignore_ascii_case("authorization");
+        if answered.status == 401 && !self.headers.iter().any(named) {
+            return Err(Error::new("mcp.sign-in-required"));
         }
         if !(200..300).contains(&answered.status) {
             return Err(Error::new("mcp.http-status")
@@ -531,6 +664,14 @@ impl Transport for Http {
 
     fn notify(&self, message: &Value) -> Result<()> {
         self.post(message, INITIALIZE_TIMEOUT).map(|_| ())
+    }
+
+    fn changed(&self) -> bool {
+        self.changed.swap(false, Ordering::SeqCst)
+    }
+
+    fn ended(&self) -> bool {
+        self.ended.load(Ordering::SeqCst)
     }
 }
 
