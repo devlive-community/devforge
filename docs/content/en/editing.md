@@ -75,6 +75,12 @@ A swatch stands before each color: values in style sheets, `style` attributes, a
 
 A file that is not text says so when you open it, and “Open as text” shows it anyway. With the **Hex Viewer** plugin from the marketplace it opens as its bytes instead, however large it is: go to an offset, search for text or bytes, and select bytes to read them as numbers or copy them. The viewer does not change the file.
 
+### PDF documents
+
+With the **PDF Viewer** plugin from the marketplace, PDF documents open as their pages. Go to a page, zoom, search with `⌘F` / `Ctrl+F` in the viewer, follow links and the document's contents, and select text to copy it. A search also finds words that go over the end of a line. A document with a password asks for it; the password is not kept.
+
+The AI reads PDF documents too: mention one with `@file`, or let the AI Agent open it with its file tool. **Ask the Agent** in the viewer adds the selected text, the page shown as a picture, or the whole document to your next message. For scanned pages and drawings, which have no text, use the picture; the model must accept pictures.
+
 ## Translations
 
 `.properties` files that differ only in their language, such as `messages.properties` and `messages_zh_CN.properties`, show beside each other in the **Translations** window. So do JSON and YAML files named after their language in a folder such as `locales` or `i18n`: `locales/en.json`, `locales/en/common.json`, or `messages.en.yml`. Keys of nested maps are joined by dots. What a language lacks is marked; **Only missing** hides the rest. Click a text to change it: Enter keeps it, Escape does not, Shift+Enter starts a new line, and an emptied text is taken out of that language. **Add Key** and **Add Language** add to the files, and each change can be undone. If a file already writes characters as `\uXXXX`, so do changes to it.

@@ -180,6 +180,10 @@ For files that are not text, add `binary = true`; without `extensions` the edito
 // await file.bytes(from, length)      a Uint8Array of at most 1 MiB; fails with an Error to show
 ```
 
+Files with one of its `extensions` open in it even when their bytes look like text. If such files have a text, name a second module with `textModule`, so that the AI can read them: the Agent's file tool and `@file` then get what it gives. Its default export gives a function instead of a component, which takes the same `file` and resolves with the text, or rejects with an `Error` to show. It runs without the editor being open.
+
+`sdk.ai.toAgent({ files, path })` opens the AI Agent with something for the user's next message: `files` are attached (pictures, and texts of up to 256 KB), and the file at `path` is mentioned. It returns `false`, and does nothing, when there is no Agent or `path` is not in the project.
+
 ## Draw blocks of code
 
 A `codeBlock` plugin draws code blocks of a language in Markdown previews and AI answers, and whole files if it names `extensions`:

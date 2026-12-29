@@ -180,6 +180,10 @@ export default function define(sdk) {
 // await file.bytes(from, length)      Uint8Array，最多 1 MiB；失败时的 Error 可以直接显示
 ```
 
+扩展名在 `extensions` 中的文件，即使内容看起来像文本，也由它打开。如果这类文件含有文字，可以用 `textModule` 指定另一个模块，让 AI 能读到：Agent 的读文件工具和 `@file` 会使用它给出的文字。该模块的默认导出返回一个函数而不是组件，参数是同样的 `file`，结果是文字；没有文字时，以可以直接显示的 `Error` 拒绝。不打开编辑器也会运行。
+
+`sdk.ai.toAgent({ files, path })` 打开 AI Agent，并为用户的下一条消息准备内容：附上 `files`（图片，以及 256 KB 以内的文本），提及 `path` 处的文件。没有 Agent，或者 `path` 不在项目中时，返回 `false`，不做任何事。
+
 ## 绘制代码块
 
 `codeBlock` 插件把某种语言的代码块画成图，用于 Markdown 预览和 AI 回答；写了 `extensions` 时也用于整个文件：
