@@ -1178,6 +1178,8 @@
     "modified": "已修改",
     "group": "编辑器组",
     "closeTab": "关闭 {name}",
+    "notAutoSaved": "没有自动保存 {name}",
+    "notAutoSavedHint": "文件已被其他程序改动。如要保留您的内容，请手动保存。",
     "unsavedTitle": "是否保存对 {name} 的修改？",
     "unsavedHint": "如果不保存就关闭，修改将会丢失。",
     "discard": "不保存",
@@ -1390,6 +1392,13 @@
       "previewsHint": "有预览的文件默认以哪种布局打开。为某个文件选择的布局会单独记住。",
       "fileTypes": "文件类型",
       "fileTypesHint": "按扩展名指定打开方式。遇到无法识别的类型时，打开文件会询问您。",
+      "autoSave": "自动保存",
+      "autoSaveHint": "无需手动保存；如果文件同时被其他程序改过，则不会自动保存",
+      "autoSaves": {
+        "off": "关闭",
+        "leave": "离开编辑器或窗口时",
+        "pause": "停止输入片刻后也保存"
+      },
       "bracketColorsHint": "同一对括号颜色相同；字符串和注释中的括号不着色",
       "todoWords": "待办标记词",
       "todoWordsHint": "在 TODO 窗口中列出，并在编辑器中着色。按整词查找，区分大小写"
