@@ -44,5 +44,10 @@
   "error.php.io": "无法启动 PHP：{reason}",
   "template.file": "PHP 文件…",
   "template.class": "PHP 类…",
-  "template.interface": "PHP 接口…"
+  "template.interface": "PHP 接口…",
+  "settings.xdebug": "Xdebug",
+  "settings.xdebug.hint": "Xdebug 扩展文件，xdebug.so 或 php_xdebug.dll。留空时使用已为 PHP 安装的 Xdebug",
+  "debug.exceptions.thrown": "所有抛出的异常和错误",
+  "error.php.xdebug-missing": "调试 PHP 需要 Xdebug 扩展，{path} 没有安装它。请安装，例如运行：pecl install xdebug；或在设置里选择扩展文件",
+  "error.php.xdebug-unfit": "{php} 无法加载 Xdebug 扩展 {path}。扩展必须是为这个版本的 PHP 编译的"
 }
