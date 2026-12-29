@@ -1825,13 +1825,7 @@ impl Agents {
         if images.is_empty() {
             return Ok(());
         }
-        let fits = |picture: &Picture| {
-            PICTURE_TYPES.contains(&picture.media_type.as_str())
-                && (1..=PICTURE_CHARS).contains(&picture.data.len())
-        };
-        if images.len() > PICTURES || !images.iter().all(fits) {
-            return Err(Error::new("ai.image-invalid"));
-        }
+        fit(images)?;
         if !self.looks(route) {
             return Err(Error::new("ai.images-unsupported").with("model", route.model.as_str()));
         }
@@ -2569,6 +2563,18 @@ struct ChangeParams {
     base: Option<String>,
     #[serde(default)]
     put_back: bool,
+}
+
+/// Fails with `ai.image-invalid` when `images` are not to be sent along.
+pub(crate) fn fit(images: &[Picture]) -> Result<()> {
+    let fits = |picture: &Picture| {
+        PICTURE_TYPES.contains(&picture.media_type.as_str())
+            && (1..=PICTURE_CHARS).contains(&picture.data.len())
+    };
+    if images.len() > PICTURES || !images.iter().all(fits) {
+        return Err(Error::new("ai.image-invalid"));
+    }
+    Ok(())
 }
 
 #[derive(Debug, Deserialize)]

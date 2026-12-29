@@ -677,6 +677,12 @@ fn platform_pages() -> Vec<(&'static str, &'static str, Value)> {
                         "type": "string", "default": "", "x-hidden": true, "x-group": "tools",
                         "title": "settings.ai.agent"
                     },
+                    // The model chosen for each agent, by its id: chosen in that window.
+                    "agentModels": {
+                        "type": "object", "additionalProperties": { "type": "string" },
+                        "default": {}, "x-hidden": true, "x-group": "tools",
+                        "title": "settings.ai.agentModels"
+                    },
                     // `{name: {command, args?, env?}}`; see ai_acp.rs.
                     "externalAgents": {
                         "type": "object",

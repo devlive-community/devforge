@@ -12,7 +12,6 @@ import {
   FileDiff,
   FilePen,
   Globe,
-  ImagePlus,
   Minimize2,
   Pencil,
   Plug,
@@ -38,7 +37,8 @@ import { useBackground } from "./backgroundStore.ts";
 import { inserted, mentionOf, within } from "./fileNames.ts";
 import { fileDrop } from "./files.ts";
 import { takeHandover, useHandover } from "./handover.ts";
-import { MOST_PICTURES, pictureOf, picturesIn, urlOf, type Picture } from "./images.ts";
+import { picturesIn, urlOf, type Picture } from "./images.ts";
+import { PictureButton, PictureList, addPictures } from "./Pictures.tsx";
 import { Said } from "./Said.tsx";
 import { sent } from "./agentRoutes.ts";
 import { moneyText, pricesOf, spentOn, usageOf } from "./prices.ts";
@@ -600,13 +600,7 @@ export function AgentPanel() {
       if (all.length > MOST_TEXTS) toast({ title: t("ai.agent.textMost", { count: MOST_TEXTS }), tone: "warning" });
       return all.slice(0, MOST_TEXTS);
     });
-    const made = await Promise.all(images.map(pictureOf));
-    const read = made.filter((picture) => picture !== null);
-    if (read.length < images.length) toast({ title: t("ai.agent.pictureUnreadable"), tone: "warning" });
-    setPictures((now) => {
-      if (now.length + read.length > MOST_PICTURES) toast({ title: t("ai.agent.pictureMost", { count: MOST_PICTURES }), tone: "warning" });
-      return [...now, ...read].slice(0, MOST_PICTURES);
-    });
+    await addPictures(images, setPictures);
   };
 
   const send = async () => {
@@ -691,23 +685,7 @@ export function AgentPanel() {
             ))}
           </ul>
         ) : null}
-        {pictures.length ? (
-          <ul aria-label={t("ai.agent.pictures")} className="flex flex-wrap gap-1">
-            {pictures.map((picture, i) => (
-              <li key={i} className="relative">
-                <img src={urlOf(picture)} alt={t("ai.agent.picture")} className="size-12 rounded-md border border-border object-cover" />
-                <button
-                  type="button"
-                  aria-label={t("ai.agent.pictureRemove")}
-                  onClick={() => setPictures((now) => now.filter((_, j) => j !== i))}
-                  className="absolute -top-1 -right-1 rounded-full border border-border bg-elevated p-0.5 text-fg-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <X size={10} />
-                </button>
-              </li>
-            ))}
-          </ul>
-        ) : null}
+        <PictureList pictures={pictures} onRemove={(at) => setPictures((now) => now.filter((_, i) => i !== at))} />
         <Textarea
           rows={3}
           value={text}
@@ -721,19 +699,7 @@ export function AgentPanel() {
         <ModelChoice disabled={busy} />
         <ContextMeter steps={steps} />
         <div className="flex items-center gap-1.5">
-          <input
-            ref={files}
-            type="file"
-            accept="image/*"
-            multiple
-            hidden
-            aria-label={t("ai.agent.pictureAdd")}
-            onChange={(event) => {
-              void attach([...(event.target.files ?? [])]);
-              event.target.value = "";
-            }}
-          />
-          <IconButton size="sm" label={t("ai.agent.pictureAdd")} icon={<ImagePlus size={14} />} onClick={() => files.current?.click()} />
+          <PictureButton onFiles={(found) => void attach(found)} />
           <div className="mr-auto w-40 min-w-0">
             <Select
               size="sm"

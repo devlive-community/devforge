@@ -105,10 +105,23 @@ fn an_agent_reads_asks_and_writes_through_the_ide() {
     assert_eq!(started.agent_info["name"], "fake");
     let live = agents.session(started.session).expect("live");
 
-    agents.prompt(started.session, "do it").expect("prompt");
+    // A model that is chosen is used again in the next session.
+    assert_eq!(started.models.current.as_deref(), Some("a"));
+    let error = agents
+        .set_model(started.session, "none")
+        .expect_err("unknown");
+    assert_eq!(error.code(), "acp.model-unknown");
+    agents.set_model(started.session, "b").expect("choose");
+    let second = agents.start("fake", &root, None).expect("second");
+    assert_eq!(second.models.current.as_deref(), Some("b"));
+    agents.stop(second.session);
+
+    agents
+        .prompt(started.session, "do it", &[])
+        .expect("prompt");
     assert_eq!(
         agents
-            .prompt(started.session, "again")
+            .prompt(started.session, "again", &[])
             .expect_err("busy")
             .code(),
         "acp.busy"
@@ -134,7 +147,7 @@ fn an_agent_reads_asks_and_writes_through_the_ide() {
     agents.stop(started.session);
     assert_eq!(
         agents
-            .prompt(started.session, "x")
+            .prompt(started.session, "x", &[])
             .expect_err("gone")
             .code(),
         "acp.session-unknown"

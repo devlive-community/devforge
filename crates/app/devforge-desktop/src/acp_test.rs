@@ -58,7 +58,13 @@ fn fake_agent() {
             }
             Some("session/new") => {
                 cwd = message["params"]["cwd"].as_str().unwrap_or("").to_string();
-                json!({ "sessionId": "s1" })
+                json!({ "sessionId": "s1", "configOptions": [{
+                    "id": "llm", "category": "model", "currentValue": "a",
+                    "options": [{ "value": "a", "name": "A" }, { "value": "b", "name": "B" }] }] })
+            }
+            Some("session/set_config_option") => {
+                assert_eq!(message["params"]["configId"], "llm");
+                json!({ "configOptions": [] })
             }
             Some("session/prompt") => {
                 send(

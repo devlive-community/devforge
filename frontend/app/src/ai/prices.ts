@@ -63,6 +63,17 @@ export function moneyText(spent: ReadonlyMap<string, number>, locale: string): s
     .join(" + ");
 }
 
+/** `amount` of the currency with the code `code`, such as `USD`. */
+export function coinText(amount: number, code: string, locale: string): string {
+  const digits = amount > 0 && amount < 0.01 ? { maximumSignificantDigits: 2 } : {};
+  try {
+    return new Intl.NumberFormat(locale, { style: "currency", currency: code, currencyDisplay: "narrowSymbol", ...digits }).format(amount);
+  } catch {
+    // Not a code there is.
+    return `${amount} ${code}`;
+  }
+}
+
 /** The tokens of the requests among `steps`: of all, and of the last task. */
 export function usageOf(steps: readonly Step[]): { last: Tokens; total: Tokens } {
   const none = (): Tokens => ({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0 });

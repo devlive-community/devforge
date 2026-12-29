@@ -6,6 +6,7 @@
 mod accounts;
 mod acp;
 mod ai_acp;
+mod ai_acp_told;
 mod ai_agent;
 mod ai_agent_changes;
 mod ai_background;

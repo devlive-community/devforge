@@ -20,15 +20,15 @@
 //!
 //! Errors: `acp.agent-unknown` (`agent`), `acp.config-invalid` (`agent`, `reason`),
 //! `acp.version-unsupported` (`version`), `acp.auth-required` (`agent`), `acp.session-unknown`,
-//! `acp.busy`, and those of [`crate::acp`].
+//! `acp.busy`, `acp.model-unknown` (`model`), `ai.image-invalid`, and those of [`crate::acp`].
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, Weak};
+use std::sync::{Arc, Mutex, Weak, mpsc};
 use std::time::Duration;
 
-use devforge_ai::AgentMode;
+use devforge_ai::{AgentMode, Picture};
 use devforge_base::{CancellationToken, Error, Result};
 use devforge_protocol::{Endpoint, Router};
 use devforge_refactor::{ChangeSet, FileChange, Operation, TextChange, Undo};
@@ -36,6 +36,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::acp::{self, Incoming, Launch, Peer};
+use crate::ai_acp_told::{self as told, Models, Spent};
 use crate::ai_egress::Egress;
 use crate::ai_ide_tools::protected;
 use crate::ai_installed::{PROGRAMS, Speaks};
@@ -46,7 +47,11 @@ use crate::settings::SettingsService;
 use crate::{ai_claude, ai_codex, ai_history};
 
 pub const AGENTS: &str = "ai.externalAgents";
+/// `{agent: model}`, as chosen in the window.
+const MODELS: &str = "ai.agentModels";
 const SETUP_TIMEOUT: Duration = Duration::from_secs(120);
+/// For what an agent need not answer.
+const ASIDE_TIMEOUT: Duration = Duration::from_secs(20);
 
 /// An agent as the user set it up.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -125,6 +130,19 @@ struct Live {
     next_ask: AtomicU64,
     /// What the session's writes changed, to take back.
     undos: Mutex<Vec<Undo>>,
+    /// Who waits for Claude Code to answer a control request, by its id.
+    controls: Mutex<HashMap<String, mpsc::Sender<Value>>>,
+    models: Mutex<Models>,
+}
+
+/// What an agent tells of itself when its session is made.
+#[derive(Default)]
+struct Opened {
+    info: Value,
+    modes: Value,
+    models: Models,
+    /// Whether it looks at pictures.
+    images: bool,
 }
 
 /// The external agents' sessions.
@@ -189,6 +207,9 @@ pub struct Started {
     pub modes: Value,
     /// What was said and done before, of a conversation taken up again.
     pub history: Vec<Value>,
+    pub models: Models,
+    /// Whether it looks at pictures.
+    pub images: bool,
 }
 
 /// What the IDE says of itself to agents of the Agent Client Protocol.
@@ -421,6 +442,8 @@ impl ExternalAgents {
             asking: Mutex::new(HashMap::new()),
             next_ask: AtomicU64::new(1),
             undos: Mutex::new(Vec::new()),
+            controls: Mutex::default(),
+            models: Mutex::default(),
         });
         lock(&self.live).insert(id, Arc::clone(&live));
         let opened = match speaks {
@@ -432,18 +455,35 @@ impl ExternalAgents {
                 {
                     *lock(&live.replay) = Some(ai_history::claude_updates(&folder, id));
                 }
-                Ok((Value::Null, Value::Null))
+                // One that does not tell offers no choice.
+                let told = Self::request(&live, &json!({ "subtype": "initialize" }));
+                Ok(Opened {
+                    models: told::models_of_claude(&told.unwrap_or_default()),
+                    images: true,
+                    ..Opened::default()
+                })
             }
             Speaks::Codex => self.open_codex(&live, resume),
         };
         match opened {
-            Ok((agent_info, modes)) => Ok(Started {
-                session: id,
-                agent: agent.to_string(),
-                agent_info,
-                modes,
-                history: lock(&live.replay).take().unwrap_or_default(),
-            }),
+            Ok(opened) => {
+                *lock(&live.models) = opened.models;
+                let chosen = self.settings.settings().get(MODELS);
+                if let Some(model) = chosen.as_ref().and_then(|all| all[agent].as_str()) {
+                    // One it no longer has leaves its own.
+                    let _ = Self::choose(&live, model);
+                }
+                let models = lock(&live.models).clone();
+                Ok(Started {
+                    session: id,
+                    agent: agent.to_string(),
+                    agent_info: opened.info,
+                    modes: opened.modes,
+                    history: lock(&live.replay).take().unwrap_or_default(),
+                    models,
+                    images: opened.images,
+                })
+            }
             Err(error) => {
                 lock(&self.live).remove(&id);
                 peer.stop();
@@ -453,7 +493,7 @@ impl ExternalAgents {
     }
 
     /// Initializes the connection and makes the agent's session.
-    fn open(&self, agent: &str, live: &Live, resume: Option<&str>) -> Result<(Value, Value)> {
+    fn open(&self, agent: &str, live: &Live, resume: Option<&str>) -> Result<Opened> {
         let none = CancellationToken::new();
         let init = live
             .peer
@@ -485,11 +525,16 @@ impl ExternalAgents {
             .or(resume)
             .ok_or_else(|| Error::new("acp.error").with("reason", "no session id"))?;
         *lock(&live.remote) = Some(remote.to_string());
-        Ok((init["agentInfo"].clone(), made["modes"].clone()))
+        Ok(Opened {
+            info: init["agentInfo"].clone(),
+            modes: made["modes"].clone(),
+            models: told::models_of_acp(&made),
+            images: init["agentCapabilities"]["promptCapabilities"]["image"] == true,
+        })
     }
 
     /// Initializes Codex's app server and starts a thread, with the user's own configuration.
-    fn open_codex(&self, live: &Live, resume: Option<&str>) -> Result<(Value, Value)> {
+    fn open_codex(&self, live: &Live, resume: Option<&str>) -> Result<Opened> {
         let none = CancellationToken::new();
         let ask = |method: &str, params: Value| {
             live.peer
@@ -520,7 +565,92 @@ impl ExternalAgents {
             .as_str()
             .ok_or_else(|| Error::new("acp.error").with("reason", "no thread id"))?;
         *lock(&live.remote) = Some(thread.to_string());
-        Ok((Value::Null, Value::Null))
+        let list = live
+            .peer
+            .request("model/list", json!({}), Some(ASIDE_TIMEOUT), &none);
+        Ok(Opened {
+            models: told::models_of_codex(&list.unwrap_or_default(), &made["model"]),
+            images: true,
+            ..Opened::default()
+        })
+    }
+
+    /// Asks Claude Code something of its program, and waits for the answer.
+    fn request(live: &Live, request: &Value) -> Result<Value> {
+        let id = format!("ask-{}", live.next_ask.fetch_add(1, Ordering::Relaxed));
+        let (tell, told) = mpsc::channel();
+        lock(&live.controls).insert(id.clone(), tell);
+        live.peer.write(&json!({
+            "type": "control_request", "request_id": id, "request": request,
+        }))?;
+        let answer = told.recv_timeout(ASIDE_TIMEOUT);
+        lock(&live.controls).remove(&id);
+        let answer = answer
+            .map_err(|_| Error::new("acp.timeout").with("seconds", ASIDE_TIMEOUT.as_secs()))?;
+        if answer["subtype"] == "success" {
+            return Ok(answer["response"].clone());
+        }
+        let reason = answer["error"].as_str().unwrap_or("no answer");
+        Err(Error::new("acp.error").with("reason", reason))
+    }
+
+    /// Has the session `live` go on with `model`, one of those it offers.
+    fn choose(live: &Live, model: &str) -> Result<()> {
+        let (current, option) = {
+            let models = lock(&live.models);
+            if !models.list.iter().any(|one| one.id == model) {
+                return Err(Error::new("acp.model-unknown").with("model", model));
+            }
+            (models.current.clone(), models.option.clone())
+        };
+        if current.as_deref() == Some(model) {
+            return Ok(());
+        }
+        let remote = lock(&live.remote).clone().unwrap_or_default();
+        match (live.speaks, option) {
+            (Speaks::Claude, _) => {
+                Self::request(live, &json!({ "subtype": "set_model", "model": model }))?;
+            }
+            // It goes along with each turn.
+            (Speaks::Codex, _) => {}
+            (Speaks::Acp, option) => {
+                let (method, params) = match option {
+                    Some(option) => (
+                        "session/set_config_option",
+                        json!({ "sessionId": remote, "configId": option, "value": model }),
+                    ),
+                    None => (
+                        "session/set_model",
+                        json!({ "sessionId": remote, "modelId": model }),
+                    ),
+                };
+                let none = CancellationToken::new();
+                live.peer
+                    .request(method, params, Some(ASIDE_TIMEOUT), &none)?;
+            }
+        }
+        lock(&live.models).current = Some(model.to_string());
+        Ok(())
+    }
+
+    /// Has session `id` go on with `model`, and those to come with its agent start with it.
+    /// Errors: `acp.model-unknown` (`model`).
+    pub fn set_model(&self, id: u64, model: &str) -> Result<()> {
+        let live = self.session(id)?;
+        Self::choose(&live, model)?;
+        let mut chosen = self.settings.settings().get(MODELS).unwrap_or_default();
+        if !chosen.is_object() {
+            chosen = json!({});
+        }
+        chosen[&live.agent] = model.into();
+        self.settings.set(MODELS, chosen)
+    }
+
+    fn spent(&self, id: u64, spent: Option<Spent>) {
+        if let Some(spent) = spent {
+            self.listeners
+                .notify("aiAcp/usage", json!({ "session": id, "usage": spent }));
+        }
     }
 
     /// Tells the window that the turn of session `id` is over.
@@ -544,20 +674,22 @@ impl ExternalAgents {
         self.listeners.notify("aiAcp/done", done);
     }
 
-    /// Sends the user's `text` to session `id`; what the agent does comes as events, and
+    /// Sends the user's `text` with `images` to session `id`; what the agent does comes as events, and
     /// `aiAcp/done` when its turn ends.
-    pub fn prompt(self: &Arc<Self>, id: u64, text: &str) -> Result<()> {
+    pub fn prompt(self: &Arc<Self>, id: u64, text: &str, images: &[Picture]) -> Result<()> {
+        crate::ai_agent::fit(images)?;
         let live = self.session(id)?;
         if live.busy.swap(true, Ordering::SeqCst) {
             return Err(Error::new("acp.busy"));
         }
         live.stopped.store(false, Ordering::SeqCst);
         let remote = lock(&live.remote).clone().unwrap_or_default();
+        let content = told::content(live.speaks, text, images);
         let sent = match live.speaks {
             Speaks::Acp => Ok(()),
             Speaks::Claude => live.peer.write(&json!({
                 "type": "user",
-                "message": { "role": "user", "content": [{ "type": "text", "text": text }] },
+                "message": { "role": "user", "content": content },
                 "parent_tool_use_id": null,
                 "session_id": "",
             })),
@@ -565,7 +697,11 @@ impl ExternalAgents {
                 .peer
                 .request(
                     "turn/start",
-                    json!({ "threadId": remote, "input": [{ "type": "text", "text": text }] }),
+                    json!({
+                        "threadId": remote,
+                        "input": content,
+                        "model": lock(&live.models).current,
+                    }),
                     Some(SETUP_TIMEOUT),
                     &CancellationToken::new(),
                 )
@@ -585,14 +721,13 @@ impl ExternalAgents {
             return Ok(());
         }
         let this = Arc::clone(self);
-        let text = text.to_string();
         std::thread::Builder::new()
             .name("acp-prompt".into())
             .spawn(move || {
                 // The agent ends its turn itself, also when it is cancelled.
                 let answer = live.peer.request(
                     "session/prompt",
-                    json!({ "sessionId": remote, "prompt": [{ "type": "text", "text": text }] }),
+                    json!({ "sessionId": remote, "prompt": content }),
                     None,
                     &CancellationToken::new(),
                 );
@@ -801,6 +936,14 @@ impl ExternalAgents {
 
     /// A line of Claude Code.
     fn claude(&self, id: u64, live: &Live, message: &Value) {
+        if message["type"] == "control_response" {
+            let answer = &message["response"];
+            let asked = answer["request_id"].as_str().unwrap_or_default();
+            if let Some(tell) = lock(&live.controls).remove(asked) {
+                let _ = tell.send(answer.clone());
+            }
+            return;
+        }
         let request = &message["request"];
         if message["type"] == "control_request" {
             if request["subtype"] != "can_use_tool" {
@@ -845,12 +988,17 @@ impl ExternalAgents {
             self.note(id, live, call, failed);
         }
         if let Some(done) = ai_claude::done(message) {
+            self.spent(id, told::spent_of_claude(message));
             self.finish(id, live, done);
         }
     }
 
     /// A notification of Codex.
     fn codex(&self, id: u64, live: &Live, method: &str, params: &Value) {
+        if method == "thread/tokenUsage/updated" {
+            self.spent(id, told::spent_of_codex(params));
+            return;
+        }
         let item = &params["item"];
         let call = item["id"].as_str().unwrap_or_default();
         let files = ai_codex::edited(item);
@@ -904,6 +1052,10 @@ impl ExternalAgents {
                 if live.speaks == Speaks::Codex {
                     self.codex(id, &live, &method, &params);
                 } else if method == "session/update" {
+                    if let Some(spent) = told::spent_of_acp(&params["update"]) {
+                        self.spent(id, Some(spent));
+                        return;
+                    }
                     if let Some(replay) = lock(&live.replay).as_mut() {
                         replay.push(params["update"].clone());
                         return;
@@ -980,6 +1132,7 @@ impl ExternalAgents {
             },
             Incoming::Closed => {
                 lock(&self.live).remove(&id);
+                lock(&live.controls).clear();
                 self.listeners.notify(
                     "aiAcp/closed",
                     json!({ "session": id, "agent": live.agent }),
@@ -1080,6 +1233,14 @@ struct StartParams {
 struct PromptParams {
     session: u64,
     text: String,
+    #[serde(default)]
+    images: Vec<Picture>,
+}
+
+#[derive(Debug, Deserialize)]
+struct ModelParams {
+    session: u64,
+    model: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -1117,7 +1278,13 @@ pub fn serve(agents: &Arc<ExternalAgents>, router: &mut Router) -> Result<()> {
     let this = Arc::clone(agents);
     router.request("aiAcp/prompt", move |params, _context| {
         let params: PromptParams = from_value(params)?;
-        this.prompt(params.session, &params.text)?;
+        this.prompt(params.session, &params.text, &params.images)?;
+        Ok(Value::Null)
+    })?;
+    let this = Arc::clone(agents);
+    router.request("aiAcp/model", move |params, _context| {
+        let params: ModelParams = from_value(params)?;
+        this.set_model(params.session, &params.model)?;
         Ok(Value::Null)
     })?;
     let this = Arc::clone(agents);

@@ -912,6 +912,7 @@
       "config-invalid": "The external agent {agent} is not set up right: {reason}",
       "version-unsupported": "The external agent speaks protocol version {version}, which DevForge does not",
       "auth-required": "The external agent {agent} needs you to sign in first: sign in with its own command, then start it again",
+      "model-unknown": "The agent does not offer the model {model}",
       "session-unknown": "That external agent session has ended",
       "busy": "The external agent is still working on the last task",
       "error": "The external agent answered with an error: {reason}",
@@ -1636,6 +1637,7 @@
       "claudeProgram": "Claude Code",
       "codexProgram": "Codex",
       "opencodeProgram": "OpenCode",
+      "agentModels": "Models of the agents installed",
       "agentHistory": "Read the agents’ earlier conversations",
       "agentHistoryHint": "Lists what you said with these agents in this project before, also outside DevForge, to take it up again in the Agent window. They are read from where each agent keeps them on this computer.",
       "agentProgramHint": "The program on this computer the Agent window works with: found by itself, or the one you choose. It uses its own account and quota, and reads files by itself, so the AI ignore list does not hold for it.",
@@ -2764,7 +2766,21 @@
       "unanswered": "Not answered"
     },
     "acp": {
+      "model": {
+        "title": "Model",
+        "choose": "Choose a model",
+        "search": "Search models",
+        "none": "This agent does not tell which models it has",
+        "unmatched": "No model has these words"
+      },
+      "usage": {
+        "tokens": "{input} tokens in, {output} out",
+        "context": "Context {used} of {size}",
+        "hint": "Of this session, as the agent tells it. With a subscription, the cost is not what you pay."
+      },
       "history": {
+        "search": "Search by title",
+        "unmatched": "No conversation has these words",
         "open": "Earlier conversations",
         "allow": "Allow reading earlier conversations…",
         "none": "No earlier conversations in this project"

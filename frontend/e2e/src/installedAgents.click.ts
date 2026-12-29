@@ -23,7 +23,14 @@ const resumed = process.argv.includes("--resume");
 const said = (text) => say({ type: "stream_event", parent_tool_use_id: null, event: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text } } });
 const result = (more) => say({ type: "result", subtype: "success", is_error: false, result: "", ...more });
 let turn = 0;
+let model = "default";
 lines((m) => {
+  const control = (response) => say({ type: "control_response", response: { subtype: "success", request_id: m.request_id, response } });
+  if (m.request?.subtype === "initialize") return control({ models: [{ value: "default", displayName: "Default", description: "" }, { value: "small", displayName: "Small", description: "Fast answers" }] });
+  if (m.request?.subtype === "set_model") {
+    model = m.request.model;
+    return control({});
+  }
   if (m.type === "control_response") return waiting.get(m.response.request_id)?.(m.response.response);
   if (m.type === "control_request" && m.request.subtype === "interrupt") {
     say({ type: "control_response", response: { subtype: "success", request_id: m.request_id } });
@@ -32,6 +39,11 @@ lines((m) => {
   if (m.type !== "user") return;
   if (resumed) return result(said("Going on with " + process.argv.at(-1)));
   turn += 1;
+  if (m.message.content.at(-1).text === "Look") {
+    turn -= 1;
+    said(model + " sees " + m.message.content[0].source.media_type);
+    return result({ total_cost_usd: 0.25, modelUsage: { small: { inputTokens: 1200, outputTokens: 34 } } });
+  }
   if (m.message.content === "Ask me" || m.message.content?.[0]?.text === "Ask me") {
     const input = { questions: [{ question: "Which color?", header: "Color", multiSelect: false, options: [{ label: "Red", description: "Warm" }, { label: "Blue", description: "Cold" }] }] };
     waiting.set("q1", (answer) => result(said("You said " + answer.updatedInput.answers["Which color?"])));
@@ -69,9 +81,12 @@ lines((m) => {
     const items = [{ type: "userMessage", id: "a", content: [{ type: "text", text: "Count the tests" }] }, { type: "agentMessage", id: "b", text: "There are twelve." }];
     return answer({ thread: { id: m.params.threadId, turns: [{ id: "t0", items }] } });
   }
+  if (m.method === "model/list") return answer({ data: [{ model: "big", displayName: "Big", isDefault: true }, { model: "tiny", displayName: "Tiny" }] });
   if (m.method === "thread/start") return answer({ thread: { id: "th" } });
   if (m.method === "turn/start") {
     answer({ turn: { id: "tu", status: "inProgress", items: [] } });
+    note("item/agentMessage/delta", { itemId: "m0", delta: "Using " + m.params.model + ". " });
+    note("thread/tokenUsage/updated", { tokenUsage: { total: { inputTokens: 500, outputTokens: 5 }, last: { totalTokens: 300 }, modelContextWindow: 1000 } });
     note("turn/plan/updated", { plan: [{ step: "Write new.txt", status: "inProgress" }] });
     const item = { type: "fileChange", id: "f1", status: "inProgress", changes: [{ path: cwd + "/new.txt", kind: { type: "add" }, diff: "new" }] };
     note("item/started", { item });
@@ -86,6 +101,8 @@ lines((m) => {
   }
 });
 `;
+
+const DOT = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 
 test("installed agents work in the project, ask, and their changes can be taken back", { skip: process.platform === "win32" }, async () => {
   const programs = mkdtempSync(join(tmpdir(), "devforge-agents-"));
@@ -132,6 +149,17 @@ test("installed agents work in the project, ask, and their changes can be taken 
     await card.getByRole("radio", { name: "Blue" }).click();
     await card.getByRole("button", { name: "Answer", exact: true }).click();
     await page.getByText("You said Blue").waitFor();
+    // Another model is used at once, also for a picture; what it took is told.
+    const pick = async (name: string) => {
+      await page.getByRole("button", { name: "Model", exact: true }).click();
+      await page.getByRole("option", { name, exact: true }).click();
+    };
+    await pick("Small");
+    await page.locator('input[type="file"]').setInputFiles({ name: "dot.png", mimeType: "image/png", buffer: Buffer.from(DOT, "base64") });
+    await page.getByRole("list", { name: "Pictures that go along" }).waitFor();
+    await send("Look");
+    await page.getByText("small sees image/png").waitFor();
+    await page.getByText("1.2K tokens in, 34 out · $0.25").waitFor();
     await send("Change a.txt");
     await page.getByText("I will change it.").waitFor();
     await page.getByRole("button", { name: "Always allow" }).waitFor();
@@ -152,7 +180,10 @@ test("installed agents work in the project, ask, and their changes can be taken 
     await page.getByText("Out of credits").waitFor();
 
     await choose("Codex");
+    await pick("Tiny");
     await send("Make new.txt");
+    await page.getByText("Using tiny.").waitFor();
+    await page.getByText("Context 300 of 1K").waitFor();
     await page.getByText("Write new.txt").waitFor();
     await page.getByRole("button", { name: "Allow", exact: true }).click();
     await page.getByText("Wrote it.").waitFor();
@@ -173,13 +204,16 @@ test("installed agents work in the project, ask, and their changes can be taken 
     await settings.getByRole("button", { name: "Close" }).click();
     await settings.waitFor({ state: "hidden" });
     await history.click();
-    await page.getByRole("menuitem", { name: "Tidy the readme" }).click();
+    await page.getByRole("textbox", { name: "Search by title" }).fill("nothing like it");
+    await page.getByText("No conversation has these words").waitFor();
+    await page.getByRole("textbox", { name: "Search by title" }).fill("readme");
+    await page.getByRole("option", { name: "Tidy the readme" }).click();
     await page.getByText("It is tidy now.").waitFor();
     await send("And now?");
     await page.getByText("Going on with 11-22").waitFor();
     await choose("Codex");
     await history.click();
-    await page.getByRole("menuitem", { name: "Count the tests" }).click();
+    await page.getByRole("option", { name: "Count the tests" }).click();
     await page.getByText("There are twelve.").waitFor();
   } finally {
     await app.close();

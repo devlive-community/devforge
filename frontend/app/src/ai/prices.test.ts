@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { Step } from "./agentModel.ts";
-import { amountOf, moneyText, pricesOf, spentOn, usageOf } from "./prices.ts";
+import { coinText, amountOf, moneyText, pricesOf, spentOn, usageOf } from "./prices.ts";
 
 const tokens = (input: number, output: number, cacheRead = 0) => ({ input, output, cacheRead, cacheWrite: 0 });
 const request = (provider: string | undefined, model: string, usage: ReturnType<typeof tokens>): Step => ({ kind: "request", model, ms: 1, usage, ...(provider ? { provider } : {}) });
@@ -26,4 +26,10 @@ test("the tokens of the last task are told from all", () => {
   const started: Step = { kind: "started", model: "m", context: 1, compactAt: 1 };
   const used = usageOf([started, request("a", "m", tokens(5, 1)), started, request("a", "m", tokens(7, 2, 3))]);
   assert.deepEqual(used, { last: tokens(7, 2, 3), total: tokens(12, 3, 3) });
+});
+
+test("money is written by the code of its currency", () => {
+  assert.equal(coinText(0.25, "USD", "en"), "$0.25");
+  assert.equal(coinText(0.0012, "USD", "en"), "$0.0012");
+  assert.equal(coinText(2, "credits", "en"), "2 credits");
 });

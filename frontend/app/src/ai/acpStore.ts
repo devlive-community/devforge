@@ -8,6 +8,7 @@ import { create } from "zustand";
 import { core } from "../dfp.ts";
 import { errorText } from "../errors.ts";
 import { applyUpdate, settle, type Item, type Update } from "./acpModel.ts";
+import type { Picture } from "./images.ts";
 import { tell } from "./notice.ts";
 import type { Question } from "./questions.ts";
 import { call, workspace } from "./store.ts";
@@ -32,6 +33,22 @@ export interface Agent {
   name: string;
 }
 
+/** The models an agent offers, and the one it uses. */
+export interface Models {
+  current: string | null;
+  list: { id: string; name: string; description?: string }[];
+}
+
+/** What a session took so far, as far as its agent tells. */
+export interface Usage {
+  input?: number;
+  output?: number;
+  used?: number;
+  size?: number;
+  cost?: number;
+  currency?: string;
+}
+
 /** What goes on with one agent; its transcript stays when its session ends. */
 export interface Talk {
   session: number | null;
@@ -43,9 +60,13 @@ export interface Talk {
   permissions: Permission[];
   /** Files the session changed, relative to the workspace, and whether that can be taken back. */
   changed: Record<string, boolean>;
+  models: Models;
+  /** Whether it looks at pictures; so until it says otherwise. */
+  images: boolean;
+  usage: Usage | null;
 }
 
-const NONE: Talk = { session: null, title: null, starting: false, busy: false, items: [], permissions: [], changed: {} };
+const NONE: Talk = { session: null, title: null, starting: false, busy: false, items: [], permissions: [], changed: {}, models: { current: null, list: [] }, images: true, usage: null };
 
 interface AcpStore {
   loaded: boolean;
@@ -102,6 +123,10 @@ export async function loadAcp(): Promise<void> {
       const { session, ...permission } = params as { session: number } & Permission;
       if (hear(session, (talk) => ({ permissions: [...talk.permissions, permission] }))) void tell("waiting", nameOf(session));
     });
+    client.subscribe("aiAcp/usage", (params) => {
+      const { session, usage } = params as { session: number; usage: Usage };
+      hear(session, () => ({ usage }));
+    });
     client.subscribe("aiAcp/changed", (params) => {
       const { session, path, kept } = params as { session: number; path: string; kept: boolean };
       hear(session, (talk) => ({ changed: { ...talk.changed, [path]: kept && (talk.changed[path] ?? true) } }));
@@ -130,11 +155,16 @@ async function start(agent: string, resume?: string): Promise<number | null> {
   const root = workspace();
   if (root === null) return null;
   change(agent, () => ({ ...NONE, starting: true }));
-  const started = await attempt<{ session: number; history: Update[]; agentInfo: { title?: string; name?: string } | null }>("aiAcp/start", { agent, workspace: root, resume });
+  const started = await attempt<{ session: number; history: Update[]; agentInfo: { title?: string; name?: string } | null; models: Models; images: boolean }>("aiAcp/start", {
+    agent,
+    workspace: root,
+    resume,
+  });
   change(agent, () => ({
     starting: false,
     session: started?.session ?? null,
     items: settle((started?.history ?? []).reduce(applyUpdate, [])),
+    ...(started ? { models: started.models, images: started.images } : {}),
     title: started?.agentInfo?.title ?? started?.agentInfo?.name ?? null,
   }));
   return started?.session ?? null;
@@ -160,15 +190,28 @@ export async function resumeAcp(agent: string, id: string): Promise<void> {
   await start(agent, id);
 }
 
-/** Sends `text` to `agent`, starting it first when it does not run. */
-export async function promptAcp(agent: string, text: string): Promise<boolean> {
+/** The models `agent` offers, starting it first when it does not run; undefined when it cannot. */
+export async function modelsOf(agent: string): Promise<Models | undefined> {
+  if (talkOf(useAcp.getState(), agent).session === null && (await start(agent)) === null) return undefined;
+  return talkOf(useAcp.getState(), agent).models;
+}
+
+/** Has `agent` go on with `model`, now and in the sessions to come. */
+export async function chooseModel(agent: string, model: string): Promise<void> {
+  const { session } = talkOf(useAcp.getState(), agent);
+  if (session === null || (await attempt("aiAcp/model", { session, model })) === undefined) return;
+  change(agent, ({ models }) => ({ models: { ...models, current: model } }));
+}
+
+/** Sends `text` with `images` to `agent`, starting it first when it does not run. */
+export async function promptAcp(agent: string, text: string, images: Picture[] = []): Promise<boolean> {
   const session = talkOf(useAcp.getState(), agent).session ?? (await start(agent));
   if (session === null) return false;
   // It reads the files on the disk.
   await call("actions/run", { id: "platform.saveAll" }).catch(() => undefined);
   const { items } = talkOf(useAcp.getState(), agent);
-  change(agent, () => ({ busy: true, items: [...items, { kind: "user", text }] }));
-  const sent = await attempt("aiAcp/prompt", { session, text });
+  change(agent, () => ({ busy: true, items: [...items, { kind: "user", text, pictures: images }] }));
+  const sent = await attempt("aiAcp/prompt", { session, text, images });
   if (sent === undefined) change(agent, () => ({ busy: false, items }));
   return sent !== undefined;
 }

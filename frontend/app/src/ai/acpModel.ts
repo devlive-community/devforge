@@ -2,6 +2,8 @@
 // notifications: messages and thoughts joined from their chunks, tool calls kept up to date,
 // and the agent's plan.
 
+import type { Picture } from "./images.ts";
+
 export interface ToolContent {
   type: "content" | "diff" | "terminal";
   content?: { type: string; text?: string };
@@ -11,7 +13,7 @@ export interface ToolContent {
 }
 
 export type Item =
-  | { kind: "user"; text: string }
+  | { kind: "user"; text: string; pictures?: Picture[] }
   | { kind: "message"; id: string | null; text: string; thought: boolean }
   | {
       kind: "tool";
