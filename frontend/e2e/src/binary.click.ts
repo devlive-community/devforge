@@ -14,7 +14,7 @@ function data(): Buffer {
 }
 
 test("a file that is not text shows its bytes, and is searched", async () => {
-  const app = await open({ "a.txt": "one\n" });
+  const app = await open({ "a.txt": "one\n" }, { settings: { "editor.fileTypes": { ".bin": "bytes" } } });
   const { page, project } = app;
   try {
     writeFileSync(join(project, "data.bin"), data());
@@ -56,7 +56,7 @@ test("a file that is not text shows its bytes, and is searched", async () => {
 });
 
 test("a file of several gigabytes opens at once, up to its last byte", async () => {
-  const app = await open({ "a.txt": "one\n" });
+  const app = await open({ "a.txt": "one\n" }, { settings: { "editor.fileTypes": { ".bin": "bytes" } } });
   const { page, project } = app;
   try {
     const size = 3 * 1024 ** 3;
@@ -79,15 +79,15 @@ test("a file of several gigabytes opens at once, up to its last byte", async () 
 });
 
 test("without a viewer it says so, and shows the text when asked", async () => {
-  const app = await open({ "data.bin": "one\0two\n" }, { without: ["hex"] });
+  const app = await open({ "data": "one\0two\n" }, { without: ["hex"] });
   const { page } = app;
   try {
-    await page.getByRole("treeitem", { name: "data.bin" }).dblclick();
+    await page.getByRole("treeitem", { name: "data" }).dblclick();
     await page.getByText("This is not a text file").waitFor();
     await page.getByText("It has 8 bytes.").waitFor();
     await page.getByRole("button", { name: "Open as text" }).click();
     await page.locator(".cm-content").getByText("two").waitFor();
-    assert.equal(await page.getByRole("tab", { name: "data.bin" }).count(), 1);
+    assert.equal(await page.getByRole("tab", { name: "data" }).count(), 1);
   } finally {
     await app.close();
   }

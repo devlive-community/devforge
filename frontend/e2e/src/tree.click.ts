@@ -90,6 +90,9 @@ test("several files are selected, copied, cut, pasted and deleted together", asy
     await until("the copy is there", () => there("a-copy.txt"));
     assert.equal(readFileSync(join(app.project, "a-copy.txt"), "utf8"), "a\n");
     await page.getByRole("tab", { name: /a-copy\.txt/ }).waitFor();
+    // Its row moves those below, and its editor takes the focus.
+    await row("a-copy.txt").waitFor();
+    await page.locator(".cm-editor.cm-focused").waitFor();
 
     await row("d.txt").click();
     await page.keyboard.press(`${MOD}+x`);
@@ -100,6 +103,7 @@ test("several files are selected, copied, cut, pasted and deleted together", asy
     // The menu acts on all that is selected, and asks once for all.
     await row("b.txt").click();
     await page.keyboard.press("Shift+ArrowDown");
+    await page.getByRole("treeitem", { selected: true }).nth(1).waitFor();
     assert.deepEqual(await selected(), ["b.txt", "c.txt"]);
     await row("b.txt").click({ button: "right" });
     assert.equal(await page.getByRole("menuitem", { name: "Rename…" }).count(), 0);
