@@ -86,6 +86,7 @@ targets = [
   { plugin = "org.devlive.devforge.dev-tools", version = ">=0.1.0, <1.0.0", file = "translations/dev-tools.json" },
   { plugin = "org.devlive.devforge.logs", version = ">=0.1.0, <1.0.0", file = "translations/logs.json" },
   { plugin = "org.devlive.devforge.scripts", version = ">=0.1.0, <1.0.0", file = "translations/scripts.json" },
+  { plugin = "org.devlive.devforge.project-insight", version = ">=0.1.0, <1.0.0", file = "translations/project-insight.json" },
   { plugin = "org.devlive.devforge.protobuf", version = ">=0.1.0, <1.0.0", file = "translations/protobuf.json" },
   { plugin = "org.devlive.devforge.graphql", version = ">=0.1.0, <1.0.0", file = "translations/graphql.json" },
   { plugin = "org.devlive.devforge.toml", version = ">=0.1.0, <1.0.0", file = "translations/toml.json" },
