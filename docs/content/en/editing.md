@@ -340,7 +340,7 @@ The agent uses the model the AI settings name for it. Below the text box you can
 
 Services do not say what a token costs. Enter the prices of a model under **Settings → AI → Prices of models**, and the line shows about what the session cost. Sessions started with an earlier version may show nothing.
 
-The line below the model shows how full its context is. Click it to set the size yourself under **Settings → AI → Context size of models**, for example when your service does not tell it; before it is full, the conversation is summarized.
+The line below the model shows how full its context is. Click it to set the size yourself under **Settings → AI → Context size of models**, for example when your service does not tell it; before it is full, the conversation is summarized. A size you set counts at once, for a task that is running too.
 
 Calls, sub-agents and the whole task show how long they run. The **Trace** button above the session lists every request to the model, call and sub-agent of a task, with its tokens and how long it took.
 
@@ -375,12 +375,13 @@ Drag a file or folder from the project view, or an editor tab, onto the text box
 
 In the AI Agent you can also drop pictures and text files of up to 256 KB from outside DevForge. Their text goes to the model with your message.
 
-Type `/` in the text box for what is asked often. Every project has `/explain`, `/fix`, `/init` (writes `AGENTS.md`), `/review`, and `/test`. Keep your own in the project; one of the same name takes the place of a built-in one:
+Type `/` in the text box for what is asked often. Every project has `/explain`, `/fix`, `/init` (writes `AGENTS.md`), `/investigate` (has several agents look into it side by side), `/review`, and `/test`. Keep your own in the project; one of the same name takes the place of a built-in one:
 
 - A **command** is a file `commands/<name>.md` in the agent's folder. `/<name> words` stands for its text; `$ARGUMENTS` in it is replaced by the words.
 - A **skill** is a file `skills/<name>/SKILL.md` there that explains how to do something, such as making a release. The agent is told what each skill is about and reads the one a task needs by itself; `/<name>` gives it one directly.
+- An **agent** is a file `agents/<name>.md` there that says how one kind of question is to be looked into, such as security or performance. The AI Agent has it answer such questions, several at the same time if need be, without your asking for it; `/<name> words` has it look into the words. It only reads, and uses the model of the session. Files made for Claude Code work too: their `tools` and `model` lines are left aside.
 
-Both may begin with a line `description: …` between two lines of `---`. Neither can allow the agent more than the mode does.
+All may begin with a line `description: …` between two lines of `---`. None can allow the agent more than the mode does.
 
 ### Pictures and the web
 
