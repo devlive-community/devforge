@@ -3,6 +3,7 @@
 //! A single line can opt out of a rule with the marker `df-allow: <rule-id> <reason>`
 //! (inside a comment). The reason is mandatory so every exception is explained.
 
+mod core_languages;
 mod forbidden_words;
 mod inline_tests;
 mod layer_deps;
@@ -90,6 +91,7 @@ pub fn scan_repository() -> Result<Vec<Violation>, String> {
     violations.extend(plugin_independence::check(&files));
     violations.extend(plugin_texts::check(&files));
     violations.extend(server_told::check(&files));
+    violations.extend(core_languages::check(&files));
     violations.extend(layer_deps::check(&root)?);
     Ok(violations)
 }
