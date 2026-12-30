@@ -1,7 +1,9 @@
 //! Confines the commands the agent runs: they write only in the project, in the system's
 //! temporary folders and in the build tools' caches and, with [`Sandbox::Offline`], reach
 //! nothing but this computer. macOS confines them with Seatbelt, Linux with bubblewrap; where
-//! there is neither, a command that should be confined does not run at all.
+//! there is neither, a command that should be confined does not run at all. On Windows
+//! (`ai_confined`) only writing can be confined: there [`Sandbox::Project`] works, without the
+//! next paragraph, and what closes the network does not.
 //!
 //! Nor do they read the keys and passwords kept in the home folder ([`SECRETS`]): what a command
 //! reads, the model may be told.
@@ -23,6 +25,11 @@ use devforge_base::{Error, Result};
 pub fn note(sandbox: Sandbox) -> &'static str {
     match sandbox {
         Sandbox::Off => "",
+        Sandbox::Project if cfg!(windows) => {
+            "\nCommands are confined: they can write only in the project (not to .git\\hooks and \
+             .git\\config), in %TEMP% and in build caches. If this failed because of that, tell \
+             the user, who can change it in the settings; do not work around it."
+        }
         Sandbox::Project => {
             "\nCommands are confined: they can write only in the project (not to .git/hooks and \
              .git/config), and cannot use Docker or read \
@@ -100,6 +107,11 @@ const CACHES: &[&str] = &[
     ".local/share/pnpm/store",
     "go/pkg/mod",
     "go/pkg/sumdb",
+    ".nuget/packages",
+    "AppData/Local/go-build",
+    "AppData/Local/npm-cache",
+    "AppData/Local/pip/cache",
+    "AppData/Local/pnpm/store",
     "Library/Caches",
     "Library/pnpm/store",
 ];
@@ -123,10 +135,15 @@ fn repository_of(root: &Path) -> Option<PathBuf> {
     (real && known == std::fs::canonicalize(root.join(".git")).ok()?).then_some(common)
 }
 
+fn home() -> Option<PathBuf> {
+    let name = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
+    std::env::var_os(name).map(PathBuf::from)
+}
+
 impl Places {
     /// Those for the project at `root`, with the folders `temporary` and what `home` has.
     fn new(root: &Path, temporary: &[PathBuf], home: Option<&Path>) -> Self {
-        let real = |path: &Path| std::fs::canonicalize(path).ok();
+        let real = |path: &Path| devforge_base::path::canonical(path).ok();
         let project = real(root).unwrap_or_else(|| root.to_path_buf());
         let mut places = Self::default();
         let git = project.join(".git");
@@ -176,17 +193,18 @@ impl Places {
         places
     }
 
+    #[cfg_attr(windows, allow(dead_code))]
     fn of(root: &Path) -> Self {
         let mut temporary = vec![std::env::temp_dir(), PathBuf::from("/tmp")];
         if cfg!(target_os = "macos") {
             // The user's own cache lies beside the temporary folder.
             temporary.push(std::env::temp_dir().join("../C"));
         }
-        let home = std::env::var_os("HOME").map(PathBuf::from);
-        Self::new(root, &temporary, home.as_deref())
+        Self::new(root, &temporary, home().as_deref())
     }
 
     /// The Seatbelt profile; the last rule that fits wins.
+    #[cfg_attr(windows, allow(dead_code))]
     fn profile(&self, sandbox: Sandbox) -> String {
         let quoted = |path: &PathBuf| {
             let text = path.display().to_string();
@@ -254,6 +272,7 @@ impl Places {
     }
 
     /// The arguments of bubblewrap, up to the command.
+    #[cfg_attr(windows, allow(dead_code))]
     fn wrapping(&self, sandbox: Sandbox) -> Vec<String> {
         let mut arguments: Vec<String> = ["--die-with-parent", "--ro-bind", "/", "/"]
             .map(String::from)
@@ -301,6 +320,13 @@ const ENV: &str = "/usr/bin/env";
 /// What is confined of the command line `program` with `arguments`, for people to read; none
 /// when it confines nothing.
 pub fn confined<'a>(program: &str, arguments: &'a [String]) -> Option<&'a [String]> {
+    #[cfg(windows)]
+    if arguments
+        .first()
+        .is_some_and(|a| a == crate::ai_confined::FLAG)
+    {
+        return arguments.get(3..);
+    }
     let from = match program {
         SEATBELT => 2,
         BUBBLEWRAP => arguments.iter().position(|a| a == "--")? + 1,
@@ -325,6 +351,7 @@ pub fn confined<'a>(program: &str, arguments: &'a [String]) -> Option<&'a [Strin
 
 /// Whether bubblewrap may confine as `sandbox` says: some systems have it installed and do not
 /// let it, and then every command would fail. Tried once with each `wrapping`.
+#[cfg_attr(windows, allow(dead_code))]
 fn bubblewrap_works(wrapping: &[String]) -> bool {
     static TRIED: Mutex<BTreeMap<Vec<String>, bool>> = Mutex::new(BTreeMap::new());
     let mut tried = TRIED.lock().unwrap_or_else(PoisonError::into_inner);
@@ -352,6 +379,9 @@ fn bubblewrap_works(wrapping: &[String]) -> bool {
 
 /// Whether commands in the project at `root` can be confined on this system.
 pub fn works(root: &Path) -> bool {
+    #[cfg(windows)]
+    return tried_on_windows(root);
+    #[cfg(not(windows))]
     command(root, "true", &Sandbox::Project.into()).is_ok()
 }
 
@@ -367,6 +397,92 @@ pub fn command(
     if sandbox == Sandbox::Off {
         return Ok((shell.into(), shell_arguments));
     }
+    #[cfg(windows)]
+    return if sandbox == Sandbox::Project {
+        on_windows(root, line)
+    } else {
+        Err(Error::new("ai.sandbox-unavailable"))
+    };
+    #[cfg(not(windows))]
+    wrapped(root, shell, shell_arguments, confinement)
+}
+
+/// Whether a command that does nothing runs confined in the project at `root`: what the drive and
+/// the system say of themselves is not enough to rely on. Tried until it did once.
+#[cfg(windows)]
+fn tried_on_windows(root: &Path) -> bool {
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    static WORKED: AtomicBool = AtomicBool::new(false);
+    if !crate::ai_confined::works(root) {
+        return false;
+    }
+    if WORKED.load(Ordering::Relaxed) {
+        return true;
+    }
+    let Ok((program, arguments)) = on_windows(root, "exit 0") else {
+        return false;
+    };
+    let mut trial = std::process::Command::new(program);
+    let ran = devforge_base::programs::quiet(&mut trial)
+        .args(arguments)
+        .current_dir(root)
+        .stdin(Stdio::null())
+        .output();
+    let worked = ran.is_ok_and(|output| output.status.success());
+    if !worked {
+        tracing::warn!("commands cannot be confined on this computer");
+    }
+    WORKED.store(worked, Ordering::Relaxed);
+    worked
+}
+
+/// This program, which confines the command `line` in the project at `root` as Windows can.
+#[cfg(windows)]
+fn on_windows(root: &Path, line: &str) -> Result<(String, Vec<String>)> {
+    use crate::ai_confined::{FLAG, close, identity, open};
+
+    let prepare = || -> std::io::Result<(String, Vec<String>)> {
+        let own = std::env::current_exe()?;
+        let kept = std::env::var_os("LOCALAPPDATA").map_or_else(std::env::temp_dir, PathBuf::from);
+        let mut places = Places::new(root, &[], home().as_deref());
+        // Not the folder all programs share, whose files others run.
+        let name = identity(&places.writable[0]);
+        let temporary = std::env::temp_dir().join("devforge-confined").join(name);
+        std::fs::create_dir_all(&temporary)?;
+        let temporary = devforge_base::path::canonical(&temporary)?;
+        places.writable.push(temporary.clone());
+        let identities = open(&places.writable, &kept.join("devforge").join("confined"))?;
+        close(&places.writable, &places.kept)?;
+        Ok((
+            own.display().to_string(),
+            vec![
+                FLAG.into(),
+                identities.join(","),
+                temporary.display().to_string(),
+                line.lines()
+                    .map(str::trim)
+                    .filter(|line| !line.is_empty())
+                    .collect::<Vec<_>>()
+                    .join(" & "),
+            ],
+        ))
+    };
+    prepare().map_err(|error| {
+        tracing::warn!(%error, "the folders could not be prepared for a confined command");
+        Error::new("ai.sandbox-unavailable")
+    })
+}
+
+/// The command wrapped in what confines it on this system.
+#[cfg(not(windows))]
+fn wrapped(
+    root: &Path,
+    shell: &str,
+    shell_arguments: Vec<String>,
+    confinement: &Confinement,
+) -> Result<(String, Vec<String>)> {
+    let sandbox = confinement.level;
     let (program, mut arguments) = if cfg!(target_os = "macos") {
         let profile = Places::of(root).profile(sandbox);
         (SEATBELT, vec!["-p".into(), profile])

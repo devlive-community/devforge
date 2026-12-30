@@ -583,6 +583,10 @@ pub fn run_with(
     if let Some(code) = crate::ai_bridge::main() {
         std::process::exit(code.into());
     }
+    #[cfg(windows)]
+    if let Some(code) = crate::ai_confined::main() {
+        std::process::exit(code);
+    }
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args
         .first()

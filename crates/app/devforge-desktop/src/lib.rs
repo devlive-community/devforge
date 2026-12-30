@@ -22,6 +22,8 @@ mod ai_code_reach;
 mod ai_code_tools;
 mod ai_codex;
 pub mod ai_command;
+#[cfg(windows)]
+pub mod ai_confined;
 mod ai_context;
 mod ai_debug;
 mod ai_edit;

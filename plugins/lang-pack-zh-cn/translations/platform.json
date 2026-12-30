@@ -786,7 +786,7 @@
       "tool-edit-ambiguous": "要替换的文本在 {path} 中出现了 {count} 次",
       "tool-exists": "{path} 已存在",
       "tool-protected": "Agent 不能修改 {path}",
-      "sandbox-unavailable": "已要求限制 Agent 的命令，但当前系统不支持，因此命令没有运行。Linux 上请安装 bubblewrap 并允许它创建用户命名空间，或在设置的“AI”中关闭此项",
+      "sandbox-unavailable": "已要求限制 Agent 的命令，但当前系统不支持，因此命令没有运行。Linux 上请安装 bubblewrap 并允许它创建用户命名空间；Windows 上只支持“只能写入项目”，且磁盘须支持访问权限（如 NTFS）。也可以在设置的“AI”中关闭此项",
       "tool-command-refused": "Agent 不会运行这个命令：{command}",
       "tool-command-failed": "无法启动命令：{reason}",
       "tool-unknown": "没有名为 {tool} 的 IDE 工具",
@@ -1733,7 +1733,7 @@
         "never": "从不：每次请求都附上全部说明"
       },
       "sandbox": "限制 Agent 的命令",
-      "sandboxHint": "受限制的命令只能写入项目、临时文件夹和构建缓存，不能使用 Docker，也不能读取主目录中的密钥和密码（如 ~/.ssh）。适用于 macOS，以及安装了 bubblewrap 的 Linux；在其他系统上，如果主动选择了限制，命令不会运行。项目或组织只能收紧此限制。",
+      "sandboxHint": "受限制的命令只能写入项目、临时文件夹和构建缓存，不能使用 Docker，也不能读取主目录中的密钥和密码（如 ~/.ssh）。适用于 macOS，以及安装了 bubblewrap 的 Linux。Windows 上只能限制写入，不能限制读取、网络和 Docker。无法限制时，如果主动选择了限制，命令不会运行。项目或组织只能收紧此限制。",
       "sandboxHosts": "命令可访问的主机",
       "sandboxHostsHint": "选择“同时只能访问列出的主机”时生效。每行一个，例如 registry.npmjs.org；*.example.com 表示 example.com 下的所有主机。本机始终可以访问。",
       "sandboxes": {

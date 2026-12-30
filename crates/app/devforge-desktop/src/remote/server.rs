@@ -289,6 +289,10 @@ pub fn main() -> std::process::ExitCode {
     if let Some(code) = crate::ai_bridge::main() {
         return code.into();
     }
+    #[cfg(windows)]
+    if let Some(code) = crate::ai_confined::main() {
+        std::process::exit(code);
+    }
     let words: Vec<String> = std::env::args().skip(1).collect();
     let user =
         std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from);

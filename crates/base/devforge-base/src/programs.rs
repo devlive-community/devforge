@@ -106,16 +106,14 @@ fn cmd_arguments(line: &str) -> Vec<String> {
 }
 
 /// Where [`UTF_8`] finds the line to run.
-#[cfg_attr(not(windows), allow(dead_code))]
-const LINE: &str = "DEVFORGE_LINE";
+pub const LINE: &str = "DEVFORGE_LINE";
 
 /// What `cmd` is to be given to run [`LINE`] with its output in UTF-8. A `cmd` writes in the code
 /// page it found when it started, so one sets it and has another run the line. `!` puts the line
 /// in only after the first has read its own, whose quotes and signs it thus never sees; `/S`
 /// takes the outer quotes away again. Both programs are named in full, as `cmd` would first look
 /// in the project's folder.
-#[cfg_attr(not(windows), allow(dead_code))]
-const UTF_8: &str = "/D /V:ON /S /C \"%SystemRoot%\\System32\\chcp.com 65001 >nul & \
+pub const UTF_8: &str = "/D /V:ON /S /C \"%SystemRoot%\\System32\\chcp.com 65001 >nul & \
     %SystemRoot%\\System32\\cmd.exe /D /V:OFF /S /C \"!DEVFORGE_LINE!\"\"";
 
 /// The line in `arguments` when they are those of [`shell`] for `cmd`.

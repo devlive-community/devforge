@@ -201,6 +201,7 @@ fn serve(mut client: TcpStream, allowed: &[String]) -> std::io::Result<()> {
 }
 
 /// The variables that have programs go through the proxy at `port`.
+#[cfg_attr(windows, allow(dead_code))]
 pub fn variables(port: u16) -> Vec<(&'static str, String)> {
     let address = format!("http://127.0.0.1:{port}");
     let near = "localhost,127.0.0.1,::1";
