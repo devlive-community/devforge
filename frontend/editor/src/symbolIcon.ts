@@ -1,6 +1,7 @@
 // The icons of what code is made of, the same in completion lists, the structure of a file and
 // the hierarchies. Types and what can be called are circles, what holds a value is a square,
-// each with its letter; the rest are small drawings. The colors are those of the code.
+// each with its letter; the rest are small drawings. The colors are those of the code. A set of
+// icons of a plugin comes before them.
 
 export interface SymbolLook {
   /** What is around the letter; none: `paths` are drawn. */
@@ -90,10 +91,19 @@ export function symbolParts(look: SymbolLook): { box: string; parts: { tag: "cir
   };
 }
 
+let pictures: (kind: string) => string | null = () => null;
+
+/** Where the pictures of symbols come from, as addresses of images; null: drawn here. */
+export function setSymbolPictures(from: (kind: string) => string | null): void {
+  pictures = from;
+}
+
 const SPACE = "http://www.w3.org/2000/svg";
 
 /** The icon of a symbol of `kind`, `size` pixels wide and high. */
-export function symbolIcon(kind: string, size: number): SVGElement {
+export function symbolIcon(kind: string, size: number): HTMLElement | SVGElement {
+  const source = pictures(kind);
+  if (source) return Object.assign(document.createElement("img"), { src: source, alt: "", width: size, height: size, draggable: false });
   const look = symbolLook(kind);
   const { box, parts } = symbolParts(look);
   const svg = document.createElementNS(SPACE, "svg");

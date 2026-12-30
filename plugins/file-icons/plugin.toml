@@ -9,7 +9,7 @@ license = "Apache-2.0"
 [compatibility]
 platform = ">=0.1.0, <2.0.0"
 
-# Icons of files and folders in color. `scripts/draw.mjs` draws them and writes `icons.json`.
+# Icons of files, folders and symbols in color. `scripts/draw.mjs` draws them and writes `icons.json`.
 [[extensions."org.devlive.devforge.platform.iconTheme"]]
 id = "color"
 label = "icons.color"

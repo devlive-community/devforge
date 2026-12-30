@@ -1393,8 +1393,8 @@
     "appearance": {
       "theme": "Theme",
       "themeHint": "How windows are colored. System follows the operating system. Import reads color themes made for other editors (.json, .tmTheme).",
-      "icons": "File icons",
-      "iconsHint": "What files and folders look like. Plugins add sets of icons.",
+      "icons": "Icons",
+      "iconsHint": "What files, folders and symbols of code look like. Plugins add sets of icons.",
       "iconsPlain": "Plain",
       "themeImport": "Import…",
       "themeRemove": "Remove the theme {name}",

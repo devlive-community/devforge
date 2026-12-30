@@ -1,5 +1,5 @@
 {
   "plugin.file-icons.name": "File Icons",
-  "plugin.file-icons.description": "Icons in color for files and folders of every kind",
+  "plugin.file-icons.description": "Icons in color for files, folders and the symbols of code",
   "icons.color": "Color"
 }

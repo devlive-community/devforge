@@ -1,4 +1,4 @@
-//! Icons for files and folders that plugins contribute, as a set the user chooses: the setting
+//! Icons for files, folders and the symbols of code that plugins contribute, as a set the user chooses: the setting
 //! `appearance.icons` holds `auto` (the first set there is, else the platform's own icons),
 //! `none` (the platform's own) or a set's id (`<plugin id>.<set id>`).
 //!
@@ -10,13 +10,15 @@
 //!   "file": "file", "folder": "folder", "folderOpen": "folder-open",
 //!   "names": { "pom.xml": "maven" },
 //!   "extensions": { "java": "java", "d.ts": "typescript" },
-//!   "folders": { "src": "folder-src" }
+//!   "folders": { "src": "folder-src" },
+//!   "symbols": { "class": "symbol-class", "method": "symbol-method" }
 //! }
 //! ```
 //!
 //! `icons` is a folder of SVG files next to it; everything else names one of them without
 //! `.svg`. A file is looked up by its whole name, then by its longest ending, then `file`. An
-//! open folder shows `<icon>-open` where the set has it. Pages draw them as pictures, in which
+//! open folder shows `<icon>-open` where the set has it. `symbols` are the icons of what code is
+//! made of, by kind; one that is not named keeps the platform's own. Pages draw them as pictures, in which
 //! no script runs and nothing is loaded.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -60,6 +62,8 @@ struct IconFile {
     extensions: BTreeMap<String, String>,
     #[serde(default)]
     folders: BTreeMap<String, String>,
+    #[serde(default)]
+    symbols: BTreeMap<String, String>,
 }
 
 /// A set with its pictures, by name.
@@ -73,6 +77,8 @@ pub struct Icons {
     pub names: BTreeMap<String, String>,
     pub extensions: BTreeMap<String, String>,
     pub folders: BTreeMap<String, String>,
+    /// By the kind of symbol, such as `class` or `typeParameter`.
+    pub symbols: BTreeMap<String, String>,
     /// The SVG of each icon.
     pub pictures: BTreeMap<String, String>,
 }
@@ -106,7 +112,7 @@ pub fn read(file: &Path) -> Result<Icons> {
     let folder = file.with_file_name(&set.icons);
     let mut wanted: BTreeSet<&String> = [&set.file, &set.folder].into();
     wanted.extend(&set.folder_open);
-    for icons in [&set.names, &set.extensions, &set.folders] {
+    for icons in [&set.names, &set.extensions, &set.folders, &set.symbols] {
         wanted.extend(icons.values());
     }
     let mut pictures = BTreeMap::new();
@@ -137,6 +143,7 @@ pub fn read(file: &Path) -> Result<Icons> {
         names: lower(set.names),
         extensions: lower(set.extensions),
         folders: lower(set.folders),
+        symbols: set.symbols,
         pictures,
     })
 }

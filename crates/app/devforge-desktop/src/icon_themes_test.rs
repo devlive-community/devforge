@@ -26,14 +26,20 @@ fn a_set_is_read_with_the_pictures_it_names() {
             ("src.svg", SVG),
             ("src-open.svg", SVG),
             ("java.svg", SVG),
+            ("symbol.svg", SVG),
             ("unused.svg", SVG),
         ],
         r#"{"icons": "icons", "file": "file", "folder": "folder",
-            "extensions": {"Java": "java"}, "folders": {"src": "src"}}"#,
+            "extensions": {"Java": "java"}, "folders": {"src": "src"},
+            "symbols": {"typeParameter": "symbol"}}"#,
     );
     let icons = read(&file).expect("set");
     let names: Vec<&String> = icons.pictures.keys().collect();
-    assert_eq!(names, ["file", "folder", "java", "src", "src-open"]);
+    assert_eq!(
+        names,
+        ["file", "folder", "java", "src", "src-open", "symbol"]
+    );
+    assert_eq!(icons.symbols["typeParameter"], "symbol");
     assert_eq!(icons.extensions["java"], "java");
     assert_eq!(icons.pictures["java"], SVG.trim());
 }

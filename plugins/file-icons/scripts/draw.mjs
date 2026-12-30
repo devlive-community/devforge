@@ -45,6 +45,16 @@ const LETTERS = {
   V: "M0 0L2.5 8L5 0",
   X: "M.2 0L4.8 8M4.8 0L.2 8",
   Y: "M0 0L2.5 4L5 0M2.5 4V8",
+  I: "M.8 0H4.2M2.5 0V8M.8 8H4.2",
+  c: "M4.5 3.500A2.2 2.4 0 1 0 4.5 6.5",
+  e: "M.4 5H4.600A2.2 2.5 0 1 0 4 7",
+  f: "M4.3 .4A1.7 1.7 0 0 0 1.9 2V8M.5 3.300H3.9",
+  i: "M2.5 3V8M2.5 .4V.5",
+  m: "M0 8V2.700M0 4.200A1.3 1.3 0 0 1 2.5 4.200V8M2.5 4.200A1.3 1.3 0 0 1 5 4.200V8",
+  p: "M.5 2.700V10M.5 5.200A2.1 2.4 0 1 0 4.7 5.200A2.1 2.4 0 1 0 .5 5.2",
+  u: "M.5 2.700V5.800A2 2.1 0 0 0 4.5 5.800V2.700M4.5 2.700V8",
+  v: "M.4 2.700L2.5 8L4.6 2.7",
+  "=": "M.4 3H4.600M.4 5.600H4.6",
   "+": "M2.5 2V6.4M.3 4.2H4.7",
   "#": "M1.8 .8L1 7.2M4 .8L3.2 7.2M.3 2.8H4.9M0 5.2H4.6",
 };
@@ -62,6 +72,13 @@ function tile(color, text, ink = "#fff") {
     .map((letter, i) => `<path transform="translate(${+(12 - width / 2 + i * step * scale).toFixed(2)} ${+(12 - 4 * scale).toFixed(2)}) scale(${scale})" d="${LETTERS[letter]}"/>`)
     .join("");
   return svg(`<rect x="2" y="2" width="20" height="20" rx="4.5" fill="${color}"/><g stroke="${ink}" stroke-width="${+(2 / scale).toFixed(2)}">${letters}</g>`);
+}
+
+/** `letter` in white on a disc (what is a type or can be called) or a square (what holds a value). */
+function symbol(form, color, letter) {
+  const low = "cemuv".includes(letter) ? 5.35 : letter === "p" ? 6.2 : 4;
+  const around = form === "disc" ? `<circle cx="12" cy="12" r="10.5" fill="${color}"/>` : `<rect x="2" y="2" width="20" height="20" rx="4.5" fill="${color}"/>`;
+  return svg(`${around}<path stroke="#fff" stroke-width="1.7" transform="translate(${+(12 - 2.5 * 1.4).toFixed(2)} ${+(12 - low * 1.4).toFixed(2)}) scale(1.4)" d="${LETTERS[letter]}"/>`);
 }
 
 /** A folder, `mark` on it. */
@@ -185,10 +202,44 @@ const FOLDERS = {
   "folder-languages": ["#cf649a", "languages", "locales locale i18n lang translations"],
 };
 
+// Kinds of symbols: picture. The colors stand out on light and dark alike.
+const SYMBOLS = {
+  class: symbol("disc", BLUE, "C"),
+  struct: symbol("disc", INDIGO, "S"),
+  interface: symbol("disc", GREEN, "I"),
+  enum: symbol("disc", ORANGE, "E"),
+  record: symbol("disc", TEAL, "R"),
+  annotation: svg(`<circle cx="12" cy="12" r="10.5" fill="#a8845f"/><g transform="translate(4.8 4.8) scale(.6)" stroke="#fff" stroke-width="2.6">${shape("at-sign")}</g>`),
+  typeParameter: symbol("disc", GRAY, "T"),
+  method: symbol("disc", PINK, "m"),
+  function: symbol("disc", PURPLE, "f"),
+  constructor: symbol("disc", RED, "c"),
+  initializer: symbol("disc", RED, "i"),
+  field: symbol("square", AMBER, "f"),
+  property: symbol("square", BLUE, "p"),
+  key: symbol("square", BLUE, "p"),
+  variable: symbol("square", TEAL, "v"),
+  constant: symbol("square", ORANGE, "c"),
+  enumMember: symbol("square", ORANGE, "e"),
+  value: symbol("square", GREEN, "="),
+  unit: symbol("square", GRAY, "u"),
+  operator: symbol("square", GRAY, "+"),
+  module: lines(AMBER, "package"),
+  namespace: lines(AMBER, "package"),
+  package: lines(AMBER, "package"),
+  keyword: lines(PURPLE, "code"),
+  text: lines(GRAY, "text"),
+  snippet: lines(ORANGE, "square-dashed-bottom-code"),
+  element: lines(BLUE, "code-xml"),
+  event: lines(AMBER, "zap"),
+  color: lines(PINK, "palette"),
+  reference: lines(GRAY, "link"),
+};
+
 const icons = join(here, "icons");
 rmSync(icons, { recursive: true, force: true });
 mkdirSync(icons);
-const set = { icons: "icons", file: "file", folder: "folder", folderOpen: "folder-open", names: {}, extensions: {}, folders: {} };
+const set = { icons: "icons", file: "file", folder: "folder", folderOpen: "folder-open", names: {}, extensions: {}, folders: {}, symbols: {} };
 const put = (to, key, icon) => {
   if (key in to) throw new Error(`${key} is both ${to[key]} and ${icon}`);
   to[key] = icon;
@@ -202,6 +253,12 @@ for (const [icon, [color, mark, names]] of Object.entries(FOLDERS)) {
   writeFileSync(join(icons, `${icon}.svg`), folder(color, false, mark));
   writeFileSync(join(icons, `${icon}-open.svg`), folder(color, true, mark));
   for (const name of names.split(" ").filter(Boolean)) put(set.folders, name, icon);
+}
+for (const [kind, picture] of Object.entries(SYMBOLS)) {
+  const same = Object.keys(SYMBOLS).find((other) => SYMBOLS[other] === picture);
+  const icon = `symbol-${same.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`;
+  writeFileSync(join(icons, `${icon}.svg`), picture);
+  set.symbols[kind] = icon;
 }
 writeFileSync(join(here, "icons.json"), `${JSON.stringify(set, null, 2)}\n`);
 console.info(`${readdirSync(icons).length} icons`);

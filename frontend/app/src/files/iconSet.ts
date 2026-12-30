@@ -7,6 +7,8 @@ export interface IconSet {
   names: Record<string, string>;
   extensions: Record<string, string>;
   folders: Record<string, string>;
+  /** By the kind of symbol; one that is not there keeps the platform's own icon. */
+  symbols: Record<string, string>;
   /** The SVG of each icon. */
   pictures: Record<string, string>;
 }
@@ -29,4 +31,9 @@ export function iconFor(set: IconSet, name: string, folder: boolean, open: boole
     if (found) return found;
   }
   return set.file;
+}
+
+/** The name of the icon in `set` for a symbol of `kind`; null: it has none. */
+export function symbolIconFor(set: IconSet, kind: string): string | null {
+  return own(set.symbols, kind) ?? null;
 }

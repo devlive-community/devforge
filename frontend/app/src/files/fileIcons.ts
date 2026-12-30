@@ -1,10 +1,12 @@
-// The icons of files and folders: those of the set the user chose (`appearance.icons`).
+// The icons of files, folders and symbols: those of the set the user chose (`appearance.icons`).
 
+import { setSymbolPictures } from "@devforge/editor/symbols";
 import { setFileIcons } from "@devforge/plugin-ui";
+import { useSyncExternalStore } from "react";
 
 import { core, follow } from "../dfp.ts";
 import { useSettings } from "../settings/store.ts";
-import { iconFor, type IconSet } from "./iconSet.ts";
+import { iconFor, type IconSet, symbolIconFor } from "./iconSet.ts";
 
 export interface IconThemeInfo {
   id: string;
@@ -27,8 +29,25 @@ function use(next: IconSet | null): void {
 
 /** The picture of a file or folder by its name; null: the set has none, or none is used. */
 export function picture(name: string, folder: boolean, open: boolean): string | null {
-  if (!set) return null;
-  const icon = iconFor(set, name, folder, open);
+  return set && address(set, iconFor(set, name, folder, open));
+}
+
+/** The picture of a symbol by its kind; null: the set has none, or none is used. */
+export function symbolPicture(kind: string): string | null {
+  const icon = set && symbolIconFor(set, kind);
+  return set && icon && address(set, icon);
+}
+
+const subscribe = (changed: () => void) => {
+  listeners.add(changed);
+  return () => listeners.delete(changed);
+};
+
+/** As `symbolPicture`, and again when other icons are used. */
+export const useSymbolPicture = (kind: string): string | null => useSyncExternalStore(subscribe, () => symbolPicture(kind));
+
+/** The icon of `set` called `icon`, as the address of an image. */
+function address(set: IconSet, icon: string): string {
   let url = urls.get(icon);
   if (url === undefined) {
     url = `data:image/svg+xml,${encodeURIComponent(set.pictures[icon] ?? "")}`;
@@ -57,16 +76,14 @@ async function load(): Promise<void> {
   }
 }
 
-/** Draws files with the chosen icons, and follows changes of the setting and of plugins. */
+/** Draws files and symbols with the chosen icons, and follows changes of the setting and of plugins. */
 export function connectFileIcons(): void {
   setFileIcons({
-    subscribe: (changed) => {
-      listeners.add(changed);
-      return () => listeners.delete(changed);
-    },
+    subscribe,
     version: () => version,
     picture,
   });
+  setSymbolPictures(symbolPicture);
   follow("iconThemes/changed", () => void load());
   useSettings.subscribe((state, before) => {
     if (state.values["appearance.icons"] !== before.values["appearance.icons"]) void load();
