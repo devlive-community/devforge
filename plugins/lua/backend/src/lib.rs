@@ -200,7 +200,7 @@ impl LuaPlugin {
         Ok(match programs::server(&setting(host, OWN_SERVER))? {
             Some((program, args)) => json!({ "command": program, "args": args }),
             // The plugin itself answers until there is one.
-            None => json!({ "waiting": true }),
+            None => json!({ "missing": "missing.server" }),
         })
     }
 }

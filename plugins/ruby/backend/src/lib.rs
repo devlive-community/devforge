@@ -208,7 +208,7 @@ impl RubyPlugin {
             )? {
                 Some((program, args)) => json!({ "command": program, "args": args }),
                 // The plugin itself answers until there is one.
-                None => json!({ "waiting": true }),
+                None => json!({ "missing": "missing.server" }),
             },
         )
     }

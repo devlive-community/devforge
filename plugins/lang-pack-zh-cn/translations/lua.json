@@ -6,6 +6,7 @@
   "settings.interpreter.hint": "要使用的 lua 或 luajit 程序。留空时使用 PATH 中或安装程序默认位置的第一个。项目可以在它的 SDK 设置里选用另一个",
   "settings.server": "语言服务器",
   "settings.server.hint": "lua-language-server 程序。留空时使用 PATH 中的。没有语言服务器时，根据项目文件和 Lua 自带的内容补全",
+  "missing.server": "没有找到完整的 Lua 语言服务器 lua-language-server，目前使用 DevForge 自带的基础补全和跳转。请安装它，或在设置中指定它的程序。",
   "bracket.alone": "{name} 没有与之配对的括号",
   "run.arguments": "参数",
   "run.oneArgumentPerLine": "每行一个参数",

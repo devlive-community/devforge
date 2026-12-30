@@ -6,6 +6,7 @@
   "settings.interpreter.hint": "The lua or luajit program to use. When empty, DevForge uses the first one on the PATH or where installers put it. A project can use another one in its SDK settings",
   "settings.server": "Language server",
   "settings.server.hint": "The lua-language-server program. When empty, DevForge uses the one on the PATH. Without one, DevForge completes from the project’s files and what Lua itself brings",
+  "missing.server": "lua-language-server, the full Lua language server, was not found. DevForge completes and finds declarations by itself in a simpler way until then. Install it, or choose its program in the settings.",
   "bracket.alone": "{name} has no counterpart",
   "run.arguments": "Arguments",
   "run.oneArgumentPerLine": "One argument per line",

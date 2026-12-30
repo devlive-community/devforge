@@ -8,7 +8,7 @@ pub mod runner;
 pub mod sdks;
 pub mod source;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -17,9 +17,7 @@ use devforge_native::chosen::{asked, chosen, detected};
 use devforge_native::lldb;
 use devforge_native::programs::{self, variable};
 use devforge_native::sdk::{self, REGISTRY, REGISTRY_TIMEOUT};
-use devforge_process_sdk::{
-    Cx, Host, NOTICE_DISMISSED, PROJECT_OPENED, Plugin, SERVICE_NOTE, SETTINGS_CHANGED,
-};
+use devforge_process_sdk::{Cx, Host, Plugin, SERVICE_NOTE, SETTINGS_CHANGED};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -41,19 +39,11 @@ const OWN_LLDB: &str = "cpp.lldb";
 const SETTINGS: &str = "settings";
 /// The implementation that provides the compilers to the toolchains plugin.
 const SDK: &str = "sdk";
-/// The notice that clangd is missing.
-const MISSING: &str = "missing-clangd";
 
 #[derive(Debug, Default)]
 struct State {
-    /// The project each window shows.
-    windows: BTreeMap<String, PathBuf>,
     /// The projects whose language server is wanted.
     projects: BTreeSet<PathBuf>,
-    /// Those of them that have none.
-    missing: BTreeSet<PathBuf>,
-    /// Whether the user was told and does not want to hear it again, until the IDE starts next.
-    refused: bool,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -198,19 +188,7 @@ impl CppPlugin {
                 .collect();
             return Ok(json!({ "command": program, "args": args }));
         }
-        let windows = {
-            let mut state = lock(&self.state);
-            state.missing.insert(root.to_path_buf());
-            if state.refused {
-                Vec::new()
-            } else {
-                showing(&state, root)
-            }
-        };
-        for window in windows {
-            told(tell(host, &window));
-        }
-        Ok(json!({ "waiting": true }))
+        Ok(json!({ "missing": "missing.clangd" }))
     }
 
     /// How to run or debug a program or tests.
@@ -241,57 +219,14 @@ impl CppPlugin {
         }
     }
 
-    fn clear(&self, host: &Host) {
-        let windows: Vec<String> = lock(&self.state).windows.keys().cloned().collect();
-        for window in windows {
-            told(host.clear_notice(&window, MISSING));
-        }
-    }
-
     /// Another clangd is chosen: what uses or waits for it starts.
     fn again(&self, host: &Host) {
-        self.clear(host);
-        let projects = {
-            let mut state = lock(&self.state);
-            state.missing.clear();
-            state.projects.clone()
-        };
+        let projects = lock(&self.state).projects.clone();
         for project in projects {
             let args = json!({ "project": project, "server": SERVER });
             told(host.request("language/start", args).map(drop));
         }
     }
-
-    /// `window` shows `project` now, or shows it anew.
-    fn opened(&self, host: &Host, window: &str, project: &Path) {
-        let (changed, missing) = {
-            let mut state = lock(&self.state);
-            let before = state.windows.insert(window.into(), project.to_path_buf());
-            let missing = !state.refused && state.missing.contains(project);
-            (before.is_some_and(|before| before != project), missing)
-        };
-        if missing {
-            told(tell(host, window));
-        } else if changed {
-            told(host.clear_notice(window, MISSING));
-        }
-    }
-}
-
-/// The windows that show `project`.
-fn showing(state: &State, project: &Path) -> Vec<String> {
-    state
-        .windows
-        .iter()
-        .filter(|(_, shown)| shown.as_path() == project)
-        .map(|(window, _)| window.clone())
-        .collect()
-}
-
-/// Tells `window` that there is no clangd.
-fn tell(host: &Host, window: &str) -> Result<()> {
-    let notice = json!({ "id": MISSING, "tone": "info", "message": "missing.clangd" });
-    host.notice(window, notice)
 }
 
 impl Plugin for CppPlugin {
@@ -378,13 +313,7 @@ impl Plugin for CppPlugin {
     }
 
     fn event(&self, cx: &Cx, topic: &str, event: Value) {
-        let text = |key: &str| event.get(key).and_then(Value::as_str).unwrap_or_default();
         match topic {
-            PROJECT_OPENED => self.opened(cx, text("window"), Path::new(text("project"))),
-            NOTICE_DISMISSED if text("id") == MISSING => {
-                lock(&self.state).refused = true;
-                self.clear(cx);
-            }
             SERVICE_NOTE => {
                 let project = another_sdk(&event);
                 if let Some(project) =

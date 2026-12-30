@@ -146,7 +146,7 @@ test("without a language server that is said, not that there is no declaration",
     await page.keyboard.press("F12");
     await page.getByText(/The language server of Kotlin is not there/).waitFor();
     if (process.env["CLICK_SHOTS"]) await page.screenshot({ path: `${process.env["CLICK_SHOTS"]}/kotlin-absent.png` });
-    await page.getByRole("button", { name: "Open Settings", exact: true }).click();
+    await page.getByRole("button", { name: "Open Settings", exact: true }).last().click();
     await page.getByRole("dialog").getByText("Language server", { exact: true }).waitFor();
   } finally {
     await app.close();

@@ -48,7 +48,10 @@ fn the_users_server_comes_first() {
         server("", found()).expect("found")["command"],
         "/bin/kotlin-lsp"
     );
-    assert_eq!(server("", None).expect("none"), json!({ "waiting": true }));
+    assert_eq!(
+        server("", None).expect("none"),
+        json!({ "missing": "missing.server" })
+    );
     let missing = server("/none", found()).expect_err("missing");
     assert_eq!(missing.code(), "kotlin.server-missing");
 }
