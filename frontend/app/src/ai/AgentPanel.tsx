@@ -69,6 +69,7 @@ import {
   modesListed,
   interrupted,
   keepsTasks,
+  meantBy,
   notRun,
   onlyResults,
   placeOf,
@@ -482,7 +483,7 @@ function Saved({ messages, calls, editable }: { messages: AgentMessage[]; calls:
               ) : block.type === "toolUse" && !keepsTasks(block.name) ? (
                 <CallCard
                   key={j}
-                  state={calls.get(block.id) ?? savedCall(block.id, block.name, block.input, results.get(block.id))}
+                  state={calls.get(block.id) ?? savedCall(block.id, meantBy(block).name, meantBy(block).input, results.get(block.id))}
                 />
               ) : null,
             )}

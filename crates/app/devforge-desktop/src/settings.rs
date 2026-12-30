@@ -760,30 +760,41 @@ fn platform_pages() -> Vec<(&'static str, &'static str, Value)> {
                         "title": "settings.ai.mcpServers",
                         "description": "settings.ai.mcpServersHint", "x-order": 7
                     },
+                    // Whether the model is told only the names of the servers' tools; ai_mcp.rs.
+                    "toolsOnDemand": {
+                        "type": "string", "enum": ["auto", "always", "never"], "default": "auto",
+                        "x-enumTitles": [
+                            "settings.ai.onDemand.auto", "settings.ai.onDemand.always",
+                            "settings.ai.onDemand.never"
+                        ],
+                        "x-group": "tools",
+                        "title": "settings.ai.toolsOnDemand",
+                        "description": "settings.ai.toolsOnDemandHint", "x-order": 8
+                    },
                     // Where installed agents are; found by themselves when null (ai_installed.rs).
                     "claudeProgram": {
                         "type": ["string", "null"], "default": null,
                         "x-choices": "file", "x-detect": "platform", "x-group": "tools",
                         "title": "settings.ai.claudeProgram",
-                        "description": "settings.ai.agentProgramHint", "x-order": 8
+                        "description": "settings.ai.agentProgramHint", "x-order": 9
                     },
                     "codexProgram": {
                         "type": ["string", "null"], "default": null,
                         "x-choices": "file", "x-detect": "platform", "x-group": "tools",
                         "title": "settings.ai.codexProgram",
-                        "description": "settings.ai.agentProgramHint", "x-order": 9
+                        "description": "settings.ai.agentProgramHint", "x-order": 10
                     },
                     "opencodeProgram": {
                         "type": ["string", "null"], "default": null,
                         "x-choices": "file", "x-detect": "platform", "x-group": "tools",
                         "title": "settings.ai.opencodeProgram",
-                        "description": "settings.ai.agentProgramHint", "x-order": 10
+                        "description": "settings.ai.agentProgramHint", "x-order": 11
                     },
                     // Whether what was said with them before is read (ai_history.rs).
                     "agentHistory": {
                         "type": "boolean", "default": false, "x-group": "tools",
                         "title": "settings.ai.agentHistory",
-                        "description": "settings.ai.agentHistoryHint", "x-order": 11
+                        "description": "settings.ai.agentHistoryHint", "x-order": 12
                     },
                     // Which agent the Agent window works with: "" for the IDE's own.
                     "agent": {
@@ -812,7 +823,7 @@ fn platform_pages() -> Vec<(&'static str, &'static str, Value)> {
                         "default": {},
                         "x-group": "tools",
                         "title": "settings.ai.externalAgents",
-                        "description": "settings.ai.externalAgentsHint", "x-order": 12
+                        "description": "settings.ai.externalAgentsHint", "x-order": 13
                     }
                 }
             }),

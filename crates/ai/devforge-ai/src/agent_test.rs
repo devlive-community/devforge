@@ -66,6 +66,8 @@ struct Script {
     sent: Vec<Request>,
     summaries: VecDeque<Result<Response>>,
     summarized: Vec<Request>,
+    /// The tools the model is told only the names of start with this.
+    later: Option<&'static str>,
     /// What the user says, by the turn it is there from.
     said: VecDeque<(usize, &'static str)>,
     /// The call during which the user stops the run.
@@ -82,6 +84,9 @@ struct Script {
 }
 
 impl Host for Script {
+    fn on_demand(&self, name: &str) -> bool {
+        self.later.is_some_and(|start| name.starts_with(start))
+    }
     fn compact_at(&self) -> Option<u64> {
         let (from, size) = self.room?;
         (self.sent.len() >= from).then_some(size)
@@ -635,4 +640,66 @@ fn a_look_at_a_call_only_makes_it_stricter() {
         })
         .collect();
     assert_eq!(decided, [Decision::Ask, Decision::Deny, Decision::Ask]);
+}
+
+#[test]
+fn a_tool_known_by_name_is_looked_up_and_called_as_itself() {
+    let mut host = Script {
+        answers: VecDeque::from([
+            Ok(calls(&[(
+                "1",
+                "find_tools",
+                json!({ "query": "shop__buy" }),
+            )])),
+            Ok(calls(&[(
+                "2",
+                "use_tool",
+                json!({ "name": "shop__buy", "input": { "path": "tea" } }),
+            )])),
+            Ok(calls(&[(
+                "3",
+                "use_tool",
+                json!({ "name": "shop__buy", "input": {} }),
+            )])),
+            Ok(done("ok")),
+        ]),
+        mode: Some(AgentMode::Edit),
+        user: VecDeque::from([Ok(Answer::Approve)]),
+        later: Some("shop__"),
+        ..Script::default()
+    };
+    let tools = [
+        tool("read_file", Risk::Read),
+        tool("shop__buy", Risk::Execute),
+    ];
+    let run = run(&mut host, task(), &tools, BUDGET);
+    assert_eq!(run.finish, Finish::Done);
+    let names =
+        |at: usize| -> Vec<String> { host.sent[at].tools.iter().map(|t| t.name.clone()).collect() };
+    assert_eq!(names(0), ["read_file", "find_tools", "use_tool"]);
+    assert_eq!(
+        names(0),
+        names(2),
+        "the tools of the requests stay the same"
+    );
+    // It is decided on, asked about and run as the tool it is.
+    let called: Vec<(&str, Decision)> = host
+        .steps
+        .iter()
+        .filter_map(|step| match step {
+            Step::Call { call, decision } => Some((call.name.as_str(), *decision)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        called,
+        [
+            ("find_tools", Decision::Allow),
+            ("shop__buy", Decision::Ask)
+        ]
+    );
+    assert_eq!(host.ran.len(), 1);
+    // The third left out what its schema asks for.
+    let last = format!("{:?}", run.messages);
+    assert!(last.contains("does not fit the tool's schema"), "{last}");
 }

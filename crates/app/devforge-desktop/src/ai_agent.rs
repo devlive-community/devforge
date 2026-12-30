@@ -1886,6 +1886,21 @@ impl Agents {
             // Nobody sits in front of a task in the background.
             .filter(|tool| !task.apart || tool.def.name != crate::ai_questions::TOOL)
             .collect();
+        let servers: HashSet<String> = self
+            .mcp
+            .get()
+            .map(|mcp| mcp.tools(&workspace))
+            .into_iter()
+            .flatten()
+            .map(|tool| tool.spec().def.name)
+            .collect();
+        let of_servers: Vec<&ToolSpec> = tools
+            .iter()
+            .filter(|tool| servers.contains(&tool.def.name))
+            .collect();
+        let how = self.egress.setting(crate::ai_mcp::ON_DEMAND);
+        let how = how.as_ref().and_then(Value::as_str);
+        let on_demand = crate::ai_mcp::on_demand(how, &of_servers);
         let takes = self.takes(&route);
         let max_tokens = takes.max_tokens;
         let Room {
@@ -1960,6 +1975,7 @@ impl Agents {
                 task.goal.as_deref().filter(|_| mode >= AgentMode::Edit),
             ),
             seen: crate::ai_seen::Seen::default(),
+            on_demand,
         };
         self.record(session, &began);
         let agents = Arc::clone(self);
@@ -2228,6 +2244,8 @@ struct RunHost {
     sent_back: u32,
     goal: crate::ai_goal::Goal,
     seen: crate::ai_seen::Seen,
+    /// The tools the model is told only the names of.
+    on_demand: HashSet<String>,
 }
 
 pub(crate) fn cut(mut text: String) -> String {
@@ -2598,6 +2616,10 @@ impl RunHost {
 }
 
 impl Host for RunHost {
+    fn on_demand(&self, name: &str) -> bool {
+        self.on_demand.contains(name)
+    }
+
     fn compact_at(&self) -> Option<u64> {
         Some(self.agents.room(&self.route, self.takes).compact_at)
     }

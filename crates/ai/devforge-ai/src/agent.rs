@@ -15,6 +15,7 @@ use serde_json::Value;
 
 use crate::compact;
 use crate::model::{Block, Message, Picture, Request, Response, Role, StopReason, ToolDef, Usage};
+use crate::on_demand;
 use crate::policy::AgentMode;
 use crate::schema;
 
@@ -215,6 +216,11 @@ pub trait Host {
     }
     /// Runs `call`.
     fn run(&mut self, call: &Call) -> Outcome;
+    /// Whether the model is told only the name of tool `name`, and looks it up when it needs it.
+    fn on_demand(&self, name: &str) -> bool {
+        let _ = name;
+        false
+    }
     /// Whether `call`, which only reads, may run at the same time as others of its turn.
     fn together(&self, call: &Call) -> bool {
         let _ = call;
@@ -572,7 +578,13 @@ impl Compactor {
 /// Runs `request` (its messages ending with the user's task) with `tools` until the model is
 /// done, the user stops it or `budget` is spent.
 pub fn run<H: Host>(host: &mut H, mut request: Request, tools: &[ToolSpec], budget: Budget) -> Run {
-    request.tools = tools.iter().map(|tool| tool.def.clone()).collect();
+    let (later, now): (Vec<&ToolSpec>, Vec<&ToolSpec>) = tools
+        .iter()
+        .partition(|tool| host.on_demand(&tool.def.name));
+    request.tools = now.iter().map(|tool| tool.def.clone()).collect();
+    if !later.is_empty() {
+        request.tools.extend(on_demand::defs(&later));
+    }
     let mut usage = Usage::default();
     let mut turns = 0;
     let mut wrapping = false;
@@ -625,7 +637,14 @@ pub fn run<H: Host>(host: &mut H, mut request: Request, tools: &[ToolSpec], budg
         let calls: Vec<(String, String, Value)> = response
             .message
             .tool_uses()
-            .map(|(id, name, input)| (id.to_string(), name.to_string(), input.clone()))
+            .map(|(id, name, input)| {
+                let (name, input) = if later.is_empty() {
+                    (name.to_string(), input.clone())
+                } else {
+                    on_demand::meant(name, input)
+                };
+                (id.to_string(), name, input)
+            })
             .collect();
         if !response.message.content.is_empty() {
             request.messages.push(response.message.clone());
@@ -687,6 +706,16 @@ pub fn run<H: Host>(host: &mut H, mut request: Request, tools: &[ToolSpec], budg
                 Outcome::error(OUT_OF_BUDGET)
             } else if failures.of(name, input) >= SAME_FAILURES {
                 not_again(failures.of(name, input))
+            } else if name == on_demand::FIND && !later.is_empty() {
+                let call = Call {
+                    id: id.clone(),
+                    name: name.clone(),
+                    input: input.clone(),
+                    risk: Risk::Read,
+                };
+                let decision = Decision::Allow;
+                host.note(&Step::Call { call, decision });
+                on_demand::found(&later, input["query"].as_str().unwrap_or_default())
             } else {
                 match handle(host, tools, id, name, input) {
                     Handled::Outcome(outcome) if outcome.is_error && host.cancelled() => {

@@ -16,7 +16,7 @@
 //! Errors: `mcp.config-invalid` (`server`, `reason`), `mcp.tool-error` (`server`, `reason`), and
 //! those of [`crate::mcp`].
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -37,6 +37,11 @@ use crate::mcp_oauth::{OauthConfig, SignIns, Told};
 use crate::settings::SettingsService;
 
 pub const SERVERS: &str = "ai.mcpServers";
+/// Whether the model is told only the names of the servers' tools and looks up those it needs:
+/// `always`, `never`, or else when they would take more than [`ROOM`].
+pub const ON_DEMAND: &str = "ai.toolsOnDemand";
+/// The tokens the servers' tools may take in every request before only their names go along.
+const ROOM: u64 = 4000;
 pub const PROJECT_FILE: &str = ".devforge/mcp.json";
 /// How long a server that failed to connect is left before it is tried again.
 const RETRY_AFTER: Duration = Duration::from_secs(120);
@@ -639,6 +644,17 @@ impl McpServers {
 
 fn error_value(error: &Error) -> Value {
     serde_json::to_value(error).unwrap_or(Value::Null)
+}
+
+/// Which of `tools`, those of servers, the model is told only the names of, by the setting `how`.
+pub fn on_demand(how: Option<&str>, tools: &[&ToolSpec]) -> HashSet<String> {
+    let all = match how {
+        Some("always") => true,
+        Some("never") => false,
+        _ => devforge_ai::on_demand::size(tools) > ROOM,
+    };
+    let names = tools.iter().filter(|_| all);
+    names.map(|tool| tool.def.name.clone()).collect()
 }
 
 /// A tool of a server.

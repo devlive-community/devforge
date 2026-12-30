@@ -20,6 +20,7 @@ pub mod compact;
 pub mod context;
 pub mod ignore;
 pub mod model;
+pub mod on_demand;
 pub mod policy;
 pub mod provider;
 pub mod redact;

@@ -1718,6 +1718,13 @@
       },
       "mcpServers": "MCP 服务",
       "mcpServersHint": "Agent 可调用其工具的服务，每个写在其名称下：程序填写 command、args 和 env，HTTP 服务填写 url 和 headers。保存在环境变量中的值写作 $'{env:NAME}'。",
+      "toolsOnDemand": "按需加载工具",
+      "toolsOnDemandHint": "MCP 服务的工具很多时，只把名称告诉模型，需要用到时再查询用法，每次请求都能节省 token。",
+      "onDemand": {
+        "auto": "自动：工具较多时",
+        "always": "始终",
+        "never": "从不：每次请求都附上全部说明"
+      },
       "sandbox": "限制 Agent 的命令",
       "sandboxHint": "受限制的命令只能写入项目、临时文件夹和构建缓存，不能使用 Docker，也不能读取主目录中的密钥和密码（如 ~/.ssh）。适用于 macOS，以及安装了 bubblewrap 的 Linux；在其他系统上，如果主动选择了限制，命令不会运行。项目或组织只能收紧此限制。",
       "sandboxHosts": "命令可访问的主机",

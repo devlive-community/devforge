@@ -1,6 +1,6 @@
 // A session as Markdown, for the user to keep or to give to someone.
 
-import { isContext, isSummary, keepsTasks, summary } from "./agentModel.ts";
+import { isContext, isSummary, keepsTasks, meantBy, summary } from "./agentModel.ts";
 import type { AgentMessage } from "./agentStore.ts";
 
 export interface ExportWords {
@@ -18,8 +18,9 @@ export function markdownOf(title: string, messages: readonly AgentMessage[], wor
     const said = message.content.flatMap((block) => {
       if (block.type === "text") return isContext(block.text) || !block.text.trim() ? [] : [isSummary(block.text) ? quoted(block.text) : block.text.trim()];
       if (block.type !== "toolUse" || keepsTasks(block.name)) return [];
-      const about = summary(block.name, block.input);
-      return [`- ${words.tool}: ${coded(block.name)}${about ? ` ${coded(about)}` : ""}`];
+      const { name, input } = meantBy(block);
+      const about = summary(name, input);
+      return [`- ${words.tool}: ${coded(name)}${about ? ` ${coded(about)}` : ""}`];
     });
     if (!said.length) continue;
     const by = message.role === "user" ? words.user : words.agent;

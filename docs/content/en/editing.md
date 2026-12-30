@@ -374,6 +374,8 @@ Set up servers under **Settings › AI › Tools and MCP**, or in `.devforge/mcp
 
 A server over HTTP may want you to sign in. Choose **Sign in** in the list: your browser opens, and DevForge goes on once you are done. The sign-in is kept in your system’s credential store, not in the settings, and is renewed by itself until you choose **Sign out**. For a server that lets no application register itself, register DevForge there and add its ID to the server’s settings as `"oauth": { "clientId": "…" }`. A server given its own `Authorization` header uses that instead.
 
+Descriptions of many tools fill every request. When the servers’ tools would take more than about 4,000 tokens, the model gets only their names, looks up the ones it needs with `find_tools`, and then calls them. You are asked about such a call as about any other. **Load tools when needed** under **Settings › AI › Tools and MCP** makes this so always or never.
+
 ### Commits and pull requests
 
 Ask the agent to commit, to push, or to open a pull request, and it does so with the Git support of the IDE. It names the files it commits and leaves your other changes alone. For a pull request it makes a branch, commits, pushes, and opens the request on GitHub, GitLab, or Gitee with the account you are signed in with.

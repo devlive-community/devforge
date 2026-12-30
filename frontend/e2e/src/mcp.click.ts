@@ -133,3 +133,63 @@ test("a server is signed in to, and what it offers goes into a task", async () =
     notes.server.close();
   }
 });
+
+test("tools of a server are looked up when they are needed", async () => {
+  const called: unknown[] = [];
+  const shop = createServer((request, response) => {
+    void read(request).then((body) => {
+      const { id, method, params } = JSON.parse(body) as { id?: number; method: string; params?: { name: string; arguments: unknown } };
+      if (method === "tools/call") called.push(params);
+      const results: Record<string, unknown> = {
+        initialize: { serverInfo: { name: "Shop" }, capabilities: { tools: {} } },
+        "tools/list": {
+          tools: [
+            { name: "order_get", description: "Reads one order of the shop.", inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"] } },
+            { name: "order_list", description: "Lists the orders of the shop.", inputSchema: { type: "object" } },
+          ],
+        },
+        "tools/call": { content: [{ type: "text", text: "Order 7: two teapots" }] },
+      };
+      response.setHeader("content-type", "application/json");
+      response.end(JSON.stringify({ jsonrpc: "2.0", id, result: results[method] ?? {} }));
+    });
+  });
+  await new Promise<void>((done) => shop.listen(0, "127.0.0.1", done));
+  const offered: string[] = [];
+  const call = (id: string, name: string, input: unknown) => ({
+    delta: { role: "assistant", tool_calls: [{ index: 0, id, type: "function", function: { name, arguments: JSON.stringify(input) } }] },
+    finish: "tool_calls",
+  });
+  const { server, url } = await model(({ messages, tools }) => {
+    offered.push(JSON.stringify(tools));
+    const results = messages.filter((message) => message.role === "tool").length;
+    if (results === 0) return call("1", "find_tools", { query: "read an order" });
+    if (results === 1) return call("2", "use_tool", { name: "mcp__shop__order_get", input: { id: "7" } });
+    return { delta: { role: "assistant", content: "Two teapots." }, finish: "stop" };
+  });
+  const mcp = { shop: { url: `http://127.0.0.1:${(shop.address() as AddressInfo).port}/mcp` } };
+  const app = await open({ "a.txt": "a\n" }, { settings: { ...settings(url), "ai.mcpServers": mcp, "ai.toolsOnDemand": "always", "ai.agentMode": "edit" } });
+  const { page } = app;
+  try {
+    await page.getByRole("button", { name: "AI Agent", exact: true }).click();
+    const window = page.getByRole("region", { name: "AI Agent", exact: true });
+    await window.getByRole("textbox", { name: "Task" }).fill("What is in order 7?");
+    await window.getByRole("button", { name: "Start", exact: true }).click();
+    // It is asked about as the tool it is.
+    const approve = window.getByRole("button", { name: "Approve", exact: true });
+    await approve.waitFor({ timeout: 30_000 });
+    await window.getByText("mcp__shop__order_get", { exact: true }).waitFor();
+    if (process.env.CLICK_SHOTS) await page.screenshot({ path: join(process.env.CLICK_SHOTS, "mcp-on-demand.png") });
+    await approve.click();
+    await window.getByText("Two teapots.").waitFor({ timeout: 30_000 });
+    assert.deepEqual(called, [{ name: "order_get", arguments: { id: "7" } }]);
+    assert.match(offered[0] ?? "", /mcp__shop__order_get/);
+    assert.doesNotMatch(offered[0] ?? "", /Reads one order/);
+    assert.equal(offered[0], offered[2]);
+    assert.equal(await window.getByText("use_tool", { exact: true }).count(), 0);
+  } finally {
+    await app.close();
+    server.close();
+    shop.close();
+  }
+});

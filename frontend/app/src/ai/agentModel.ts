@@ -167,6 +167,15 @@ export interface TaskItem {
 
 const TASK_LIST = "update_tasks";
 
+/**
+ * The tool a saved call is one of, and what it was given: one looked up first is called through
+ * another (crates/ai/devforge-ai/src/on_demand.rs).
+ */
+export function meantBy(block: { name: string; input: unknown }): { name: string; input: unknown } {
+  const { name, input } = (block.input ?? {}) as { name?: unknown; input?: unknown };
+  return block.name === "use_tool" && typeof name === "string" ? { name, input: input ?? {} } : { name: block.name, input: block.input };
+}
+
 /** Whether a call only keeps the list of steps, which is shown by itself. */
 export function keepsTasks(name: string): boolean {
   return name === TASK_LIST;
