@@ -1,0 +1,16 @@
+{
+  "plugin.eslint.name": "ESLint",
+  "plugin.eslint.description": "用项目安装的 ESLint 检查 JavaScript、TypeScript 和 Vue 文件，并提供它的修复",
+  "settings.enabled": "用项目的 ESLint 检查文件",
+  "settings.enabled.hint": "这会运行项目里的代码，所以每个项目都会先询问。关闭后会忘记已允许的项目",
+  "tool.ask": "{project} 自带 ESLint。使用它会运行项目里的代码，请只在信任这个项目时允许。",
+  "tool.allow": "允许",
+  "tool.never": "关闭",
+  "tool.failed": "ESLint 无法检查文件：{reason}",
+  "fix": "用 ESLint 修复：{rule}",
+  "fixAll": "修复文件里所有 ESLint 问题",
+  "error.eslint.node-missing": "ESLint 需要 Node.js，但这台电脑上没有找到。请安装后重试",
+  "error.eslint.failed": "ESLint 运行失败：{reason}",
+  "error.eslint.slow": "ESLint 超过一分钟没有完成",
+  "template.eslintignore": ".eslintignore"
+}

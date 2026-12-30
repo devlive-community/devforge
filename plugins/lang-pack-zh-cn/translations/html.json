@@ -1,0 +1,5 @@
+{
+  "plugin.html.name": "HTML",
+  "plugin.html.description": "在项目视图中新建 HTML 页面",
+  "template.html": "HTML 文件…"
+}

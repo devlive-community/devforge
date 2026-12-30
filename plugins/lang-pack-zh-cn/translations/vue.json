@@ -1,0 +1,13 @@
+{
+  "plugin.vue.name": "Vue",
+  "plugin.vue.description": "用项目安装的 vue-tsc 检查、补全 Vue 组件，并支持跳转",
+  "settings.enabled": "用项目的 vue-tsc 理解组件",
+  "settings.enabled.hint": "这会运行项目里的代码，所以每个项目都会先询问。关闭后会忘记已允许的项目",
+  "tool.ask": "{project} 自带 vue-tsc，用来检查 Vue 组件。使用它会运行项目里的代码，请只在信任这个项目时允许。",
+  "tool.allow": "允许",
+  "tool.never": "关闭",
+  "tool.missing": "补全和检查 Vue 组件要用项目里的 vue-tsc（2 或更高版本）。可以用“npm install -D vue-tsc typescript”安装。",
+  "error.vue.node-missing": "处理 Vue 组件需要 Node.js，但这台电脑上没有找到。请安装后重试",
+  "error.vue.io": "无法写入文件：{reason}",
+  "template.vue": "Vue 组件…"
+}

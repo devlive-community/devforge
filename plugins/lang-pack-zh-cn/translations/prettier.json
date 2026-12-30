@@ -1,0 +1,15 @@
+{
+  "plugin.prettier.name": "Prettier",
+  "plugin.prettier.description": "用项目安装的 Prettier 按项目配置格式化文件",
+  "settings.enabled": "用项目的 Prettier 格式化",
+  "settings.enabled.hint": "这会运行项目里的代码，所以每个项目都会先询问。关闭后会忘记已允许的项目",
+  "tool.ask": "{project} 自带 Prettier。使用它会运行项目里的代码，请只在信任这个项目时允许。",
+  "tool.allow": "允许",
+  "tool.never": "关闭",
+  "asked": "请先允许使用项目的 Prettier，再重新格式化",
+  "syntax": "Prettier 无法读取这个文件：有语法错误",
+  "error.prettier.node-missing": "Prettier 需要 Node.js，但这台电脑上没有找到。请安装后重试",
+  "error.prettier.failed": "Prettier 运行失败：{reason}",
+  "error.prettier.slow": "Prettier 超过一分钟没有完成",
+  "template.prettierignore": ".prettierignore"
+}
