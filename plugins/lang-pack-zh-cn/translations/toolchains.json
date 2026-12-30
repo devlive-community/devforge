@@ -83,5 +83,21 @@
   "error.toolchains.project-file-invalid": "无法读取 {file}：{reason}",
   "error.toolchains.project-file-unwritable": "无法写入 {file}：{reason}",
   "error.toolchains.offer-gone": "提供的下载已不可用",
-  "error.toolchains.notice-unknown": "未知的提示 {id}"
+  "error.toolchains.notice-unknown": "未知的提示 {id}",
+  "current.loading": "SDK",
+  "current.title": "当前项目的 SDK",
+  "current.language": "语言",
+  "current.none": "未找到 {product}",
+  "current.missing": "本机没有找到 {product}",
+  "current.reason.chosen": "{name}，为当前项目指定",
+  "current.reason.project": "{name}，符合项目要求",
+  "current.reason.found": "{name}，自动找到",
+  "current.reason.default": "{name}，默认版本",
+  "current.automatic": "自动选择",
+  "current.automaticNow": "当前项目已改为自动选择 {product}",
+  "current.chosen": "当前项目使用 {name}",
+  "current.manage": "管理 SDK…",
+  "current.looking": "正在查找 {product}",
+  "current.unset": "{product} 自动",
+  "current.reason.unset": "当前项目没有指定 {product} 版本"
 }
