@@ -3,6 +3,9 @@
 //! only; everything the IDE does reaches the core through the DevForge
 //! Protocol.
 
+// The schema of the AI settings is one large `json!`.
+#![recursion_limit = "256"]
+
 mod accounts;
 mod acp;
 mod ai_acp;
@@ -10,6 +13,8 @@ mod ai_acp_told;
 mod ai_agent;
 mod ai_agent_changes;
 mod ai_background;
+#[cfg(unix)]
+pub mod ai_bridge;
 mod ai_chat;
 mod ai_claude;
 mod ai_code_fixes;
@@ -24,8 +29,6 @@ mod ai_egress;
 pub mod ai_eval;
 mod ai_extras;
 mod ai_folder;
-#[cfg(unix)]
-pub mod ai_bridge;
 mod ai_gateway;
 mod ai_goal;
 mod ai_history;
@@ -44,6 +47,7 @@ mod ai_rules;
 mod ai_sandbox;
 mod ai_seen;
 mod ai_skills;
+mod ai_spending;
 mod ai_subagents;
 mod ai_task_list;
 mod ai_tools;

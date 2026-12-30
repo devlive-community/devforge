@@ -15,7 +15,7 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
-use std::sync::{Arc, Mutex, OnceLock, RwLock};
+use std::sync::{Arc, Mutex, OnceLock, RwLock, TryLockError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use devforge_ai::agent::Check;
@@ -38,6 +38,7 @@ use crate::ai_context::{AiContext, Mention};
 use crate::ai_egress::{Egress, Exchange};
 use crate::ai_hooks::{FAILED as HOOK_FAILED, When};
 use crate::ai_pace::Pace;
+use crate::ai_spending::Spending;
 use crate::ai_subagents::asked_from;
 use crate::ai_tools::{AgentTool, Progress, ProgressState, TextReader, ToolAnswer, ToolCx};
 use crate::sessions::{Listeners, from_value, lock, to_value};
@@ -97,6 +98,10 @@ const MIGRATIONS: &[Migration] = &[
         version: 5,
         sql: "ALTER TABLE ai_agent_session ADD COLUMN route TEXT;
           ALTER TABLE ai_agent_session ADD COLUMN usage TEXT NOT NULL DEFAULT '{}';",
+    },
+    Migration {
+        version: 6,
+        sql: crate::ai_spending::TABLE,
     },
 ];
 
@@ -538,6 +543,8 @@ struct Live {
     spent: Usage,
     /// Whether nothing said goes along any more; what it did is being stored.
     ended: bool,
+    /// Held while the user is asked about a limit: the sub-agents ask once.
+    limits: Arc<Mutex<()>>,
 }
 
 /// Something the user adds while a run goes on.
@@ -566,6 +573,7 @@ pub struct Agents {
     code: OnceLock<Arc<crate::ai_code_tools::Code>>,
     /// What the user has not looked at yet.
     changes: AgentChanges,
+    spending: crate::ai_spending::Spending,
     listeners: Arc<Listeners>,
     live: Mutex<HashMap<i64, Live>>,
     finished: OnceLock<FinishListener>,
@@ -605,6 +613,7 @@ impl Agents {
         store.migrate(NAMESPACE, MIGRATIONS)?;
         Ok(Self {
             changes: AgentChanges::new(Arc::clone(&store)),
+            spending: Spending::default(),
             apply: OnceLock::new(),
             code: OnceLock::new(),
             store,
@@ -1290,15 +1299,18 @@ impl Agents {
 
     /// Sends a request with `send` and keeps a `request` step of it: the model, how long it
     /// took (`ms`) and its first token (`first`), the tokens, and `about`, whose it was. `send`
-    /// is given what the answer goes through on its way to `sink`.
+    /// is given what the answer goes through on its way to `sink`. With one of the user's limits
+    /// reached, they are asked first; when they do not go on, `token` is cancelled.
     pub(crate) fn traced(
         &self,
         session: i64,
         route: &Route,
+        token: &CancellationToken,
         about: Value,
         sink: &mut dyn FnMut(&Delta),
         send: impl FnOnce(&mut dyn FnMut(&Delta)) -> Result<Response>,
     ) -> Result<Response> {
+        self.within_limits(session, token)?;
         let mut pace = Pace::start();
         let sent = send(&mut |delta| {
             pace.hear(delta);
@@ -1312,7 +1324,11 @@ impl Agents {
         if let Some(fields) = step.as_object_mut() {
             pace.tell(fields);
             match &sent {
-                Ok(response) => fields.insert("usage".into(), json!(response.usage)),
+                Ok(response) => {
+                    let (provider, model) = (&route.provider, &route.model);
+                    Spending::add(&self.store, session, provider, model, &response.usage);
+                    fields.insert("usage".into(), json!(response.usage))
+                }
                 Err(error) => fields.insert("failed".into(), json!(error.code())),
             };
             if let Value::Object(about) = about {
@@ -1537,6 +1553,55 @@ impl Agents {
             (None, Some(policy)) => self.policies.decide(policy, workspace, terminal, call),
             (None, None) => Decision::Ask,
         }
+    }
+
+    /// Asks the user when a limit they set is reached. Errors: cancelled, when they stop here.
+    fn within_limits(&self, session: i64, token: &CancellationToken) -> Result<()> {
+        let setting = |key: &str| self.egress.setting(key);
+        let reached = || self.spending.reached(&self.store, session, &setting);
+        if reached()?.is_none() {
+            return Ok(());
+        }
+        let asking = lock(&self.live)
+            .get(&session)
+            .map(|live| Arc::clone(&live.limits))
+            .ok_or_else(Error::cancelled)?;
+        let _asking = loop {
+            match asking.try_lock() {
+                Ok(guard) => break guard,
+                Err(TryLockError::Poisoned(poisoned)) => break poisoned.into_inner(),
+                Err(TryLockError::WouldBlock) if token.is_cancelled() => {
+                    return Err(Error::cancelled());
+                }
+                Err(TryLockError::WouldBlock) => std::thread::sleep(WAIT_TICK),
+            }
+        };
+        // Another of the session's agents may have asked meanwhile; one answer may leave
+        // another limit.
+        while let Some(reached) = reached()? {
+            if token.is_cancelled() {
+                return Err(Error::cancelled());
+            }
+            let id = format!("limit-{}", now_ms());
+            self.record(
+                session,
+                &json!({ "kind": "call", "decision": "ask", "call": {
+                    "id": id, "name": crate::ai_spending::ASKED, "risk": "read",
+                    "input": reached.input(),
+                }}),
+            );
+            let answer = self.wait(session, &id, crate::ai_spending::ASKED, token)?;
+            self.record(
+                session,
+                &json!({ "kind": "answered", "id": id, "answer": answer }),
+            );
+            if answer != Answer::Approve {
+                token.cancel();
+                return Err(Error::cancelled());
+            }
+            self.spending.allow(&self.store, session, &reached)?;
+        }
+        Ok(())
     }
 
     /// Waits for the user's answer to call `call` of tool `name` in session `session`.
@@ -2211,8 +2276,13 @@ impl RunHost {
         let blind = pictured(request) && !self.agents.looks(&self.route);
         let blind = blind.then(|| without_pictures(request.clone()));
         let request = blind.as_ref().unwrap_or(request);
-        self.agents
-            .traced(self.session, &self.route, about, sink, |sink| {
+        self.agents.traced(
+            self.session,
+            &self.route,
+            &self.token,
+            about,
+            sink,
+            |sink| {
                 self.agents.exchange(
                     &self.workspace,
                     &self.route,
@@ -2221,7 +2291,8 @@ impl RunHost {
                     &self.token,
                     sink,
                 )
-            })
+            },
+        )
     }
 }
 

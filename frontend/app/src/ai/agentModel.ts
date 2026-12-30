@@ -2,6 +2,7 @@
 // folded into calls, and what a call is about in a few words.
 
 import type { Block } from "./model.ts";
+import { asksLimit } from "./spending.ts";
 
 export type Risk = "read" | "edit" | "execute" | "network";
 export type Decision = "allow" | "ask" | "deny";
@@ -189,6 +190,8 @@ export function trailOf(steps: readonly Step[], calls: ReadonlySet<string>, text
   return steps.flatMap((step): Trail[] => {
     if (step.kind === "said") return texts.has(step.text) ? [] : [{ kind: "said", text: step.text }];
     const state = step.kind === "call" && !calls.has(step.call.id) ? states.get(step.call.id) : undefined;
+    // Only a question while it is open: it is no part of the conversation.
+    if (state && asksLimit(state.call.name) && state.answer) return [];
     return state && !keepsTasks(state.call.name) ? [{ kind: "call", state }] : [];
   });
 }

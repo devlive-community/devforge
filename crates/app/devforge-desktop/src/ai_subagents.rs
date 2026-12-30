@@ -355,9 +355,13 @@ impl Host for Scout {
         let asker = &self.asker;
         let about = json!({ "id": asker.call, "index": self.index });
         let heard = &mut |_: &Delta| {};
-        asker
-            .agents
-            .traced(asker.session, &asker.route, about, heard, |sink| {
+        asker.agents.traced(
+            asker.session,
+            &asker.route,
+            &asker.token,
+            about,
+            heard,
+            |sink| {
                 asker.agents.exchange(
                     &asker.workspace,
                     &asker.route,
@@ -366,7 +370,8 @@ impl Host for Scout {
                     &asker.token,
                     sink,
                 )
-            })
+            },
+        )
     }
 
     fn summarize(&mut self, request: &Request) -> Result<Response> {

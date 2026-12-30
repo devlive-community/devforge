@@ -106,9 +106,11 @@ import {
   type Mode,
 } from "./agentStore.ts";
 import { Prose } from "./ChatPanel.tsx";
+import { LimitCard } from "./LimitCard.tsx";
 import { draftBlocks } from "./model.ts";
 import { answersOf, asksUser, questionsOf } from "./questions.ts";
 import { Questions } from "./Questions.tsx";
+import { asksLimit } from "./spending.ts";
 import { workspace } from "./store.ts";
 
 const RISK_ICONS: Record<Risk, ReactNode> = {
@@ -141,6 +143,7 @@ function AskCard({ state, onAnswer }: { state: CallState; onAnswer?: boolean }) 
 }
 
 function CallCard(props: { state: CallState; onAnswer?: boolean }) {
+  if (asksLimit(props.state.call.name)) return props.onAnswer ? <LimitCard state={props.state} /> : null;
   return asksUser(props.state.call.name) ? <AskCard {...props} /> : <ToolCall {...props} />;
 }
 

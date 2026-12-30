@@ -1578,6 +1578,7 @@
       "groups": {
         "models": "Models and Keys",
         "agent": "Agent",
+        "limits": "Spending limits",
         "tools": "Tools and MCP",
         "organization": "Organization"
       },
@@ -1669,6 +1670,14 @@
       "contextInvalid": "A number of at least 16k",
       "prices": "Prices of models",
       "pricesHint": "What a million tokens cost at your service. With them, an agent session shows about what it cost. Leave all empty to remove a price.",
+      "sessionTokens": "Tokens for one agent session",
+      "sessionTokensHint": "Once a session has used this many, the agent asks you before it goes on. Input, cached input and output count. 0 is no limit.",
+      "dayTokens": "Tokens for one day",
+      "dayTokensHint": "The same for all agent sessions of a day together. 0 is no limit.",
+      "sessionCost": "Money for one agent session",
+      "sessionCostHint": "Counted with the prices you gave for models, in their currency; models without a price do not count. 0 is no limit.",
+      "dayCost": "Money for one day",
+      "dayCostHint": "The same for all agent sessions of a day together. 0 is no limit.",
       "price": {
         "currency": "Currency",
         "input": "Input",
@@ -2789,6 +2798,14 @@
         "failed": "failed",
         "told": "This command failed, which the agent was told:",
         "stopped": "stopped"
+      },
+      "limit": {
+        "title": "Spending limit reached",
+        "session": "This session has used {spent}. Your limit for a session is {limit}.",
+        "day": "The agent has used {spent} today. Your limit for a day is {limit}.",
+        "tokens": "{count, plural, one {# token} other {# tokens}}",
+        "more": "Go on, up to {limit} more",
+        "stop": "Stop here"
       },
       "goal": {
         "open": "Done only when a command succeeds",

@@ -210,7 +210,7 @@ impl Egress {
             .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(listener);
     }
 
-    fn setting(&self, key: &str) -> Option<Value> {
+    pub(crate) fn setting(&self, key: &str) -> Option<Value> {
         self.settings.values(&[key.to_string()]).remove(key)
     }
 

@@ -917,6 +917,41 @@ test("a task goes on until the user's command succeeds", async () => {
   }
 });
 
+test("the agent asks before it goes past a limit of the user's", async () => {
+  let asked = 0;
+  const { server, url } = await model(() => {
+    asked += 1;
+    if (asked % 2 === 0) return { delta: { role: "assistant", content: `Answer ${asked / 2}` }, finish: "stop" };
+    const input = JSON.stringify({ path: "a.txt" });
+    return { delta: { role: "assistant", tool_calls: [{ index: 0, id: `c${asked}`, type: "function", function: { name: "read_file", arguments: input } }] }, finish: "tool_calls" };
+  });
+  const app = await open({ "a.txt": "x\n" }, { settings: { ...settings(url), "ai.sessionTokens": 1 } });
+  const { page } = app;
+  try {
+    await page.getByRole("button", { name: "AI Agent", exact: true }).click();
+    const window = page.getByRole("region", { name: "AI Agent", exact: true });
+    const box = window.getByRole("textbox", { name: "Task" });
+    const asks = window.getByRole("group", { name: "Spending limit reached" });
+    await box.fill("Look");
+    await box.press("Enter");
+    await asks.getByText(/^This session has used [\d,]+ tokens\. Your limit for a session is 1 token\.$/).waitFor({ timeout: 30_000 });
+    assert.equal(asked, 1);
+    if (process.env.CLICK_SHOTS) await page.screenshot({ path: join(process.env.CLICK_SHOTS, "spending.png") });
+    await asks.getByRole("button", { name: "Go on, up to 1 token more" }).click();
+    await window.getByText("Answer 1").waitFor({ timeout: 30_000 });
+    assert.equal(await asks.count(), 0);
+    await box.fill("Again");
+    await box.press("Enter");
+    await asks.getByRole("button", { name: "Stop here" }).click();
+    await asks.waitFor({ state: "detached" });
+    await window.getByRole("button", { name: "Stop", exact: true }).waitFor({ state: "detached" });
+    assert.equal(asked, 2);
+  } finally {
+    await app.close();
+    server.close();
+  }
+});
+
 test("the agent's commands write only in the project when they are confined", { skip: process.platform !== "darwin" }, async () => {
   const results: string[] = [];
   const outside = join(homedir(), `.devforge-click-${process.pid}`);

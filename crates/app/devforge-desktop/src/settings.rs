@@ -557,6 +557,7 @@ fn platform_pages() -> Vec<(&'static str, &'static str, Value)> {
                 "x-groups": [
                     { "id": "models", "title": "settings.ai.groups.models" },
                     { "id": "agent", "title": "settings.ai.groups.agent" },
+                    { "id": "limits", "title": "settings.ai.groups.limits" },
                     { "id": "tools", "title": "settings.ai.groups.tools" },
                     { "id": "organization", "title": "settings.ai.groups.organization" }
                 ],
@@ -665,7 +666,7 @@ fn platform_pages() -> Vec<(&'static str, &'static str, Value)> {
                         "title": "settings.ai.contextSizes",
                         "description": "settings.ai.contextSizesHint", "x-order": 5
                     },
-                    // By "<provider> <model>", for a million tokens; only the page reads it.
+                    // By "<provider> <model>", for a million tokens; see prices.ts and ai_spending.rs.
                     "prices": {
                         "type": "object",
                         "additionalProperties": {
@@ -683,6 +684,31 @@ fn platform_pages() -> Vec<(&'static str, &'static str, Value)> {
                         "x-group": "models",
                         "title": "settings.ai.prices",
                         "description": "settings.ai.pricesHint", "x-order": 7
+                    },
+                    // See ai_spending.rs; 0 is no limit.
+                    "sessionTokens": {
+                        "type": "integer", "minimum": 0, "default": 0,
+                        "x-group": "limits",
+                        "title": "settings.ai.sessionTokens",
+                        "description": "settings.ai.sessionTokensHint", "x-order": 1
+                    },
+                    "dayTokens": {
+                        "type": "integer", "minimum": 0, "default": 0,
+                        "x-group": "limits",
+                        "title": "settings.ai.dayTokens",
+                        "description": "settings.ai.dayTokensHint", "x-order": 2
+                    },
+                    "sessionCost": {
+                        "type": "number", "minimum": 0, "default": 0,
+                        "x-group": "limits",
+                        "title": "settings.ai.sessionCost",
+                        "description": "settings.ai.sessionCostHint", "x-order": 3
+                    },
+                    "dayCost": {
+                        "type": "number", "minimum": 0, "default": 0,
+                        "x-group": "limits",
+                        "title": "settings.ai.dayCost",
+                        "description": "settings.ai.dayCostHint", "x-order": 4
                     },
                     "saveBodies": {
                         "type": "boolean", "default": false,

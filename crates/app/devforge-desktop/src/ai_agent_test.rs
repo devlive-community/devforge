@@ -1390,3 +1390,36 @@ fn a_task_with_a_goal_goes_on_until_its_command_succeeds_or_nothing_changes() {
     // One that only answers has nothing to reach.
     assert!(states(AgentMode::Ask, "exit 3").0.is_empty());
 }
+
+#[test]
+fn the_user_is_asked_when_a_limit_is_reached() {
+    let fixture = configured();
+    // Every request takes 11 tokens.
+    fixture
+        .settings
+        .set("ai.sessionTokens", json!(11))
+        .expect("set");
+    let begin = || {
+        let task = task(&fixture, "call read_file a.txt", Some(AgentMode::Ask));
+        session_of(&fixture.agents.start(task).expect("start"))
+    };
+    let asked = || fixture.backend.0.lock().expect("seen").len();
+    let id = begin();
+    approve_next(&fixture, id);
+    assert_eq!(finished(&fixture, id), "done");
+    assert_eq!(asked(), 2);
+    let steps = fixture.agents.open(id).expect("open")["steps"].to_string();
+    assert!(steps.contains("spending_limit"), "{steps}");
+
+    let id = begin();
+    let mut call = String::new();
+    wait(|| {
+        let opened = fixture.agents.open(id).expect("open");
+        call = opened["waiting"][0].as_str().unwrap_or_default().into();
+        !call.is_empty()
+    });
+    let no = Answer::Deny { reason: None };
+    fixture.agents.approve(id, &call, no, false).expect("deny");
+    assert_eq!(finished(&fixture, id), "stopped");
+    assert_eq!(asked(), 3, "nothing more was sent");
+}
