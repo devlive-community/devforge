@@ -12,6 +12,7 @@
 //!   setting [`OWN_SERVER`] names, else `kotlin-lsp` on the `PATH`, else the one downloaded once
 //!   the user agreed (see [`server`]).
 
+mod builds;
 pub mod file;
 pub mod project;
 mod sdks;
@@ -301,12 +302,16 @@ impl KotlinPlugin {
         let project = Path::new(args["project"].as_str().unwrap_or_default());
         self.servers.used(project);
         let found = on_path(SERVER_PROGRAM).or_else(|| server::here(&data()));
-        if let Some(launch) = start_server(own, found)? {
-            return Ok(launch);
+        let mut launch = match start_server(own, found)? {
+            Some(launch) => launch,
+            None => self.servers.launch(host, project, |host, wanted| {
+                server::get(host, &data(), wanted)
+            })?,
+        };
+        if launch["command"].is_string() {
+            launch["folders"] = json!(builds::below(project));
         }
-        self.servers.launch(host, project, |host, wanted| {
-            server::get(host, &data(), wanted)
-        })
+        Ok(launch)
     }
 }
 

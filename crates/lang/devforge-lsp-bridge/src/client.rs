@@ -50,6 +50,8 @@ pub struct ServerOptions {
     pub command: ServerCommand,
     /// The project folder the server works on.
     pub root: PathBuf,
+    /// The folders in it the server works on; none for all of it.
+    pub folders: Vec<PathBuf>,
     /// The server's own `initializationOptions`.
     pub initialization_options: Value,
     /// How long `initialize` may take.
@@ -82,6 +84,7 @@ type Reply = Sender<Result<Value>>;
 struct Shared {
     name: String,
     root: PathBuf,
+    folders: Vec<PathBuf>,
     stdin: Mutex<Option<ChildStdin>>,
     pending: Mutex<Pending>,
     stderr: Mutex<VecDeque<String>>,
@@ -143,6 +146,7 @@ pub fn client_capabilities() -> Value {
             "workspaceFolders": true,
             "applyEdit": false,
             "fileOperations": { "willRename": true, "dynamicRegistration": false },
+            "textDocumentContent": { "dynamicRegistration": false },
         },
         "textDocument": {
             "synchronization": { "didSave": true, "dynamicRegistration": false },
@@ -177,6 +181,11 @@ pub fn client_capabilities() -> Value {
         },
         "window": { "workDoneProgress": true },
     })
+}
+
+fn workspace_folders(folders: &[PathBuf]) -> Value {
+    let named = |folder: &PathBuf| json!({ "uri": file_uri(folder), "name": folder_name(folder) });
+    folders.iter().map(named).collect()
 }
 
 fn folder_name(root: &Path) -> String {
@@ -221,6 +230,11 @@ impl LanguageServer {
         let shared = Arc::new(Shared {
             name: options.name.clone(),
             root: options.root.clone(),
+            folders: if options.folders.is_empty() {
+                vec![options.root.clone()]
+            } else {
+                options.folders.clone()
+            },
             stdin: Mutex::new(Some(stdin)),
             pending: Mutex::new(Pending::default()),
             stderr: Mutex::new(VecDeque::new()),
@@ -239,7 +253,7 @@ impl LanguageServer {
             "clientInfo": { "name": "DevForge", "version": env!("CARGO_PKG_VERSION") },
             "rootUri": root_uri,
             "rootPath": options.root.display().to_string(),
-            "workspaceFolders": [{ "uri": root_uri, "name": folder_name(&options.root) }],
+            "workspaceFolders": workspace_folders(&server.shared.folders),
             "capabilities": client_capabilities(),
             "initializationOptions": options.initialization_options,
         });
@@ -410,10 +424,7 @@ fn answer(
             let items = params["items"].as_array().cloned().unwrap_or_default();
             Ok(Value::Array(events.configuration(&items)))
         }
-        "workspace/workspaceFolders" => Ok(json!([{
-            "uri": file_uri(&shared.root),
-            "name": folder_name(&shared.root),
-        }])),
+        "workspace/workspaceFolders" => Ok(workspace_folders(&shared.folders)),
         "window/workDoneProgress/create"
         | "client/registerCapability"
         | "client/unregisterCapability"

@@ -360,6 +360,8 @@
       "server-failed": "The language server {server} of {plugin} did not start",
       "request-refused": "The language server cannot be asked {method}",
       "server-not-running": "The language server {server} is not running",
+      "server-work-failed": "The language server of {name} could not read the whole project. The log says why; until then, going to declarations and completion may find nothing",
+      "file-unavailable": "The text of {name} cannot be shown now: its language server is not running or does not know it",
       "move": {
         "no-target": "Where to move it was not given"
       }
@@ -1989,6 +1991,8 @@
     "absent": {
       "waiting": "The language server of {name} is not there, so this file is only colored. Its settings say what is needed",
       "starting": "The language server of {name} is still starting. Try again in a moment",
+      "loading": "The language server of {name} is still reading the project and its dependencies. Background tasks show how far it is",
+      "partial": "The language server of {name} could not read the whole project, so it does not know every name. The log in Background tasks says why",
       "failed": "The language server of {name} did not start",
       "settings": "Open Settings"
     },
@@ -2443,6 +2447,7 @@
   },
   "index": {
     "task": "Indexing {project}",
+    "server": "Reading the project for {name}",
     "indexing": "Indexing… {percent}%",
     "scanned": "{count, plural, one {Found # file} other {Found # files}}",
     "paused": "Indexing paused",

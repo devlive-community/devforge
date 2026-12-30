@@ -44,7 +44,25 @@ pub fn file_path(uri: &str) -> Option<PathBuf> {
     if !rest.starts_with('/') {
         return None;
     }
-    let raw = rest.as_bytes();
+    let text = decoded(rest)?;
+    let drive = text.as_bytes();
+    if drive.len() >= 3 && drive[2] == b':' && drive[1].is_ascii_alphabetic() {
+        // `/c:/a` → `C:/a`, on any system: the path came from Windows.
+        let letter = drive[1].to_ascii_uppercase() as char;
+        return Some(PathBuf::from(format!("{letter}{}", &text[2..])));
+    }
+    Some(PathBuf::from(text))
+}
+
+/// The scheme of the paths of files in archives, as servers name them: the IDE reads `jar:` paths
+/// of its own, written otherwise, so theirs are kept apart.
+pub const LIBRARY: &str = "library";
+/// The scheme of files in archives, both to servers and to the IDE.
+const ARCHIVE: &str = "jar";
+
+/// `text` with its percent-encoded bytes decoded; none when they do not decode.
+pub fn decoded(text: &str) -> Option<String> {
+    let raw = text.as_bytes();
     let mut bytes = Vec::with_capacity(raw.len());
     let mut index = 0;
     while index < raw.len() {
@@ -58,20 +76,14 @@ pub fn file_path(uri: &str) -> Option<PathBuf> {
             index += 1;
         }
     }
-    let text = String::from_utf8(bytes).ok()?;
-    let drive = text.as_bytes();
-    if drive.len() >= 3 && drive[2] == b':' && drive[1].is_ascii_alphabetic() {
-        // `/c:/a` → `C:/a`, on any system: the path came from Windows.
-        let letter = drive[1].to_ascii_uppercase() as char;
-        return Some(PathBuf::from(format!("{letter}{}", &text[2..])));
-    }
-    Some(PathBuf::from(text))
+    String::from_utf8(bytes).ok()
 }
 
 /// Where in the IDE a place a server names is: the local path of a `file:` URI; for another
 /// scheme, `<scheme>:///<the URI encoded>/<name>`, the URI kept whole in one segment for the
 /// plugin serving the scheme to read it back (see [`opaque_uri`]), and the name the file shows
-/// after it (its last segment, `.class` read as `.java`). None for what is not a URI.
+/// after it (its last segment, `.class` read as `.java`). Files in archives have the scheme
+/// [`LIBRARY`]. None for what is not a URI.
 pub fn location_path(uri: &str) -> Option<String> {
     if uri.starts_with("file:") {
         return file_path(uri).map(|path| path.display().to_string());
@@ -104,32 +116,15 @@ pub fn location_path(uri: &str) -> Option<String> {
             encoded.push_str(&format!("%{byte:02X}"));
         }
     }
-    Some(format!(
-        "{}:///{encoded}/{}",
-        scheme.to_ascii_lowercase(),
-        name
-    ))
+    let scheme = scheme.to_ascii_lowercase();
+    let scheme = if scheme == ARCHIVE { LIBRARY } else { &scheme };
+    Some(format!("{scheme}:///{encoded}/{name}"))
 }
 
 /// The URI a path of [`location_path`] keeps: its first segment decoded.
 pub fn opaque_uri(path: &str) -> Option<String> {
     let (_, rest) = path.split_once(":///")?;
-    let encoded = rest.split('/').next()?;
-    let raw = encoded.as_bytes();
-    let mut bytes = Vec::with_capacity(raw.len());
-    let mut index = 0;
-    while index < raw.len() {
-        if raw[index] == b'%' {
-            let high = hex(*raw.get(index + 1)?)?;
-            let low = hex(*raw.get(index + 2)?)?;
-            bytes.push(high * 16 + low);
-            index += 3;
-        } else {
-            bytes.push(raw[index]);
-            index += 1;
-        }
-    }
-    String::from_utf8(bytes).ok()
+    decoded(rest.split('/').next()?)
 }
 
 #[cfg(test)]

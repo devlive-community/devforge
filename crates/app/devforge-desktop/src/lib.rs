@@ -148,6 +148,8 @@ mod run_order;
 mod run_rules;
 mod scratches;
 mod search;
+mod server_files;
+mod server_works;
 mod sessions;
 mod setting_paths;
 mod settings;

@@ -360,6 +360,8 @@
       "server-failed": "{plugin} 的语言服务器 {server} 没有启动",
       "request-refused": "不能向语言服务器发送 {method} 请求",
       "server-not-running": "语言服务器 {server} 未运行",
+      "server-work-failed": "{name} 的语言服务没能读完整个项目，原因见日志。解决之前，跳转和补全可能没有结果",
+      "file-unavailable": "目前无法显示 {name} 的内容：它的语言服务没有运行，或者不认识这个文件",
       "move": {
         "no-target": "没有指定移动到哪里"
       }
@@ -1989,6 +1991,8 @@
     "absent": {
       "waiting": "{name} 的语言服务尚未就绪，目前无法跳转、补全和检查。需要什么请看它的设置",
       "starting": "{name} 的语言服务正在启动，请稍后再试",
+      "loading": "{name} 的语言服务还在读取项目和依赖，进度见后台任务",
+      "partial": "{name} 的语言服务没能读完整个项目，所以有些内容找不到。原因见后台任务中的日志",
       "failed": "{name} 的语言服务没有启动成功",
       "settings": "打开设置"
     },
@@ -2443,6 +2447,7 @@
   },
   "index": {
     "task": "正在索引 {project}",
+    "server": "{name} 语言服务正在读取项目",
     "indexing": "正在索引… {percent}%",
     "scanned": "找到 {count} 个文件",
     "paused": "索引已暂停",

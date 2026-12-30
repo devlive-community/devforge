@@ -26,6 +26,12 @@
 //! last window closes or the plugin goes. A server that ends on its own is started again, at
 //! most [`MAX_FAILURES`] times.
 //!
+//! `folders` of a launch names the folders of the project the server works on, such as the
+//! builds in it, when that is not the project's own. What the server is busy with is shown as a
+//! task (see [`crate::server_works`]), with the messages of the notifications named by `logs`, or
+//! else those of `window/logMessage`. A server that gives the text of libraries' files has them
+//! read from it (see [`crate::server_files`]), under the endings of `shownAs`.
+//!
 //! `settings` answer the server's `workspace/configuration` (by section) and are sent with
 //! `workspace/didChangeConfiguration` once it runs. A plugin whose server the user has to install
 //! answers `{missing: <text key>}` instead of `waiting`: the windows of the project are told that
@@ -93,12 +99,16 @@ use crate::decorations::{ByteDiagnostic, Decorations, Severity};
 use crate::documents::{ChangedParams, Documents};
 use crate::language_services::{self, ServedDocument, ServiceDef};
 use crate::projects::Shell;
+use crate::server_files::ServerFiles;
+use crate::server_works::ServerWorks;
 use crate::sessions::{Listeners, from_value, lock, to_value};
 use crate::settings::SettingsService;
 use crate::structure::Structures;
 
 /// The platform's extension point for language servers.
 pub const LANGUAGE_SERVER_POINT: &str = "org.devlive.devforge.platform.languageServer";
+/// How long a server may take to give the text of a library's file.
+const CONTENT_TIMEOUT: Duration = Duration::from_secs(30);
 /// The method of a plugin's code that says how to start its server.
 pub const LAUNCH: &str = "launch";
 /// Sent to every session when what a document's servers can do changes: `{id}`.
@@ -257,9 +267,28 @@ pub struct ServerDef {
     pub initialization_options: Value,
     /// Its plugin's name, a key of the plugin's messages.
     pub plugin_name: String,
+    /// Notifications of the server that are lines of its log.
+    pub logs: Vec<String>,
+    /// The endings its library files are shown with: a compiled class as source, by its ending.
+    pub shown_as: BTreeMap<String, String>,
 }
 
 impl ServerDef {
+    /// `path` of a library's file under the ending it is shown with.
+    fn shown(&self, path: PathBuf) -> PathBuf {
+        let text = path.display().to_string();
+        let Some(uri) = opaque_uri(&text) else {
+            return path;
+        };
+        let place = text.rfind('/').map_or(0, |at| at + 1);
+        let name = uri.rsplit('/').next().unwrap_or_default();
+        let shown = self.shown_as.iter().find_map(|(from, to)| {
+            let stem = name.strip_suffix(from.as_str())?;
+            Some(PathBuf::from(format!("{}{stem}{to}", &text[..place])))
+        });
+        shown.unwrap_or(path)
+    }
+
     /// Its name among providers of capabilities: `<plugin>/<id>`.
     pub fn provider(&self) -> String {
         format!("{}/{}", self.plugin, self.id)
@@ -313,6 +342,10 @@ struct ServerPayload {
     implementation: Option<String>,
     #[serde(default)]
     initialization_options: Value,
+    #[serde(default)]
+    logs: Vec<String>,
+    #[serde(default)]
+    shown_as: BTreeMap<String, String>,
 }
 
 fn invalid(plugin: &PluginId, reason: impl Into<String>) -> Error {
@@ -366,6 +399,8 @@ pub fn server_def(manifest: &Manifest, location: &Path, payload: &Value) -> Resu
         launch,
         initialization_options: parsed.initialization_options,
         plugin_name: manifest.plugin.name.clone(),
+        logs: parsed.logs,
+        shown_as: parsed.shown_as,
     })
 }
 
@@ -513,6 +548,13 @@ fn server_uri(path: &VfsPath) -> Option<String> {
     }
 }
 
+/// The schemes of files `running` gives the text of.
+fn content_schemes(running: &Running) -> impl Iterator<Item = &str> {
+    let schemes = &running.server.capabilities()["workspace"]["textDocumentContent"]["schemes"];
+    let schemes = schemes.as_array().map(Vec::as_slice).unwrap_or_default();
+    schemes.iter().filter_map(Value::as_str)
+}
+
 pub struct LanguageServers {
     defs: RwLock<Vec<ServerDef>>,
     /// The plugins' language services (see [`crate::language_services`]).
@@ -539,6 +581,8 @@ pub struct LanguageServers {
     scheme_owner: OnceLock<Box<SchemeOwner>>,
     /// The languages plugins declare; set once.
     declared: OnceLock<Arc<crate::languages::Languages>>,
+    /// What the servers are busy with.
+    works: Arc<ServerWorks>,
     /// Itself, for the threads and server events that outlive a call.
     this: Weak<Self>,
 }
@@ -564,6 +608,13 @@ impl ServerEvents for Events {
         };
         match method {
             "textDocument/publishDiagnostics" => servers.diagnostics(&self.key, &params),
+            "$/progress" => {
+                let name = servers.called(&self.key);
+                servers.works.progress(&self.key, &name, &params);
+            }
+            _ if servers.logs_with(&self.key, method) => {
+                servers.works.message(&self.key, &params);
+            }
             "window/logMessage" | "window/showMessage" => {
                 let message = params["message"].as_str().unwrap_or_default();
                 tracing::debug!(server = self.key.2, "{message}");
@@ -586,6 +637,7 @@ impl ServerEvents for Events {
 
     fn exited(&self) {
         if let Some(servers) = self.servers.upgrade() {
+            servers.works.gone(&self.key);
             servers.exited(&self.key);
         }
     }
@@ -614,8 +666,87 @@ impl LanguageServers {
             shadow_log: OnceLock::new(),
             scheme_owner: OnceLock::new(),
             declared: OnceLock::new(),
+            works: Arc::default(),
             this: this.clone(),
         })
+    }
+
+    /// Where what servers are busy with is shown; set once.
+    pub fn set_tasks(&self, tasks: Weak<crate::tasks::Tasks>) {
+        self.works.set_tasks(tasks);
+        let this = self.this.clone();
+        self.works.set_changed(move |key| {
+            let Some(this) = this.upgrade() else { return };
+            let running = this.running_of(key);
+            let ids: Vec<DocumentId> = running
+                .map(|running| lock(&running.documents).keys().copied().collect())
+                .unwrap_or_default();
+            for id in ids {
+                this.listeners.notify(CHANGED, json!({ "id": id }));
+            }
+        });
+    }
+
+    fn running_of(&self, key: &Key) -> Option<Arc<Running>> {
+        match lock(&self.state).servers.get(key) {
+            Some(Slot::Ready(running)) => Some(Arc::clone(running)),
+            _ => None,
+        }
+    }
+
+    /// What users call the server `key`: the language of its files, else its id.
+    fn called(&self, key: &Key) -> String {
+        let defs = self.defs.read().unwrap_or_else(|p| p.into_inner());
+        let def = defs.iter().find(|d| d.plugin == key.1 && d.id == key.2);
+        let language = def.map_or(key.2.as_str(), |def| def.language_id.as_str());
+        self.declared
+            .get()
+            .and_then(|declared| declared.product(language))
+            .unwrap_or_else(|| language.to_string())
+    }
+
+    /// Whether the server `key` tells its log with `method`.
+    fn logs_with(&self, key: &Key, method: &str) -> bool {
+        let defs = self.defs.read().unwrap_or_else(|p| p.into_inner());
+        let def = defs.iter().find(|d| d.plugin == key.1 && d.id == key.2);
+        match def {
+            Some(def) if !def.logs.is_empty() => def.logs.iter().any(|own| own == method),
+            _ => method == "window/logMessage",
+        }
+    }
+
+    /// The text of the file at `uri` from a running server that gives those of its scheme.
+    pub fn file_text(&self, uri: &str) -> Option<String> {
+        let (scheme, _) = uri.split_once(':')?;
+        self.running()
+            .into_iter()
+            .filter(|running| content_schemes(running).any(|own| own == scheme))
+            .find_map(|running| {
+                let asked = running.server.request(
+                    "workspace/textDocumentContent",
+                    json!({ "uri": uri }),
+                    CONTENT_TIMEOUT,
+                );
+                let answer = asked.inspect_err(
+                    |error| tracing::warn!(uri, %error, "a library's file was not given"),
+                );
+                answer.ok()?["text"].as_str().map(str::to_string)
+            })
+    }
+
+    /// Reads the files of the schemes `running` gives, unless something else does.
+    fn serve_files(&self, running: &Running) {
+        let vfs = self.documents.vfs();
+        let own = content_schemes(running).filter_map(|scheme| {
+            let path = location_path(&format!("{scheme}://x"))?;
+            VfsPath::parse(&path).ok()
+        });
+        for path in own {
+            if vfs.provider(&path).is_err() {
+                let scheme = path.scheme().as_str();
+                vfs.register(Arc::new(ServerFiles::new(scheme, self.this.clone(), vfs)));
+            }
+        }
     }
 
     /// Which files write full names is up to the declared `languages`; set once.
@@ -848,6 +979,7 @@ impl LanguageServers {
                     env: Vec::new(),
                     cwd: root.to_path_buf(),
                 },
+                folders: Vec::new(),
                 initialization_options: def.initialization_options.clone(),
                 settings: Value::Null,
             })),
@@ -894,6 +1026,7 @@ impl LanguageServers {
                 name: format!("{}/{}", def.plugin, def.id),
                 command: launched.command,
                 root: key.0.clone(),
+                folders: launched.folders,
                 initialization_options: launched.initialization_options,
                 start_timeout: START_TIMEOUT,
             };
@@ -954,6 +1087,7 @@ impl LanguageServers {
             opening: AtomicBool::new(true),
             stopping: AtomicBool::new(false),
         });
+        self.serve_files(&running);
         if pulls {
             self.ask_for_problems(key.clone(), Arc::downgrade(&running), asked);
         }
@@ -1627,7 +1761,8 @@ impl LanguageServers {
     }
 
     /// The servers meant for document `id` that do not run: `{plugin, name, state, without}`, where the
-    /// state is `waiting` (the plugin has no program for it, or not yet), `starting` or `failed`.
+    /// state is `waiting` (the plugin has no program for it, or not yet), `starting` or `failed`;
+    /// and those that run but still read the project (`loading`) or could not (`partial`).
     /// `without` are the [`SOUGHT`] nothing else answers: what only adds to a server's answers
     /// knows a few names of its own, not the language.
     fn absent(&self, id: DocumentId) -> Vec<Value> {
@@ -1650,6 +1785,19 @@ impl LanguageServers {
                 |key: &Key| path.starts_with(&key.0) && key.1 == def.plugin && key.2 == def.id;
             let slot = state.servers.iter().find(|(key, _)| own(key));
             let is = match slot {
+                // It runs, but does not know all of the project yet.
+                Some((key, Slot::Ready(_))) if self.works.busy(key) || self.works.failed(key) => {
+                    let state = if self.works.busy(key) {
+                        "loading"
+                    } else {
+                        "partial"
+                    };
+                    absent.push(json!({
+                        "plugin": def.plugin.as_str(), "name": def.plugin_name, "state": state,
+                        "without": SOUGHT.map(|(_, capability)| capability)
+                    }));
+                    continue;
+                }
                 Some((_, Slot::Ready(_))) => continue,
                 Some((key, Slot::Starting(_))) if state.parked.contains(key) => "waiting",
                 Some((_, Slot::Starting(_))) => "starting",
@@ -2706,7 +2854,11 @@ impl LanguageServers {
                         running
                             .server
                             .request(kind.server_method(), params, kind.timeout())?;
-                    Ok(features::targets(&answer))
+                    let mut found = features::targets(&answer);
+                    for target in &mut found {
+                        target.path = running.def.shown(std::mem::take(&mut target.path));
+                    }
+                    Ok(found)
                 }
                 Answerer::Code(def, document) => {
                     let servers = this
@@ -3286,6 +3438,7 @@ fn preview(line: &str) -> String {
 #[derive(Debug, Clone, PartialEq)]
 struct Launched {
     command: ServerCommand,
+    folders: Vec<PathBuf>,
     initialization_options: Value,
     settings: Value,
 }
@@ -3322,6 +3475,8 @@ fn launch_answer(def: &ServerDef, root: &Path, answer: &Value) -> Result<Start> 
         #[serde(default)]
         cwd: Option<PathBuf>,
         #[serde(default)]
+        folders: Vec<PathBuf>,
+        #[serde(default)]
         initialization_options: Option<Value>,
         #[serde(default)]
         settings: Value,
@@ -3356,6 +3511,7 @@ fn launch_answer(def: &ServerDef, root: &Path, answer: &Value) -> Result<Start> 
             env,
             cwd: parsed.cwd.unwrap_or_else(|| root.to_path_buf()),
         },
+        folders: parsed.folders,
         initialization_options: parsed
             .initialization_options
             .unwrap_or_else(|| def.initialization_options.clone()),

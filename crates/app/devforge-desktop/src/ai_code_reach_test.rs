@@ -49,6 +49,8 @@ fn fixture() -> Fixture {
         },
         initialization_options: json!({}),
         plugin_name: "plugin.name".into(),
+        logs: Vec::new(),
+        shown_as: Default::default(),
     });
     let windows = Arc::new(Windows::default());
     windows.register("main", in_proc_pair().1);

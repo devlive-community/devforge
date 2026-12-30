@@ -254,6 +254,14 @@ impl Languages {
         self.sorted().into_iter().map(|def| def.language).collect()
     }
 
+    /// What users call the language `id`, when it is declared.
+    pub fn product(&self, id: &str) -> Option<String> {
+        self.sorted()
+            .into_iter()
+            .find(|def| def.id == id)
+            .map(|def| def.name)
+    }
+
     fn sorted(&self) -> Vec<LanguageDef> {
         let mut defs = lock(&self.defs).clone();
         defs.sort_by(|a, b| (a.plugin.as_str(), &a.id).cmp(&(b.plugin.as_str(), &b.id)));

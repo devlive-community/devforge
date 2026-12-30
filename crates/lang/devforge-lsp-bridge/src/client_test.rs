@@ -69,6 +69,7 @@ fn options(root: &std::path::Path, initialization: Value) -> ServerOptions {
             cwd: root.to_path_buf(),
         },
         root: root.to_path_buf(),
+        folders: Vec::new(),
         initialization_options: initialization,
         start_timeout: WAIT,
     }

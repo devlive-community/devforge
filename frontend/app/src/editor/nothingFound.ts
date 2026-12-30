@@ -23,7 +23,7 @@ export function nothingFound(kind: Kind, info: LanguageInfo): void {
   const { plugin, name, state } = absent;
   const language = hasPluginText(plugin, name) ? pluginText(plugin, name, {}) : plugin;
   const description = i18next.t(`places.absent.${state}`, { name: language });
-  if (state === "starting") {
+  if (state !== "waiting" && state !== "failed") {
     toast({ title, description });
     return;
   }

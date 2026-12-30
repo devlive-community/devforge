@@ -877,6 +877,7 @@ impl Core {
         // Plugins' own code, behind their UI modules.
         // Background tasks: the platform's and those plugins run.
         let tasks = Arc::new(Tasks::new());
+        language_servers.set_tasks(Arc::downgrade(&tasks));
         // The projects' indexes, kept up to date as tasks.
         let indexing = Indexing::new(
             Arc::clone(projects.shell()),

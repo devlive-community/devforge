@@ -27,6 +27,10 @@ id = "kotlin"
 languageId = "kotlin"
 extensions = [".kt", ".kts"]
 impl = "server"
+# What it says while it imports a build.
+logs = ["intellij/importLog"] # df-allow: forbidden-words the server's own notification
+# Compiled files of libraries, which it shows as declarations.
+shownAs = { ".class" = ".kt", ".kotlin_builtins" = ".kt" }
 
 # The compiler, for a file run by itself; build tools bring their own.
 [[extensions."org.devlive.devforge.toolchains.provider"]]

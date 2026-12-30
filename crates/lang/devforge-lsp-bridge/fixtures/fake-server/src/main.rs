@@ -152,6 +152,7 @@ fn main() {
                     "definitionProvider": true,
                     "implementationProvider": true,
                     "renameProvider": { "prepareProvider": true },
+                    "workspace": { "textDocumentContent": { "schemes": ["jar", "fake"] } },
                 } }));
             }
             "initialized" => {
@@ -297,6 +298,15 @@ fn main() {
                 respond(&id.unwrap_or_default(), json!(documents.get(uri)));
             }
             "fake/slow" => slow = id,
+            // Tells what it is given to tell.
+            "fake/tell" => {
+                notify(params["method"].as_str().unwrap_or_default(), params["params"].clone());
+                respond(&id.unwrap_or_default(), Value::Null);
+            }
+            "workspace/textDocumentContent" => {
+                let uri = params["uri"].as_str().unwrap_or_default();
+                respond(&id.unwrap_or_default(), json!({ "text": format!("text of {uri}") }));
+            }
             // Says back what it was asked to run.
             "workspace/executeCommand" => respond(&id.unwrap_or_default(), params.clone()),
             "$/cancelRequest" => {

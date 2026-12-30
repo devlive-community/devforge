@@ -34,6 +34,8 @@ fn def() -> ServerDef {
         },
         initialization_options: json!({}),
         plugin_name: "plugin.name".into(),
+        logs: Vec::new(),
+        shown_as: BTreeMap::new(),
     }
 }
 
@@ -2011,4 +2013,86 @@ fn a_service_answers_for_its_language_inside_files_of_others() {
         .expect("completion");
     assert!(found.items.is_empty());
     assert_eq!(asked.lock().expect("asked").len(), before);
+}
+
+#[test]
+fn a_librarys_file_is_shown_as_its_server_gives_it() {
+    let f = fixture();
+    f.servers.remove_plugin(&def().plugin);
+    f.servers.add(ServerDef {
+        shown_as: BTreeMap::from([(".class".into(), ".toy".into())]),
+        ..def()
+    });
+    let file = f.dir.path().join("a.txt");
+    std::fs::write(&file, "x\n").expect("write");
+    let opened = f.documents.open(WINDOW, &file).expect("open");
+    ready(&f.servers, opened.id);
+
+    let uri = "jar:///libs/My%20Lib.jar!/org/Names.class";
+    let path = devforge_lsp_bridge::uri::location_path(uri).expect("path");
+    let shown = f.servers.running()[0].def.shown(PathBuf::from(path));
+    let shown = shown.to_str().expect("text");
+    assert!(shown.ends_with("/Names.toy"), "{shown}");
+    let info = f.documents.open_requested(WINDOW, shown).expect("open");
+    let text = |id| {
+        let snapshot = f.documents.manager().snapshot(id).expect("snapshot");
+        snapshot.text.to_string()
+    };
+    assert_eq!(text(info.id), format!("text of {uri}"));
+
+    // A scheme only the server knows.
+    let own = devforge_lsp_bridge::uri::location_path("fake://x/Other.txt").expect("path");
+    let info = f.documents.open_requested(WINDOW, &own).expect("open");
+    assert_eq!(text(info.id), "text of fake://x/Other.txt");
+
+    f.servers.remove_plugin(&def().plugin);
+    until("it stopped", || f.servers.running().is_empty());
+    let gone = devforge_lsp_bridge::uri::location_path("jar:///no.jar!/B.class").expect("path");
+    let refused = f.documents.open_requested(WINDOW, &gone).expect_err("none");
+    assert!(format!("{refused:?}").contains("language.file-unavailable"));
+}
+
+#[test]
+fn a_server_busy_with_the_project_is_said_to_be() {
+    let f = fixture();
+    let tasks = Arc::new(crate::tasks::Tasks::new());
+    f.servers.set_tasks(Arc::downgrade(&tasks));
+    let file = f.dir.path().join("a.txt");
+    std::fs::write(&file, "x\n").expect("write");
+    let opened = f.documents.open(WINDOW, &file).expect("open");
+    let running = ready(&f.servers, opened.id);
+    let tell = |method: &str, params: Value| {
+        let told = json!({ "method": method, "params": params });
+        let answer = running
+            .server
+            .request("fake/tell", told, Duration::from_secs(5));
+        answer.expect("told");
+    };
+    tell(
+        "$/progress",
+        json!({ "token": 1, "value": { "kind": "begin", "title": "Importing" } }),
+    );
+    let absent = || f.servers.info(opened.id)["absent"].clone();
+    until("it is busy", || absent()[0]["state"] == "loading");
+    tell(
+        "window/logMessage",
+        json!({ "type": 3, "message": "with a tool" }),
+    );
+    tell(
+        "$/progress",
+        json!({ "token": 1, "value": { "kind": "end" } }),
+    );
+    until("it is done", || absent() == json!([]));
+    let logs = tasks.logs(tasks.list()[0].id, 0);
+    assert!(logs.iter().any(|line| line.text == "with a tool"));
+}
+
+#[test]
+fn a_launch_may_name_the_folders_to_work_on() {
+    let answer = json!({ "command": std::env::temp_dir().join("x"), "folders": ["/p/a"] });
+    let start = launch_answer(&def(), Path::new("/p"), &answer).expect("launch");
+    let Start::Now(launched) = start else {
+        panic!("not now");
+    };
+    assert_eq!(launched.folders, [PathBuf::from("/p/a")]);
 }

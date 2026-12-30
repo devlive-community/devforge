@@ -49,3 +49,16 @@ fn places_of_other_schemes_keep_their_uri_and_show_a_name() {
     assert_eq!(location_path("no uri"), None);
     assert_eq!(location_path("1x://a"), None);
 }
+
+#[test]
+fn files_in_archives_are_kept_apart_from_the_paths_the_ide_reads() {
+    let uri = "jar:///home/me/My%20Libs/a.jar!/org/Names.kt";
+    let path = location_path(uri).expect("a path");
+    assert!(path.starts_with("library:///jar%3A"), "{path}");
+    assert!(path.ends_with("/Names.kt"), "{path}");
+    assert_eq!(opaque_uri(&path).as_deref(), Some(uri));
+    assert_eq!(
+        super::decoded(uri).as_deref(),
+        Some("jar:///home/me/My Libs/a.jar!/org/Names.kt")
+    );
+}
