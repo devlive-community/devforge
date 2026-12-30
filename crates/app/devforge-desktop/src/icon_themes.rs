@@ -114,13 +114,13 @@ pub fn read(file: &Path) -> Result<Icons> {
         if !is_name(name) {
             return Err(invalid(format!("`{name}` is not an icon's name")));
         }
-        pictures.insert(name.clone(), picture(&folder, name).map_err(&invalid)?);
+        pictures.insert(name.clone(), picture(&folder, name).map_err(invalid)?);
         // The open one goes without saying.
         let open = format!("{name}-open");
         if set.folders.values().any(|folder| folder == name)
             && folder.join(format!("{open}.svg")).is_file()
         {
-            let drawn = picture(&folder, &open).map_err(&invalid)?;
+            let drawn = picture(&folder, &open).map_err(invalid)?;
             pictures.insert(open, drawn);
         }
     }
