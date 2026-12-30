@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { controlFor, parseText, textOf, withChoice, withRole, extensionsOf, templateProblem, templatesOf, contextSizesOf, tokensOf, fileTemplateProblem, fileTemplatesOf } from "./schema.ts";
+import { controlFor, parseText, textOf, withChoice, withRole, extensionsOf, templateProblem, templatesOf, contextSizesOf, tokensOf, fileTemplateProblem, fileTemplatesIn, fileTemplatesOf, withFileTemplate } from "./schema.ts";
 
 test("picks a control for each kind of setting", () => {
   assert.deepEqual(controlFor({ type: "boolean" }), { kind: "switch" });
@@ -99,4 +99,27 @@ test("the user's own kinds of files name a file, once with what is asked for", (
   assert.equal(problem(" ", "a.txt"), "title");
   for (const file of ["", "a/b.txt", "..", "$OTHER$.txt", "$NAME$$NAME$"]) assert.equal(problem("x", file), "file", file);
   assert.deepEqual(fileTemplatesOf([{ title: "a", file: "b", body: "c" }, { title: "a" }, 1]), [{ title: "a", file: "b", body: "c" }]);
+});
+
+test("keeps only what the user changes of a plugin's kinds of files", () => {
+  const builtIn = [
+    { id: "a", title: "t.a", file: "a", body: "1" },
+    { id: "b", title: "t.b", file: "b", body: "2" },
+  ];
+  const own = { title: "Own", file: "c", body: "3" };
+  assert.deepEqual(fileTemplatesIn(builtIn, "odd"), builtIn);
+  const added = withFileTemplate(builtIn, [], 2, own);
+  assert.deepEqual(added, [own]);
+  const changed = withFileTemplate(builtIn, added, 1, { title: "t.b", file: "b", body: "9" });
+  assert.deepEqual(changed, [own, { id: "b", title: "t.b", file: "b", body: "9" }]);
+  assert.deepEqual(fileTemplatesIn(builtIn, changed), [builtIn[0], { id: "b", title: "t.b", file: "b", body: "9" }, own]);
+  // As it came again: nothing is kept.
+  assert.deepEqual(withFileTemplate(builtIn, changed, 1, { title: "t.b", file: "b", body: "2" }), [own]);
+  const without = withFileTemplate(builtIn, changed, 0, null);
+  assert.deepEqual(fileTemplatesIn(builtIn, without).map((one) => one.title), ["t.b", "Own"]);
+  assert.deepEqual(fileTemplatesIn(builtIn, withFileTemplate(builtIn, without, 1, null)).map((one) => one.title), ["t.b"]);
+  // One the plugin brings later is there; a change of one it no longer has does nothing.
+  const later = [...builtIn, { id: "z", title: "t.z", file: "z", body: "" }];
+  assert.deepEqual(fileTemplatesIn(later, without).map((one) => one.title), ["t.b", "t.z", "Own"]);
+  assert.deepEqual(fileTemplatesIn([], without), [own]);
 });

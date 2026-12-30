@@ -10,6 +10,5 @@
   "template.dockerfile": "Dockerfile",
   "template.compose": "Docker Compose File",
   "template.devcontainer": "Dev Container Configuration",
-  "template.dockerignore": ".dockerignore",
-  "template.group": "Docker"
+  "template.dockerignore": ".dockerignore"
 }

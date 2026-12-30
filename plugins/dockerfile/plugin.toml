@@ -41,7 +41,7 @@ triggers = ["$", "{", "=", "-"]
 # What New in the project view makes.
 [[extensions."org.devlive.devforge.platform.actionGroup"]]
 id = "ProjectView.Popup.New.Dockerfile"
-text = "template.group"
+text = "plugin.dockerfile.name"
 popup = true
 groups = ["ProjectView.Popup.New.Languages"]
 

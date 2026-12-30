@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use super::{Files, Kind};
 use crate::documents::{Change, Documents};
-use crate::file_templates::{Contributed, FileTemplate, FileTemplates, template_def};
+use crate::file_templates::{FileTemplates, TemplateSet, template_def};
 use crate::testing::{FakeShell, projects};
 use crate::workspace::Workspaces;
 
@@ -43,25 +43,30 @@ platform = ">=0.1.0"
 "#,
     )
     .expect("manifest");
-    let one = |payload: &serde_json::Value| -> FileTemplate {
-        match template_def(&manifest, payload).expect("template") {
-            Contributed::One(template) => template,
-            Contributed::Setting(_) => panic!("one template"),
-        }
-    };
-    templates.add(one(&serde_json::json!({
-        "id": "class",
-        "text": "java.template.class",
-        "extension": "java",
-        "body": "#if ($PACKAGE$)package $PACKAGE$;\n\n#endclass $NAME$ {\n    $END$\n}\n"
-    })));
-    for template in [
+    let came = [
+        serde_json::json!({
+            "id": "class",
+            "text": "java.template.class",
+            "extension": "java",
+            "body": "#if ($PACKAGE$)package $PACKAGE$;\n\n#endclass $NAME$ {\n    $END$\n}\n"
+        }),
         serde_json::json!({ "id": "rust", "text": "t", "file": ".gitignore", "append": true, "body": "# Rust\ntarget/\n*.pdb\n" }),
         serde_json::json!({ "id": "mac", "text": "t", "file": ".gitignore", "append": true, "body": "# System\n.DS_Store\n*.pdb\n" }),
         serde_json::json!({ "id": "test", "text": "t", "file": "$NAME$_test.go", "body": "package $FOLDER$\n" }),
-    ] {
-        templates.add(one(&template));
-    }
+    ];
+    let came = came
+        .iter()
+        .map(|one| template_def(&manifest, one).expect("template"));
+    let set = TemplateSet::of(manifest.id(), came.collect());
+    let menus = devforge_core::MenuRegistry::new();
+    templates
+        .add(
+            "java.fileTemplates".into(),
+            set,
+            &serde_json::json!([]),
+            &menus,
+        )
+        .expect("taken");
     let files = Files::new(
         Arc::new(projects(&shell)),
         Arc::clone(&documents),

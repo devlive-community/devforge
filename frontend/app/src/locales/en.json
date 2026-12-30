@@ -1128,6 +1128,7 @@
     "zoomIn": "Zoom In",
     "zoomOut": "Zoom Out",
     "zoomReset": "Reset Zoom",
+    "editPluginTemplates": "Edit Templates…",
     "editFileTemplates": "Edit File Templates…"
   },
   "appMenu": {
@@ -1376,6 +1377,8 @@
       },
       "files": "Your own kinds of files",
       "filesHint": "Offered under New in the project view. The file name may contain $NAME$, which is then asked for; without it the file always has that name. In the text, $NAME$ is the name given, $PACKAGE$ the package, $FOLDER$ the folder’s name, $DATE$ today, $END$ where the cursor goes, and $$ a dollar.",
+      "ofPlugin": "Templates for new files",
+      "ofPluginHint": "Offered under New in the project view. Change those of the plugin, or add your own. Only what you change is kept, so templates the plugin adds later appear too.",
       "addFile": "New kind of file",
       "removeFile": "Remove kind of file",
       "fileTitle": "Name in the menu",

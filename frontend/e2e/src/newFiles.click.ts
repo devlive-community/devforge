@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import type { Page } from "playwright-core";
+import type { Locator, Page } from "playwright-core";
 
 import { choose, open } from "./app.ts";
 
@@ -150,8 +150,62 @@ test("a plugin's templates are changed on its own page", async () => {
   }
 });
 
+test("every plugin's page has its templates, also of one without other settings", async () => {
+  const app = await open(FILES, { without: ["java-jdt", "java-debug"] });
+  const { page } = app;
+  const settings = page.getByRole("dialog");
+  const text = settings.getByLabel("Text of the file");
+  const save = settings.getByRole("button", { name: "Save File Template" });
+  const edit = async (plugin: string) => {
+    await row(page, "src").click({ button: "right" });
+    await item(page, "New").hover();
+    await item(page, plugin).hover();
+    await item(page, "Edit Templates…").click();
+    await settings.getByText("Templates for new files").waitFor();
+  };
+  const close = async () => {
+    await settings.getByRole("button", { name: "Close" }).click();
+    await settings.waitFor({ state: "hidden" });
+  };
+  try {
+    await edit("Dockerfile");
+    if (shots) await page.screenshot({ path: `${shots}/templates-docker.png` });
+    await settings.getByRole("option", { name: /^Dockerfile/ }).first().click();
+    await text.fill("FROM ours\n");
+    await save.click();
+    await close();
+    await search(page, "src", "dockerfile");
+    await item(page, "Dockerfile").click();
+    const made = () => readFileSync(join(app.project, "src/Dockerfile"), "utf8");
+    await page.getByRole("tab", { name: /Dockerfile/ }).waitFor();
+    assert.equal(made(), "FROM ours\n");
+
+    // One with settings of its own has them there too; what is changed back is the plugin's again.
+    await edit("Java");
+    await settings.getByRole("option", { name: /Class/ }).first().click();
+    if (shots) await page.screenshot({ path: `${shots}/templates-java.png` });
+    const before = await text.inputValue();
+    await text.fill("class Mine {}\n");
+    await save.click();
+    const reset = settings.getByRole("button", { name: "Reset to default" }).last();
+    await enabled(reset, true);
+    await text.fill(before);
+    await save.click();
+    await enabled(reset, false);
+    await close();
+  } finally {
+    await app.close();
+  }
+});
+
 async function until(done: () => boolean, seen: () => string) {
   for (const end = Date.now() + 10_000; !done(); await new Promise((next) => setTimeout(next, 50))) {
     assert.ok(Date.now() < end, seen());
+  }
+}
+
+async function enabled(button: Locator, expected: boolean) {
+  for (const end = Date.now() + 10_000; (await button.isEnabled()) !== expected; await new Promise((next) => setTimeout(next, 50))) {
+    assert.ok(Date.now() < end, `the button is ${expected ? "still disabled" : "still enabled"}`);
   }
 }

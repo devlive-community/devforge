@@ -15,8 +15,5 @@
   "template.dart": ".gitignore: Dart, Flutter",
   "template.android": ".gitignore: Android",
   "template.terraform": ".gitignore: Terraform",
-  "template.system": ".gitignore: System and Editors",
-  "template.edit": "Edit Templates…",
-  "settings.templates": "Templates",
-  "settings.templates.hint": "Offered under New > .gitignore in the project view. Change them or add your own. When the file is there already, the lines it does not have yet are added."
+  "template.system": ".gitignore: System and Editors"
 }

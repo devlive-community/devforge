@@ -22,8 +22,8 @@ scopeName = "source.gitignore"
 grammar = "grammars/gitignore.tmLanguage.json"
 filenames = [".gitignore"]
 
-# What New in the project view makes: the templates of the setting below, in a submenu.
-# Choosing a second one for the same file adds the rules that are missing.
+# What New in the project view makes, in a submenu. Choosing a second one for the same file adds
+# the rules that are missing.
 [[extensions."org.devlive.devforge.platform.actionGroup"]]
 id = "ProjectView.Popup.New.Gitignore"
 text = "plugin.gitignore.name"
@@ -31,96 +31,136 @@ popup = true
 groups = ["ProjectView.Popup.New.Languages"]
 
 [[extensions."org.devlive.devforge.platform.fileTemplate"]]
-id = "rules"
-setting = "templates"
-edit = "template.edit"
+id = "gitignore"
+text = "template.gitignore"
+file = ".gitignore"
 icon = "file-text"
 group = "ProjectView.Popup.New.Gitignore"
 append = true
-
-[settings]
-
-# A title is a message of this plugin, or the user's own words.
-[[settings.properties]]
-key = "templates"
-type = "array"
-x-control = "fileTemplates"
-x-sync = true
-title = "settings.templates"
-description = "settings.templates.hint"
-items = { type = "object", required = ["title", "file", "body"], properties = { title = { type = "string", minLength = 1 }, file = { type = "string", minLength = 1 }, body = { type = "string" } } }
-
-[[settings.properties.default]]
-title = "template.gitignore"
-file = ".gitignore"
 body = ""
 
-[[settings.properties.default]]
-title = "template.java"
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "java"
+text = "template.java"
 file = ".gitignore"
+icon = "file-text"
+group = "ProjectView.Popup.New.Gitignore"
+append = true
 body = "# Java, Kotlin\n*.class\n*.log\nhs_err_pid*\ntarget/\nbuild/\nout/\n.gradle/\n.kotlin/\n!gradle/wrapper/gradle-wrapper.jar\n"
 
-[[settings.properties.default]]
-title = "template.node"
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "node"
+text = "template.node"
 file = ".gitignore"
+icon = "file-text"
+group = "ProjectView.Popup.New.Gitignore"
+append = true
 body = "# Node.js\nnode_modules/\ndist/\ncoverage/\n*.log\n.env\n.env.*\n!.env.example\n.cache/\n*.tsbuildinfo\n"
 
-[[settings.properties.default]]
-title = "template.python"
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "python"
+text = "template.python"
 file = ".gitignore"
+icon = "file-text"
+group = "ProjectView.Popup.New.Gitignore"
+append = true
 body = "# Python\n__pycache__/\n*.py[cod]\n.venv/\nvenv/\ndist/\nbuild/\n*.egg-info/\n.pytest_cache/\n.mypy_cache/\n.ruff_cache/\n.coverage\nhtmlcov/\n.ipynb_checkpoints/\n"
 
-[[settings.properties.default]]
-title = "template.go"
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "go"
+text = "template.go"
 file = ".gitignore"
+icon = "file-text"
+group = "ProjectView.Popup.New.Gitignore"
+append = true
 body = "# Go\nbin/\n*.exe\n*.test\n*.out\ngo.work.sum\n"
 
-[[settings.properties.default]]
-title = "template.rust"
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "rust"
+text = "template.rust"
 file = ".gitignore"
+icon = "file-text"
+group = "ProjectView.Popup.New.Gitignore"
+append = true
 body = "# Rust\ntarget/\n**/*.rs.bk\n*.pdb\n"
 
-[[settings.properties.default]]
-title = "template.cpp"
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "cpp"
+text = "template.cpp"
 file = ".gitignore"
+icon = "file-text"
+group = "ProjectView.Popup.New.Gitignore"
+append = true
 body = "# C, C++\nbuild/\ncmake-build-*/\nCMakeFiles/\nCMakeCache.txt\n*.o\n*.obj\n*.a\n*.lib\n*.so\n*.dylib\n*.dll\n*.exe\n"
 
-[[settings.properties.default]]
-title = "template.dotnet"
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "dotnet"
+text = "template.dotnet"
 file = ".gitignore"
+icon = "file-text"
+group = "ProjectView.Popup.New.Gitignore"
+append = true
 body = "# .NET\nbin/\nobj/\n*.user\n*.suo\n.vs/\nTestResults/\n"
 
-[[settings.properties.default]]
-title = "template.php"
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "php"
+text = "template.php"
 file = ".gitignore"
+icon = "file-text"
+group = "ProjectView.Popup.New.Gitignore"
+append = true
 body = "# PHP\nvendor/\n.phpunit.cache/\n.phpunit.result.cache\n.env\n"
 
-[[settings.properties.default]]
-title = "template.ruby"
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "ruby"
+text = "template.ruby"
 file = ".gitignore"
+icon = "file-text"
+group = "ProjectView.Popup.New.Gitignore"
+append = true
 body = "# Ruby\n.bundle/\nvendor/bundle/\n*.gem\ncoverage/\nlog/\ntmp/\n"
 
-[[settings.properties.default]]
-title = "template.swift"
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "swift"
+text = "template.swift"
 file = ".gitignore"
+icon = "file-text"
+group = "ProjectView.Popup.New.Gitignore"
+append = true
 body = "# Swift, Xcode\n.build/\nDerivedData/\nxcuserdata/\n*.xcuserstate\nPods/\n"
 
-[[settings.properties.default]]
-title = "template.dart"
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "dart"
+text = "template.dart"
 file = ".gitignore"
+icon = "file-text"
+group = "ProjectView.Popup.New.Gitignore"
+append = true
 body = "# Dart, Flutter\n.dart_tool/\n.packages\nbuild/\n.flutter-plugins\n.flutter-plugins-dependencies\n"
 
-[[settings.properties.default]]
-title = "template.android"
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "android"
+text = "template.android"
 file = ".gitignore"
+icon = "file-text"
+group = "ProjectView.Popup.New.Gitignore"
+append = true
 body = "# Android\n.gradle/\nbuild/\nlocal.properties\n.cxx/\n.externalNativeBuild/\ncaptures/\n*.apk\n*.aab\n*.jks\n*.keystore\n"
 
-[[settings.properties.default]]
-title = "template.terraform"
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "terraform"
+text = "template.terraform"
 file = ".gitignore"
+icon = "file-text"
+group = "ProjectView.Popup.New.Gitignore"
+append = true
 body = "# Terraform\n.terraform/\n*.tfstate\n*.tfstate.*\ncrash.log\n*.tfvars\n*.tfvars.json\noverride.tf\noverride.tf.json\n"
 
-[[settings.properties.default]]
-title = "template.system"
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "system"
+text = "template.system"
 file = ".gitignore"
+icon = "file-text"
+group = "ProjectView.Popup.New.Gitignore"
+append = true
 body = "# System and editors\n.DS_Store\nThumbs.db\ndesktop.ini\n.idea/\n*.iml\n.vscode/\n*.swp\n" # df-allow: forbidden-words an editor's settings folder

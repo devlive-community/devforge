@@ -1,6 +1,6 @@
 // Finding settings by the words the dialog shows for them.
 
-import type { Schema } from "./schema.ts";
+import { speakerOf, type Schema } from "./schema.ts";
 
 export interface Searchable {
   key: string;
@@ -31,7 +31,7 @@ export function searchSettings<P extends Searchable, T extends SearchablePage<P>
     const title = text(page.plugin, page.title);
     const properties = page.properties.filter(({ key, schema }) => {
       const messages = [schema.title, schema.description, ...(Array.isArray(schema["x-enumTitles"]) ? (schema["x-enumTitles"] as unknown[]) : [])];
-      const shown = messages.flatMap((message) => (typeof message === "string" ? [text(page.plugin, message)] : []));
+      const shown = messages.flatMap((message) => (typeof message === "string" ? [text(speakerOf(page.plugin, schema), message)] : []));
       const all = [title, key, ...shown].join("\n").toLowerCase();
       return words.every((word) => all.includes(word));
     });

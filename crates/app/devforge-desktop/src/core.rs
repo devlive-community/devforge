@@ -604,9 +604,9 @@ impl Core {
         });
         // Kinds of new files kept in settings, the user's own among them: under New at once when
         // they change.
-        file_templates.add_setting(
+        file_templates.add(
             crate::file_templates::CUSTOM.to_string(),
-            crate::file_templates::TemplateSetting::own()?,
+            crate::file_templates::TemplateSet::own()?,
             &settings
                 .settings()
                 .get(crate::file_templates::CUSTOM)

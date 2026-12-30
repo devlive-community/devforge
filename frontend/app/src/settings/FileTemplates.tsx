@@ -1,6 +1,6 @@
-// Kinds of new files, the user's own or those a plugin keeps in a setting: the list of them, and
-// the one chosen to edit. The value is `[{title, file, body}]`; a title may be a message of the
-// plugin, and stays one while it is not changed.
+// Kinds of new files: those a plugin comes with, as the user changed them, and the user's own;
+// and the one chosen to edit. The value holds only what the user did (see withFileTemplate). A
+// title of the plugin's is a message of it, and stays one while it is not changed.
 
 import { Button, IconButton, Input, Textarea, cn } from "@devforge/ui";
 import { Minus, Plus } from "lucide-react";
@@ -8,14 +8,14 @@ import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { hasPluginText, pluginText } from "../i18n.ts";
-import { fileTemplateProblem, fileTemplatesOf, type OwnFileTemplate } from "./schema.ts";
+import { fileTemplateProblem, fileTemplatesIn, withFileTemplate, type OwnFileTemplate } from "./schema.ts";
 
 const EMPTY: OwnFileTemplate = { title: "", file: "", body: "" };
 
-export function FileTemplates({ plugin, label, value, disabled, onChange }: { plugin: string; label: string; value: unknown; disabled: boolean; onChange: (value: unknown) => void }) {
+export function FileTemplates({ plugin, label, builtIn, value, disabled, onChange }: { plugin: string; label: string; builtIn: OwnFileTemplate[]; value: unknown; disabled: boolean; onChange: (value: unknown) => void }) {
   const { t } = useTranslation();
   const titleOf = (title: string) => (hasPluginText(plugin, title) ? pluginText(plugin, title) : title);
-  const kept = fileTemplatesOf(value);
+  const kept = fileTemplatesIn(builtIn, value);
   const templates = kept.map((template) => ({ ...template, title: titleOf(template.title) }));
   // The template edited; one past the last is a new one.
   const [chosen, setChosen] = useState(0);
@@ -29,17 +29,18 @@ export function FileTemplates({ plugin, label, value, disabled, onChange }: { pl
   const saved = templates[chosen] ?? EMPTY;
   const untouched = edited.title === saved.title && edited.file === saved.file && edited.body === saved.body;
   const problem = untouched ? null : fileTemplateProblem(edited);
+  // With nothing changed the setting is as it came.
+  const keep = (next: unknown[]) => onChange(next.length > 0 ? next : null);
   const save = () => {
-    const next = [...kept];
     const before = kept[chosen]?.title;
-    next[chosen] = before !== undefined && titleOf(before) === edited.title ? { ...edited, title: before } : edited;
+    const next = before !== undefined && titleOf(before) === edited.title ? { ...edited, title: before } : edited;
     setDraft(edited);
-    onChange(next);
+    keep(withFileTemplate(builtIn, value, chosen, next));
   };
   const remove = () => {
-    const others = <T,>(all: T[]) => all.filter((_, index) => index !== chosen);
-    choose(Math.max(0, chosen - 1), others(templates));
-    onChange(others(kept));
+    const others = templates.filter((_, index) => index !== chosen);
+    choose(Math.max(0, chosen - 1), others);
+    keep(withFileTemplate(builtIn, value, chosen, null));
   };
   // Going to its first field also shows that a new one is begun, and brings it into view.
   const first = useRef<HTMLInputElement>(null);

@@ -33,7 +33,7 @@ use devforge_plugin_manager::{
     RuntimeLoaders, StagedPlugin, Staging, Target, UpdateFiles, added_permissions, check_path,
     kept_version, read_language_pack, scan_installed,
 };
-use devforge_plugin_manifest::{ActionDecl, Manifest, Permissions, Runtime};
+use devforge_plugin_manifest::{ActionDecl, Manifest, Permissions, Runtime, SettingsDecl};
 use devforge_plugin_resolver::Environment;
 use devforge_plugin_sign::{TrustLevel, TrustStore, verify_package};
 use devforge_process_host::{HostHandler, NoHost, ProcessLoader};
@@ -1201,28 +1201,38 @@ impl Plugins {
             source,
             locales,
         );
-        if let Some(decl) = &manifest.settings {
-            let page = settings_page(&id, &manifest.plugin.name, decl.page.as_ref())?;
-            // Written in the manifest, or in a schema file of the package.
-            let schema = match (manifest.inline_settings_schema(), &decl.schema) {
-                (Some(schema), _) => schema,
-                (None, Some(file)) => {
-                    check_path(file)
-                        .map_err(|e| invalid(&id, "settings", file.clone()).caused_by(e))?;
-                    let text = fs::read_to_string(record.location.join(file))
-                        .map_err(|e| invalid(&id, "settings", e.to_string()))?;
-                    serde_json::from_str(&text)
-                        .map_err(|e| invalid(&id, "settings", e.to_string()))?
-                }
-                (None, None) => return Err(invalid(&id, "settings", "no settings")),
+        // What New in the project view makes: changed on the plugin's own page, which one
+        // without settings has for this.
+        let templates: Vec<_> = extensions(manifest, crate::file_templates::FILE_TEMPLATE_POINT)
+            .map(|payload| crate::file_templates::template_def(manifest, payload))
+            .collect::<Result<_>>()?;
+        let templates =
+            (!templates.is_empty()).then(|| crate::file_templates::TemplateSet::of(&id, templates));
+        let mut declared = match &manifest.settings {
+            Some(decl) => Some((
+                settings_page(&id, &manifest.plugin.name, decl.page.as_ref())?,
+                settings_schema(manifest, &record.location, decl)?,
+            )),
+            None => None,
+        };
+        if let Some(set) = &templates {
+            let (_, schema) = match &mut declared {
+                Some(declared) => declared,
+                none => none.insert((
+                    settings_page(&id, &manifest.plugin.name, None)?,
+                    serde_json::json!({ "type": "object", "properties": {} }),
+                )),
             };
+            schema["properties"][crate::file_templates::KEY] = set.property();
+        }
+        if let Some((page, schema)) = &declared {
             self.targets.settings.add_page(
                 &id,
                 &page.id,
                 &page.title,
                 page.parent.as_deref(),
                 &page.section,
-                &schema,
+                schema,
             )?;
             if let Some(group) = &page.group {
                 self.targets.settings.group_page(&page.id, group);
@@ -1234,26 +1244,15 @@ impl Plugins {
         for payload in extensions(manifest, ACTION_GROUP_POINT) {
             self.targets.menus.add_group(group_def(&id, payload)?);
         }
-        for payload in extensions(manifest, crate::file_templates::FILE_TEMPLATE_POINT) {
-            use crate::file_templates::{Contributed, action_of, template_def};
-            match template_def(manifest, payload)? {
-                Contributed::One(template) => {
-                    self.targets.menus.add_action(action_of(&template)?);
-                    self.targets.file_templates.add(template);
-                }
-                Contributed::Setting(setting) => {
-                    let page = manifest.settings.as_ref().and_then(|s| s.page.as_ref());
-                    let page = settings_page(&id, &manifest.plugin.name, page)?;
-                    let key = format!("{}.{}", page.section, setting.key);
-                    let value = self.targets.settings.settings().get(&key);
-                    self.targets.file_templates.add_setting(
-                        key,
-                        setting,
-                        &value.unwrap_or_default(),
-                        &self.targets.menus,
-                    )?;
-                }
-            }
+        if let (Some(set), Some((page, _))) = (templates, &declared) {
+            let key = format!("{}.{}", page.section, crate::file_templates::KEY);
+            let value = self.targets.settings.settings().get(&key);
+            self.targets.file_templates.add(
+                key,
+                set,
+                &value.unwrap_or_default(),
+                &self.targets.menus,
+            )?;
         }
         for payload in extensions(manifest, crate::ai_providers::AI_PROVIDER_POINT) {
             self.targets
@@ -1464,7 +1463,9 @@ impl Plugins {
         self.targets.indexes.remove_plugin(plugin);
         self.targets.symbols.remove_plugin(plugin);
         self.targets.file_systems.remove_plugin(plugin);
-        self.targets.file_templates.remove_plugin(plugin);
+        self.targets
+            .file_templates
+            .remove_plugin(plugin, &self.targets.menus);
         self.targets.onboarding_steps.remove_plugin(plugin);
         self.targets.ai.remove_plugin(plugin);
         self.targets.ai_context.remove_plugin(plugin);
@@ -1925,6 +1926,21 @@ struct SettingsPage {
 /// Where the settings of `plugin` go. Without a page
 /// table the page and section are named after the plugin (`maven` for `…devforge.maven`) and
 /// the page is titled with the plugin's name.
+/// The settings `decl` declares: written in the manifest, or in a schema file of the package.
+fn settings_schema(manifest: &Manifest, location: &Path, decl: &SettingsDecl) -> Result<Value> {
+    let id = manifest.id();
+    match (manifest.inline_settings_schema(), &decl.schema) {
+        (Some(schema), _) => Ok(schema),
+        (None, Some(file)) => {
+            check_path(file).map_err(|e| invalid(id, "settings", file.clone()).caused_by(e))?;
+            let text = fs::read_to_string(location.join(file))
+                .map_err(|e| invalid(id, "settings", e.to_string()))?;
+            serde_json::from_str(&text).map_err(|e| invalid(id, "settings", e.to_string()))
+        }
+        (None, None) => Err(invalid(id, "settings", "no settings")),
+    }
+}
+
 fn settings_page(plugin: &PluginId, name: &str, page: Option<&Value>) -> Result<SettingsPage> {
     let payload: SettingsPagePayload = match page {
         Some(page) => serde_json::from_value(page.clone())

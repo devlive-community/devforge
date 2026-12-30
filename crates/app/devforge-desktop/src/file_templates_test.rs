@@ -5,8 +5,7 @@ use devforge_core::MenuRegistry;
 use serde_json::json;
 
 use super::{
-    CUSTOM, Contributed, FILE_TEMPLATE_POINT, FileTemplates, TemplateSetting, civil, fill,
-    package_of, template_def,
+    CUSTOM, FILE_TEMPLATE_POINT, FileTemplates, TemplateSet, civil, fill, package_of, template_def,
 };
 
 const CLASS: &str =
@@ -59,47 +58,79 @@ fn texts(menus: &MenuRegistry) -> Vec<String> {
 }
 
 #[test]
-fn a_plugin_s_setting_holds_its_templates() {
+fn the_user_changes_the_templates_of_a_plugin() {
     let manifest = devforge_plugin_manifest::Manifest::parse(
         "schema = 1\n[plugin]\nid = \"com.example.rules\"\nname = \"n\"\nversion = \"1.0.0\"\n\
          [compatibility]\nplatform = \">=0.1.0\"\n",
     )
     .expect("manifest");
     let of = |payload: serde_json::Value| template_def(&manifest, &payload);
-    let kept = json!({ "id": "r", "setting": "templates", "edit": "e", "append": true });
-    let Contributed::Setting(setting) = of(kept).expect("setting") else {
-        panic!("a setting");
+    let came = [
+        json!({ "id": "a", "text": "a", "file": ".toolignore", "group": "g", "append": true, "body": "x" }),
+        json!({ "id": "b", "text": "b", "extension": "rules", "group": "g" }),
+    ];
+    let set = |payloads: &[serde_json::Value]| {
+        let all = payloads
+            .iter()
+            .map(|one| of(one.clone()).expect("template"));
+        TemplateSet::of(manifest.id(), all.collect())
     };
+    let property = set(&came).property();
+    assert_eq!(
+        property["x-templates"][1],
+        json!({ "id": "b", "title": "b", "file": "$NAME$.rules", "body": "" })
+    );
     let (templates, menus) = (FileTemplates::default(), MenuRegistry::new());
-    let first = json!([
-        { "title": "a", "file": ".toolignore", "body": "x" },
-        { "title": "b", "file": "$NAME$.rules", "body": "" },
-    ]);
-    let key = "rules.templates".to_string();
+    let key = "rules.fileTemplates".to_string();
     templates
-        .add_setting(key.clone(), setting, &first, &menus)
+        .add(key.clone(), set(&came), &json!([]), &menus)
         .expect("taken");
-    assert_eq!(texts(&menus), ["a", "b", "e"]);
-    let appends = |n: u8| {
-        let id = format!("com.example.rules.fileTemplate.r.{n}");
-        templates.get(&id).map(|t| t.append)
-    };
-    // One the user names is a new file each time.
-    assert_eq!((appends(0), appends(1)), (Some(true), Some(false)));
+    let edit = "action.editPluginTemplates";
+    assert_eq!(texts(&menus), ["a", "b", edit]);
 
-    let next = |_: &str| json!([{ "title": "c", "file": "c", "body": "" }]);
+    let next = |_: &str| {
+        json!([
+            { "id": "a", "title": "A", "file": ".toolignore", "body": "mine" },
+            { "id": "b", "removed": true },
+            { "id": "gone", "title": "G", "file": "g", "body": "" },
+            { "title": "c", "file": ".toolignore", "body": "" },
+            { "title": "d", "file": "$NAME$.d", "body": "" },
+            { "title": "", "file": "e", "body": "" },
+        ])
+    };
     templates
         .refresh(&["other".to_string()], next, &menus)
         .expect("not its key");
-    assert_eq!(texts(&menus), ["a", "b", "e"]);
+    assert_eq!(texts(&menus), ["a", "b", edit]);
     templates.refresh(&[key], next, &menus).expect("taken");
-    assert_eq!(texts(&menus), ["c", "e"]);
-    assert_eq!(appends(1), None);
+    assert_eq!(texts(&menus), ["A", "c", "d", edit]);
+    let get = |id: &str| templates.get(&format!("com.example.rules.fileTemplate.{id}"));
+    // It keeps its id, so a shortcut for it still works.
+    assert_eq!(
+        get("a").map(|t| (t.body, t.append)),
+        Some(("mine".into(), true))
+    );
+    assert!(get("b").is_none());
+    // Rules for the same file add up as the plugin's do; one the user names is a new file.
+    assert_eq!(get("own.0").map(|t| t.append), Some(true));
+    assert_eq!(get("own.1").map(|t| t.append), Some(false));
+
+    templates.remove_plugin(manifest.id(), &menus);
+    assert_eq!(texts(&menus), Vec::<String>::new());
+    assert!(get("a").is_none());
+
+    // Directly under New there is no entry to change them for each plugin.
+    let alone = json!({ "id": "a", "text": "a", "file": "a" });
+    templates
+        .add("k".into(), set(&[alone]), &json!([]), &menus)
+        .expect("taken");
+    assert_eq!(texts(&menus), ["a"]);
 
     for bad in [
-        json!({ "id": "r", "setting": "s", "text": "t" }),
-        json!({ "id": "r", "edit": "e", "text": "t", "file": "f" }),
+        json!({ "id": "r", "setting": "s" }),
         json!({ "id": "r", "file": "f" }),
+        json!({ "id": "edit", "text": "t", "file": "f" }),
+        json!({ "id": "own.1", "text": "t", "file": "f" }),
     ] {
         assert!(of(bad.clone()).is_err(), "{bad}");
     }
@@ -113,10 +144,10 @@ fn the_user_s_own_templates_take_the_place_of_the_ones_before() {
         { "title": "Bad", "file": "a/b", "body": "" },
         { "title": "Notes", "file": "NOTES.md", "body": "" },
     ]);
-    let setting = TemplateSetting::own().expect("own");
+    let setting = TemplateSet::own().expect("own");
     assert_eq!(setting.templates(&json!("odd")), []);
     templates
-        .add_setting(CUSTOM.into(), setting, &own, &menus)
+        .add(CUSTOM.into(), setting, &own, &menus)
         .expect("taken");
     assert_eq!(texts(&menus), ["Page", "Notes"]);
     let page = templates.get("platform.fileTemplate.0").expect("page");
@@ -143,12 +174,22 @@ fn the_official_plugins_keep_their_templates_apart() {
         };
         let manifest = devforge_plugin_manifest::Manifest::parse(&text).expect("manifest");
         let of = |point: &str| manifest.extensions.get(point).cloned().unwrap_or_default();
-        let groups: Vec<String> = of(crate::plugins::ACTION_GROUP_POINT)
+        let declared = of(crate::plugins::ACTION_GROUP_POINT);
+        // The submenu is called what the plugin and its settings page are.
+        for group in &declared {
+            if group["id"]
+                .as_str()
+                .is_some_and(|id| id.starts_with("ProjectView.Popup.New."))
+            {
+                assert_eq!(group["text"].as_str(), Some(&*manifest.plugin.name));
+            }
+        }
+        let groups: Vec<String> = declared
             .iter()
             .filter_map(|group| group["id"].as_str().map(ToString::to_string))
             .collect();
         let templates = of(FILE_TEMPLATE_POINT);
-        let several = templates.len() > 1 || templates.iter().any(|t| t.get("setting").is_some());
+        let several = templates.len() > 1;
         for template in &templates {
             let name = folder.file_name();
             match template["group"].as_str() {

@@ -26,8 +26,8 @@ export type Control =
   | { kind: "modelPrices" }
   /** Which tool windows have a button. */
   | { kind: "toolWindowButtons" }
-  /** The user's own kinds of new files. */
-  | { kind: "fileTemplates" }
+  /** Kinds of new files: those a plugin comes with, and the user's own. */
+  | { kind: "fileTemplates"; builtIn: OwnFileTemplate[] }
   /** How files are opened by their endings. */
   | { kind: "fileTypes" }
   /** Where the previews of files are shown, by their endings. */
@@ -67,7 +67,7 @@ export function controlFor(schema: Schema): Control {
   if (schema["x-control"] === "agentHooks") return { kind: "agentHooks" };
   if (schema["x-control"] === "contextSizes") return { kind: "contextSizes" };
   if (schema["x-control"] === "modelPrices") return { kind: "modelPrices" };
-  if (schema["x-control"] === "fileTemplates") return { kind: "fileTemplates" };
+  if (schema["x-control"] === "fileTemplates") return { kind: "fileTemplates", builtIn: fileTemplatesOf(schema["x-templates"]) };
   if (schema["x-control"] === "fileTypes") return { kind: "fileTypes" };
   if (schema["x-control"] === "previews") return { kind: "previews" };
   if (schema["x-control"] === "toolWindowButtons") return { kind: "toolWindowButtons" };
@@ -262,8 +262,10 @@ export function templateProblem(template: CustomTemplate, others: CustomTemplate
   return null;
 }
 
-/** A kind of new file of the user's own (`templates.files`). */
+/** A kind of new file: the user's own, or one a plugin comes with. */
 export interface OwnFileTemplate {
+  /** Which one of the plugin's it is; none for the user's own. */
+  id?: string;
   title: string;
   /** The file's name; `$NAME$` in it is asked for. */
   file: string;
@@ -276,6 +278,50 @@ export function fileTemplatesOf(value: unknown): OwnFileTemplate[] {
     const t = one as Partial<OwnFileTemplate> | null;
     return typeof t?.title === "string" && typeof t.file === "string" && typeof t.body === "string";
   });
+}
+
+/** Whose messages the texts of a setting of `plugin` are: some the platform gives its page. */
+export function speakerOf(plugin: string, schema: Schema): string {
+  return schema["x-platform"] === true ? "org.devlive.devforge.platform" : plugin;
+}
+
+const idOf = (one: unknown) => (one as { id?: unknown } | null)?.id;
+
+/**
+ * The kinds of files there are: those the plugin comes with (`builtIn`), as `value` changes them
+ * or without those it takes away, then the user's own. As `templates` in file_templates.rs.
+ */
+export function fileTemplatesIn(builtIn: OwnFileTemplate[], value: unknown): OwnFileTemplate[] {
+  const entries: unknown[] = Array.isArray(value) ? value : [];
+  const own = fileTemplatesOf(entries).filter((one) => one.id === undefined);
+  const came = builtIn.flatMap((one) => {
+    const change = entries.find((entry) => idOf(entry) === one.id);
+    if ((change as { removed?: unknown } | undefined)?.removed === true) return [];
+    return [fileTemplatesOf([change])[0] ?? one];
+  });
+  return [...came, ...own];
+}
+
+/**
+ * `value` with the kind of file at `index` of {@link fileTemplatesIn} changed to `next`, or
+ * taken away (`null`); past the last one is a new one. Only what differs from the plugin's is
+ * kept, so that what it brings later is there too.
+ */
+export function withFileTemplate(builtIn: OwnFileTemplate[], value: unknown, index: number, next: OwnFileTemplate | null): unknown[] {
+  const entries: unknown[] = Array.isArray(value) ? value : [];
+  const all = fileTemplatesIn(builtIn, value);
+  const id = all[index]?.id;
+  if (id !== undefined) {
+    const others = entries.filter((entry) => idOf(entry) !== id);
+    if (next === null) return [...others, { id, removed: true }];
+    const came = builtIn.find((one) => one.id === id);
+    const same = came?.title === next.title && came.file === next.file && came.body === next.body;
+    return same ? others : [...others, { ...next, id }];
+  }
+  const changes = entries.filter((entry) => idOf(entry) !== undefined);
+  const own = all.filter((one) => one.id === undefined);
+  own.splice(index - (all.length - own.length), 1, ...(next ? [next] : []));
+  return [...changes, ...own];
 }
 
 /** What keeps `template` from being used, as `is_file_name` in file_templates.rs says. */

@@ -15,7 +15,7 @@ import { PLUGINS_PAGE, PluginsPage } from "../plugins/PluginsPage.tsx";
 import { problemText } from "../plugins/problems.ts";
 import { PluginModule } from "../workbench/PluginModule.tsx";
 import { guestsOf, hostOf, placeOf } from "./pages.ts";
-import { controlFor, parseText, textOf, type Control, type Schema } from "./schema.ts";
+import { controlFor, speakerOf, parseText, textOf, type Control, type Schema } from "./schema.ts";
 import { searchSettings } from "./search.ts";
 import { PersonalFolder } from "./PersonalFolder.tsx";
 import { closeSettings, useSettings } from "./store.ts";
@@ -137,8 +137,9 @@ function TextField({ title, control, property, disabled, onCommit }: { title: st
 export function PropertyRow({ plugin, property, onSet }: { plugin: string; property: Property; onSet: (key: string, value: unknown) => void }) {
   const { t } = useTranslation();
   const control = useMemo(() => controlFor(property.schema), [property.schema]);
-  const title = typeof property.schema.title === "string" ? pluginText(plugin, property.schema.title) : property.key;
-  const description = typeof property.schema.description === "string" ? pluginText(plugin, property.schema.description) : null;
+  const speaker = speakerOf(plugin, property.schema);
+  const title = typeof property.schema.title === "string" ? pluginText(speaker, property.schema.title) : property.key;
+  const description = typeof property.schema.description === "string" ? pluginText(speaker, property.schema.description) : null;
   const disabled = property.locked;
   let field;
   switch (control.kind) {
@@ -192,7 +193,7 @@ export function PropertyRow({ plugin, property, onSet }: { plugin: string; prope
       field = <LiveTemplates value={property.value} disabled={disabled} onChange={(value) => onSet(property.key, value)} />;
       break;
     case "fileTemplates":
-      field = <FileTemplates plugin={plugin} label={title} value={property.value} disabled={disabled} onChange={(value) => onSet(property.key, value)} />;
+      field = <FileTemplates plugin={plugin} label={title} builtIn={control.builtIn} value={property.value} disabled={disabled} onChange={(value) => onSet(property.key, value)} />;
       break;
     case "toolWindowButtons":
       field = <ToolWindowButtons value={property.value} disabled={disabled} onChange={(value) => onSet(property.key, value)} />;
