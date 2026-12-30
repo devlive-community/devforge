@@ -20,6 +20,22 @@ DevForge 支持独立进程和 WebAssembly 插件。进程 SDK 和 WIT 接口分
 
 工具窗口可以使用声明式视图、插件 UI 模块或沙箱 WebView。用户可见文本通过插件的英文消息文件声明，额外语言由语言包添加。
 
+## 耗时操作与提问
+
+凡是可能超过片刻的操作，都作为后台任务运行：属于某个项目的用进程 SDK 的 `start_project_task`，这样只在该项目的窗口中显示；其他的用 `start_task`。任务不能默默运行。用户会在标题下方看到最新一行日志，点击**显示详情**可以看到全部。
+
+| 调用 | 作用 |
+| --- | --- |
+| `task.progress(fraction, step)` | 进度（0 到 1）和当前步骤。步骤是插件消息的键，每个新步骤也会写入日志 |
+| `task.log(level, text)` | 原样写入一行，例如工具的输出 |
+| `task.say(text, params)` | 用用户的语言写入一行：插件消息的键及其参数 |
+| `task.run(command, started)` | 运行一个程序，并在运行过程中把命令行和全部输出写入日志。`started` 会得到这个程序，取消任务时用它结束程序 |
+| `host.task_note(event)` | 把其他插件的服务就你的调用发来的说明显示在你的任务中。收到 `SERVICE_NOTE` 事件时调用。JVM 桥接插件就是这样告知它在等待什么 |
+
+下载时把任务的键填在 `task` 中，平台就会记录正在询问用户什么、下载地址、大小和进度。
+
+提示条只出现在与问题有关的地方：`host.notice(window, …)` 显示在一个窗口，`host.notice_project(project, …)` 显示在某个项目的窗口。`host.notice_everywhere(…)` 只用于与所有项目都有关的事。其他语言的项目不应被问到你的语言。
+
 ## 打包与检查
 
 使用 `plugin pack` 生成 `.dfp`。对外分发时可使用 `plugin keygen`、`plugin sign` 和 `plugin verify` 管理签名和检查包内容。签名私钥应单独保管。安装步骤见[管理插件](../plugins/)。
