@@ -53,7 +53,7 @@ test("a TypeScript file shows its errors, completes and leads to what it uses", 
     await page.keyboard.type("sum.toFi");
     const method = page.locator(".cm-tooltip-autocomplete li", { hasText: "toFixed" }).first();
     await method.waitFor({ timeout: 30_000 });
-    await method.locator("[data-kind=method] svg").waitFor();
+    await method.locator("[data-kind=method] > *").waitFor();
     await page.keyboard.press("Escape");
 
     await page.locator(".cm-line:visible", { hasText: "const sum" }).getByText("total").click();
