@@ -231,7 +231,7 @@ SQL 插件读取 `.sql`、`.ddl` 和 `.dml` 脚本，支持 MySQL、MariaDB、Po
 
 JavaScript 与 TypeScript 插件通过 TypeScript 自带的语言服务器处理 `.ts`、`.tsx`、`.js`、`.jsx`、`.mts`、`.cts`、`.mjs` 和 `.cjs` 文件：输入时显示错误、补全、悬停查看类型和文档、跳转到定义、查找用法、重命名和快速修复。服务器是 TypeScript 7，它是原生程序，不需要 Node.js。第一次打开这类文件时，DevForge 会从 npm 仓库下载它；如果想用已有的，在**设置 → JavaScript 与 TypeScript**里填写其 `tsc` 程序的路径。项目 `node_modules` 里自带的程序不会因为打开文件而被启动。
 
-如果本机有 Kotlin 语言服务器，Kotlin 插件会用它处理 `.kt` 和 `.kts` 文件：安装 `kotlin-lsp` 并确保它在 `PATH` 中，或者在**设置 → Kotlin**里填写其程序的路径。DevForge 不会下载它。没有服务器时，Kotlin 文件只有着色，但仍然可以运行和调试。缺少服务器时 DevForge 会提示您，这时使用跳转到定义会给出打开该设置的入口。
+Kotlin 插件用 Kotlin 语言服务器处理 `.kt` 和 `.kts` 文件。它使用 `PATH` 中的 `kotlin-lsp`，或者**设置 → Kotlin**里填写的程序；都没有时，打开第一个 Kotlin 文件会询问是否下载（约 370 MB）。下载之前 Kotlin 文件只有着色，但仍然可以运行和调试。
 
 Python 插件通过 Pyright 处理 `.py` 和 `.pyi` 文件：错误、补全、悬停查看类型、跳转到定义、查找用法和重命名。它使用 `PATH` 中的 `pyright-langserver`，或者**设置 → Python**里填写的程序；都没有时会从 npm 仓库下载 Pyright，运行它需要 Node.js。解释器依次取设置中选择的、项目里的 `.venv`、`venv` 或 `env` 文件夹、`PATH` 中的。
 
@@ -239,13 +239,15 @@ Go 插件通过 `gopls` 处理 `.go`、`go.mod` 和 `go.work` 文件。没有安
 
 Rust 插件用 `rust-analyzer` 分析 `.rs` 文件。如果项目所用的工具链没有安装它，会弹出通知，提示用 `rustup` 添加；点击**安装**之前不会下载任何内容。
 
-C/C++ 插件用 `clangd` 分析 C 和 C++ 文件。它使用 `PATH`、Xcode 或已安装的 LLVM 中的 `clangd`，也可以在**设置 → C/C++** 中指定。`clangd` 需要知道文件如何编译：构建或运行一次 CMake 目标后，它会在 `build` 目录中找到这些信息。使用其他构建系统时，请把 `compile_commands.json` 放到项目目录。
+C/C++ 插件用 `clangd` 分析 C 和 C++ 文件。它使用 `PATH`、Xcode 或已安装的 LLVM 中的 `clangd`，也可以在**设置 → C/C++** 中指定；都没有时会询问是否下载。`clangd` 需要知道文件如何编译：构建或运行一次 CMake 目标后，它会在 `build` 目录中找到这些信息。使用其他构建系统时，请把 `compile_commands.json` 放到项目目录。
 
-PHP 插件为 `.php` 文件着色、折叠，列出其中声明的内容，并用 `php -l` 检查语法。`PATH` 中有 Intelephense 或 Phpactor，或在**设置 → PHP** 中指定了其中一个时，会使用它。没有时，补全、悬停和跳转到定义根据项目文件和本机 PHP 自带的内容工作。
+PHP 插件为 `.php` 文件着色、折叠，列出其中声明的内容，并用 `php -l` 检查语法。`PATH` 中有 Intelephense 或 Phpactor，或在**设置 → PHP** 中指定了其中一个时，会使用它；否则会询问是否下载 Phpactor（需要 PHP 8.1 或更高版本）。没有时，补全、悬停和跳转到定义根据项目文件和本机 PHP 自带的内容工作。
 
 C# 插件为 `.cs` 文件着色、折叠，并列出其中声明的内容。补全、悬停和跳转到定义根据项目文件、本机的 .NET，以及上次还原的包工作；还没有引入命名空间的类型也会出现在补全里，选中时自动加上 `using`。输入时显示编译错误需要 `csharp-ls`；没有安装时会显示通知，可以用 `dotnet tool install` 安装，点击**安装**之前不会下载任何东西。
 
-Ruby 和 Lua 插件为各自的文件着色、折叠，列出其中声明的内容，并标出 Ruby 或 Lua 读取文件时发现的错误，不会运行文件。装有 `ruby-lsp` 或 `solargraph`、`lua-language-server` 时会使用它们。没有时，补全、悬停和跳转到定义根据项目文件和本机 Ruby 或 Lua 自带的内容工作。无法得知某个值的类型时，会给出整个项目中同名的成员；YARD 注释（`@return`、`@param`）和 LuaCATS 注释（`---@return`、`---@param`、`---@type`）可以说明类型。
+Ruby 和 Lua 插件为各自的文件着色、折叠，列出其中声明的内容，并标出 Ruby 或 Lua 读取文件时发现的错误，不会运行文件。装有 `ruby-lsp` 或 `solargraph`、`lua-language-server` 时会使用它们；都没有时，会询问是否安装 `ruby-lsp`（需要 Ruby 3.0 或更高版本）或 `lua-language-server`。没有时，补全、悬停和跳转到定义根据项目文件和本机 Ruby 或 Lua 自带的内容工作。无法得知某个值的类型时，会给出整个项目中同名的成员；YARD 注释（`@return`、`@param`）和 LuaCATS 注释（`---@return`、`---@param`、`---@type`）可以说明类型。
+
+同意之前不会下载任何内容。选择**暂不**后，编辑器上方的提示条会保留**下载**按钮，直到您关掉它。
 
 语言设置里的程序路径（如 `clangd`、`gopls`）会显示在本机找到的程序。要换一个，点击文件夹按钮，选择列出的程序、其他程序，或者程序所在的文件夹。
 

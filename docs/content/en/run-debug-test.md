@@ -108,6 +108,8 @@ Tests of the Node.js runner are debugged one file at a time.
 
 Click the mark beside a `main` function or a test in a `.kt` file to run or debug it. This works in Maven and Gradle projects; the project’s own build compiles the code first. Tests need the JUnit Platform and appear in the same test tree as Java’s.
 
+Without Maven or Gradle, a single file with a `main` function is compiled and run by the Kotlin compiler. Download one under **Settings → Toolchains → Kotlin** if there is none. Such a file cannot be debugged.
+
 The Kotlin plugin brings its own debugger, which needs a JDK 17 or later on this computer and downloads nothing. It stops in lambdas and inlined functions, steps over inlined library code, and shows variables by the names they have in the code. Conditions, watches, and log messages can use names, properties, calls of members, indexes, arithmetic, and comparisons, but not lambdas, extension functions, or constructors. It does not debug coroutines specially, and it cannot replace changed classes in a running program.
 
 ## Run, test, and debug Python

@@ -147,13 +147,17 @@ extensions = [".toy"]
 impl = "server"
 ```
 
-缺少服务器时一定要告诉用户。文件只有着色又不说明原因，看起来就像出了故障。需要用户自己安装时，让 `launch` 返回一段自己的文字，并在设置改变后用 `language/start` 再次请求启动：
+缺少服务器时一定要告诉用户。文件只有着色又不说明原因，看起来就像出了故障。不要让用户自己去找：先询问，再下载或安装。无法做到时，或者用户拒绝后，让 `launch` 返回一段自己的文字，并在设置改变后用 `language/start` 再次请求启动：
 
 ```json
 { "missing": "missing.server" }
 ```
 
-DevForge 会在该项目的窗口里显示这段文字和打开插件设置的按钮。服务器启动后提示自动消失，用户关掉后也不会重复出现。如果插件可以下载服务器，就返回 `{ "waiting": true }`，并先询问用户。
+DevForge 会在该项目的窗口里显示这段文字和打开插件设置的按钮。服务器启动后提示自动消失，用户关掉后也不会重复出现。加上 `"action": {"id": "download", "label": "<文字的键>"}` 会多一个按钮，点击后插件会收到事件 `platform.notice.action`，内容为 `{id: "missing-server:<服务器>", action}`。询问或下载期间返回 `{ "waiting": true }`。
+
+用 Rust 编写时，`devforge_fetched::Servers` 已包含这些：询问、以可见任务下载、完成后启动，以及拒绝后的提示条。
+
+SDK 也一样，由工具链插件的提供者提供下载：官方有安装包时用 `devforge_fetched::Releases`，由系统包管理器安装时用 `devforge_fetched::Managed`。两者都没有的语言插件通不过 `cargo xtask rules`。
 
 服务器如果声明了 `documentSymbolProvider`，文件结构和面包屑也由它提供；插件自己的 `languageStructure` 返回了大纲时，以插件的为准。
 

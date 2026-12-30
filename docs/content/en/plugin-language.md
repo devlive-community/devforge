@@ -147,13 +147,17 @@ extensions = [".toy"]
 impl = "server"
 ```
 
-Always say when the server is missing. A file that is only colored, with no word why, looks like a fault. If the user has to install it, answer `launch` with a text of yours, and ask for the start again with `language/start` when your setting changes:
+Always say when the server is missing. A file that is only colored, with no word why, looks like a fault. Do not leave the user to find it: ask, then download or install it. If that cannot be done, or after a refusal, answer `launch` with a text of yours, and ask for the start again with `language/start` when your setting changes:
 
 ```json
 { "missing": "missing.server" }
 ```
 
-DevForge shows the text in the windows of the project, with a button to your settings. It takes it away once the server starts, and does not repeat it after the user closed it. If you can download the server, answer `{ "waiting": true }` and ask the user first.
+DevForge shows the text in the windows of the project, with a button to your settings. It takes it away once the server starts, and does not repeat it after the user closed it. With `"action": {"id": "download", "label": "<text key>"}` it shows a second button; clicking it sends you the event `platform.notice.action` with `{id: "missing-server:<server>", action}`. Answer `{ "waiting": true }` while you ask or download.
+
+In Rust, `devforge_fetched::Servers` does all of this: the question, the download as a visible task, the start afterwards, and the banner after a refusal.
+
+The same holds for the SDK. A provider of the toolchains plugin offers it for download: `devforge_fetched::Releases` for packages of the makers, `devforge_fetched::Managed` for those the system’s package manager installs. `cargo xtask rules` refuses a language plugin without either.
 
 A server that offers `documentSymbolProvider` also gives the file structure and breadcrumbs, unless your `languageStructure` answers an outline of its own.
 

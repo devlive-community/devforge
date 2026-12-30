@@ -29,15 +29,16 @@ export const pluginPoints: Readonly<Record<string, Entry>> = {
       { name: "detect", answers: "{toolchains: [Toolchain]}", does: ["What is on this machine.", "本机已有的 SDK。"] },
       { name: "requirements", given: "{project}", answers: "{requirements: [{kind, version, recommended?, source: {file, detail}}], own?}", does: ["What the project’s version files ask for. `own` is the version the plugin would use without a choice, shown in the status bar.", "项目的版本文件要求什么。`own` 是没有选择时插件会使用的版本，显示在状态栏中。"] },
       { name: "verify", given: "{dir}", answers: "{toolchain}", does: ["Recognizes the SDK in a folder that the user added or that was unpacked.", "识别用户添加的或解压后的文件夹中的 SDK。"] },
-      { name: "remoteOptions, listRemote, resolve", does: ["For downloads: what can be chosen, the packages for a choice, and where one is loaded from.", "用于下载：可选项、对应的安装包，以及下载地址。"] },
+      { name: "remoteOptions", answers: "{vendors: [{id, name}], versions: [{major, support?, earlyAccess?}]}", does: ["What the download dialog lets the user choose. `major` is a number, or a text such as `1.24`.", "下载窗口中的可选项。`major` 是数字，或 `1.24` 这样的文本。"] },
+      { name: "listRemote", given: "{vendors?, version?}", answers: "{packages: [{id, vendor, vendorName?, version, arch, size?, support?, earlyAccess?, system?}]}", does: ["The packages for that choice. `system` names the package manager when it installs the package; the dialog then says so.", "符合选择的安装包。由包管理器安装时，`system` 填写包管理器的名称，窗口会据此说明。"] },
+      { name: "resolve", given: "{id}", answers: "{url, filename, size?, checksumType?, checksum?, checksumUrl?} | {run: {program, args?, env?}}", does: ["Where the package is downloaded from, with a SHA-256 or SHA-512 checksum; it is unpacked and given to `verify`. Or the program that installs it: it runs as a task with its output, and `detect` has to find the SDK afterwards.", "安装包的下载地址，需要 SHA-256 或 SHA-512 校验和；解压后交给 `verify` 识别。也可以返回负责安装的程序：它作为任务运行并显示输出，结束后由 `detect` 找到 SDK。"] },
     ],
     example: `[[extensions."org.devlive.devforge.toolchains.provider"]]
 id = "toy"
 impl = "sdk"
 kind = "toy"
 product = "Toy"
-files = ["*.toy", "toy.toml"]
-downloads = false`,
+files = ["*.toy", "toy.toml"]`,
   },
   "org.devlive.devforge.java.augmentProvider": {
     does: ["Tells the Java support of code that annotations generate, as Lombok’s do.", "告诉 Java 支持由注解生成的代码，例如 Lombok。"],

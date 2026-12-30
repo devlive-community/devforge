@@ -1,6 +1,16 @@
 ## 管理工具链
 
-打开「设置 → 工具链」。页面按工具类型分组，插件可为 JDK、Maven、Gradle 等提供检测与下载能力。可以扫描本机已有安装，也可按版本和可用选项下载。JDK 下载还支持选择厂商。
+打开「设置 → 工具链」。页面按工具类型分组：JDK、Maven、Gradle，以及 Python、Go、Node.js、Rust、Kotlin、PHP、Ruby、Lua、.NET 和 C/C++ 的 SDK。可以检测本机已有的安装，用**添加文件夹…**添加，也可以点击**下载…**选择版本。JDK 下载还支持选择厂商。
+
+不同类型的来源：
+
+| 类型 | 来源 |
+| --- | --- |
+| JDK、Maven、Gradle、Go、Node.js、.NET、Rust、Kotlin | 官方安装包，校验后解压到用户主目录下的 `.devforge/toolchains` |
+| Python | python-build-standalone 的安装包，安装方式相同 |
+| PHP、Ruby、Lua、C/C++ | 系统的包管理器：Homebrew、winget，或 apt、dnf、pacman |
+
+包管理器会安装到整个系统，可能会一并安装或更新它依赖的其他软件包，对话框会在开始前说明。没有包管理器时，macOS 请先安装 Homebrew；Windows 的 winget 随“应用安装程序”提供。
 
 每种工具可设置一个默认版本。项目有显式要求时，DevForge 会按项目要求选择匹配的版本。每种工具顶部的**当前项目使用**可以为窗口中的项目单独指定版本，优先于项目文件的要求；运行、测试、构建和语言服务都会使用它。移除工具链条目只会取消记录，不会删除安装目录。
 

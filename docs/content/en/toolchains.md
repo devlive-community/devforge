@@ -1,6 +1,16 @@
 ## Manage toolchains
 
-Open Settings → Toolchains. Plugins contribute detection for JDKs, build tools such as Maven and Gradle, and the SDKs of Python, Go, Node.js, Rust, PHP, Ruby, Lua, .NET, and C/C++. Detect installations on this machine, add one from a folder with **Add folder…**, or, for JDKs, Maven, and Gradle, choose a version to download. JDK downloads also let you choose a vendor.
+Open Settings → Toolchains. Plugins contribute detection for JDKs, build tools such as Maven and Gradle, and the SDKs of Python, Go, Node.js, Rust, Kotlin, PHP, Ruby, Lua, .NET, and C/C++. Detect installations on this machine, add one from a folder with **Add folder…**, or choose a version with **Download…**. JDK downloads also let you choose a vendor.
+
+Where a version comes from depends on the kind:
+
+| Kind | Source |
+| --- | --- |
+| JDK, Maven, Gradle, Go, Node.js, .NET, Rust, Kotlin | The makers’ own packages, checked and unpacked into `.devforge/toolchains` in your home folder |
+| Python | The packages of python-build-standalone, installed the same way |
+| PHP, Ruby, Lua, C/C++ | Your system’s package manager: Homebrew, winget, or apt, dnf, or pacman |
+
+A package manager installs for the whole system and may install or update other packages it needs. The dialog says so before you start. Without a package manager, install Homebrew first on macOS; on Windows, winget comes with App Installer.
 
 Each tool kind can have a default version. A project with an explicit requirement uses the matching version where available. At the top of each kind, **This project uses** sets the version of the project in the window whatever its files ask for; programs, tests, debugging, builds and the language service use it. Removing an entry forgets the toolchain without deleting its installation folder.
 
