@@ -15,13 +15,14 @@ pub mod source;
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use devforge_base::{Error, Result};
 use devforge_native::chosen::{asked, chosen, detected, on_path as on_the_path};
 use devforge_process_sdk::test_folder::{TestFolder, shared_start};
-use devforge_process_sdk::{Cx, Host, Plugin, SETTINGS_CHANGED};
+use devforge_process_sdk::{Cx, Host, NOTICE_DISMISSED, Plugin, SETTINGS_CHANGED};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -48,6 +49,8 @@ const DEBUGGER_JAVA: u32 = 17;
 const SERVER_PROGRAM: &str = "kotlin-lsp";
 /// The setting naming the language server's program.
 const OWN_SERVER: &str = "kotlin.server";
+/// The notice that there is no language server.
+const MISSING: &str = "missing-server";
 /// A launcher may have to be downloaded before tests start.
 const TIMEOUT: Duration = Duration::from_secs(5 * 60);
 
@@ -57,6 +60,8 @@ pub struct KotlinPlugin {
     dir: Option<PathBuf>,
     /// The projects with Kotlin files open that no server was there for.
     waiting: Arc<Mutex<BTreeSet<PathBuf>>>,
+    /// Whether the user was told of it and does not want to hear it again until the next start.
+    refused: Arc<AtomicBool>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -286,8 +291,20 @@ impl KotlinPlugin {
         {
             let mut waiting = self.waiting.lock().unwrap_or_else(PoisonError::into_inner);
             waiting.insert(PathBuf::from(project));
+            // A wrong choice is told as the error it is.
+            if answer.is_ok() && !self.refused.load(Ordering::SeqCst) {
+                let notice = json!({ "id": MISSING, "tone": "info", "message": "missing.server" });
+                told(host.notice_project(Path::new(project), notice));
+            }
         }
         answer
+    }
+}
+
+/// What fails here has no one to be told to but the log.
+fn told(done: Result<()>) {
+    if let Err(error) = done {
+        eprintln!("devforge-kotlin: {error}");
     }
 }
 
@@ -345,6 +362,9 @@ impl Plugin for KotlinPlugin {
     }
 
     fn event(&self, host: &Cx, topic: &str, event: Value) {
+        if topic == NOTICE_DISMISSED && event["id"] == MISSING {
+            self.refused.store(true, Ordering::SeqCst);
+        }
         let changed = event["keys"]
             .as_array()
             .is_some_and(|keys| keys.iter().any(|key| key == OWN_SERVER));
@@ -354,10 +374,9 @@ impl Plugin for KotlinPlugin {
         let waiting =
             std::mem::take(&mut *self.waiting.lock().unwrap_or_else(PoisonError::into_inner));
         for project in waiting {
+            told(host.clear_notice_project(&project, MISSING));
             let args = json!({ "project": project, "server": SERVER });
-            if let Err(error) = host.request("language/start", args) {
-                eprintln!("devforge-kotlin: {error}");
-            }
+            told(host.request("language/start", args).map(drop));
         }
     }
 }

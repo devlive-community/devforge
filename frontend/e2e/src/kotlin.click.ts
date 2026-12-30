@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import type { Page } from "playwright-core";
 
-import { choose, open } from "./app.ts";
+import { choose, open, openFile } from "./app.ts";
 
 const POM = `<project xmlns="http://maven.apache.org/POM/4.0.0">
   <modelVersion>4.0.0</modelVersion>
@@ -131,6 +131,23 @@ test("Kotlin tests run from the marks beside them", async () => {
     await page.getByRole("menuitem", { name: /^Run “SumTest”$/ }).click();
     await page.getByRole("treeitem", { name: /adds two prices/ }).first().waitFor(patient);
     await page.getByRole("treeitem", { name: /differs/ }).first().waitFor();
+  } finally {
+    await app.close();
+  }
+});
+
+test("without a language server that is said, not that there is no declaration", async () => {
+  const app = await open({ "App.kt": "fun greet() = 1\nfun main() { greet() }\n" }, { ...WITHOUT, bare: true });
+  const { page } = app;
+  try {
+    await openFile(page, "App.kt");
+    await page.getByText(/kotlin-lsp, the Kotlin language server, was not found/).waitFor();
+    await page.locator(".cm-content").getByText("greet").first().click();
+    await page.keyboard.press("F12");
+    await page.getByText(/The language server of Kotlin is not there/).waitFor();
+    if (process.env["CLICK_SHOTS"]) await page.screenshot({ path: `${process.env["CLICK_SHOTS"]}/kotlin-absent.png` });
+    await page.getByRole("button", { name: "Open Settings", exact: true }).click();
+    await page.getByRole("dialog").getByText("Language server", { exact: true }).waitFor();
   } finally {
     await app.close();
   }

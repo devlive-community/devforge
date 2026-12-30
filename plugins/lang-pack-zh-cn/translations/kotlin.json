@@ -51,6 +51,7 @@
   "error.kotlin.source-not-found": "在项目中没有找到这个测试的源码",
   "error.kotlin.server-missing": "Kotlin 语言服务器 {path} 不存在",
   "error.kotlin.debugger-missing": "插件的调试器缺失，请重新安装插件",
+  "missing.server": "没有找到 Kotlin 语言服务器 kotlin-lsp，它提供代码补全、检查和跳转。请安装它，或在设置中指定它的程序。没有它也可以运行和调试。",
   "template.class": "Kotlin 类…",
   "template.data": "Kotlin 数据类…",
   "template.interface": "Kotlin 接口…",

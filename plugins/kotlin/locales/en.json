@@ -51,6 +51,7 @@
   "error.kotlin.source-not-found": "The source of this test was not found in the project",
   "error.kotlin.server-missing": "The Kotlin language server {path} does not exist",
   "error.kotlin.debugger-missing": "The plugin’s debugger is missing; reinstall the plugin",
+  "missing.server": "kotlin-lsp, the Kotlin language server, was not found. It completes and checks Kotlin code and finds declarations. Install it, or choose its program in the settings. Running and debugging work without it.",
   "template.class": "Kotlin Class…",
   "template.data": "Kotlin Data Class…",
   "template.interface": "Kotlin Interface…",
