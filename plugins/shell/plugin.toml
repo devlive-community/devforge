@@ -110,11 +110,18 @@ results = [
 ]
 
 # What New in the project view makes.
+[[extensions."org.devlive.devforge.platform.actionGroup"]]
+id = "ProjectView.Popup.New.Shell"
+text = "plugin.shell.name"
+popup = true
+groups = ["ProjectView.Popup.New.Languages"]
+
 [[extensions."org.devlive.devforge.platform.fileTemplate"]]
 id = "script"
 text = "template.script"
 extension = "sh"
 icon = "terminal"
+group = "ProjectView.Popup.New.Shell"
 body = "#!/usr/bin/env bash\nset -euo pipefail\n\n$END$"
 
 [[extensions."org.devlive.devforge.platform.fileTemplate"]]
@@ -122,3 +129,4 @@ id = "env"
 text = "template.env"
 file = ".env"
 icon = "file-cog"
+group = "ProjectView.Popup.New.Shell"

@@ -156,11 +156,18 @@ title = "settings.server"
 description = "settings.server.hint"
 
 # What New in the project view makes.
+[[extensions."org.devlive.devforge.platform.actionGroup"]]
+id = "ProjectView.Popup.New.Ruby"
+text = "plugin.ruby.name"
+popup = true
+groups = ["ProjectView.Popup.New.Languages"]
+
 [[extensions."org.devlive.devforge.platform.fileTemplate"]]
 id = "file"
 text = "template.file"
 extension = "rb"
 icon = "file-code"
+group = "ProjectView.Popup.New.Ruby"
 body = "# frozen_string_literal: true\n\n$END$"
 
 [[extensions."org.devlive.devforge.platform.fileTemplate"]]
@@ -168,4 +175,5 @@ id = "gemfile"
 text = "template.gemfile"
 file = "Gemfile"
 icon = "file-cog"
+group = "ProjectView.Popup.New.Ruby"
 body = "# frozen_string_literal: true\n\nsource \"https://rubygems.org\"\n\n$END$"

@@ -27,7 +27,7 @@ test("plugins offer the files they are for", async () => {
   try {
     await row(page, "src").click();
     await title(page, "New…").click();
-    await item(page, "Vue Component…").waitFor();
+    await item(page, "GraphQL File…").waitFor();
     await item(page, "Java").waitFor();
     if (shots) {
       await page.waitForTimeout(400);
@@ -101,6 +101,7 @@ test("a plugin's templates are changed on its own page", async () => {
     await item(page, ".gitignore").hover();
   };
   try {
+    await page.setViewportSize({ width: 1400, height: 640 });
     await row(page, "src").click({ button: "right" });
     await item(page, "New").hover();
     // The menu is longer than the window: it says so, and what one changes oneself is in sight.

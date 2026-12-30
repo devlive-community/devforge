@@ -95,11 +95,18 @@ environment = { type = "array", items = { type = "string" }, default = [], title
 ui = ["toolwindow", "ui-module"]
 
 # What New in the project view makes.
+[[extensions."org.devlive.devforge.platform.actionGroup"]]
+id = "ProjectView.Popup.New.Scripts"
+text = "plugin.scripts.name"
+popup = true
+groups = ["ProjectView.Popup.New.Languages"]
+
 [[extensions."org.devlive.devforge.platform.fileTemplate"]]
 id = "makefile"
 text = "template.makefile"
 file = "Makefile"
 icon = "file-cog"
+group = "ProjectView.Popup.New.Scripts"
 body = ".PHONY: build\nbuild:\n\t$END$\n"
 
 [[extensions."org.devlive.devforge.platform.fileTemplate"]]
@@ -107,4 +114,5 @@ id = "justfile"
 text = "template.justfile"
 file = "justfile"
 icon = "file-cog"
+group = "ProjectView.Popup.New.Scripts"
 body = "default:\n    @just --list\n$END$"

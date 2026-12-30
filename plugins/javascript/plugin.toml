@@ -240,6 +240,7 @@ id = "vue"
 text = "template.vue"
 extension = "vue"
 icon = "file-code"
+group = "ProjectView.Popup.New.Javascript"
 body = "<script setup lang=\"ts\">\n$END$\n</script>\n\n<template>\n  <div></div>\n</template>\n\n<style scoped>\n</style>\n"
 
 [[extensions."org.devlive.devforge.platform.fileTemplate"]]
@@ -247,6 +248,7 @@ id = "html"
 text = "template.html"
 extension = "html"
 icon = "file-code"
+group = "ProjectView.Popup.New.Javascript"
 body = "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"UTF-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n  <title>$NAME$</title>\n</head>\n<body>\n$END$\n</body>\n</html>\n"
 
 [[extensions."org.devlive.devforge.platform.fileTemplate"]]

@@ -5,7 +5,8 @@ use devforge_core::MenuRegistry;
 use serde_json::json;
 
 use super::{
-    CUSTOM, Contributed, FileTemplates, TemplateSetting, civil, fill, package_of, template_def,
+    CUSTOM, Contributed, FILE_TEMPLATE_POINT, FileTemplates, TemplateSetting, civil, fill,
+    package_of, template_def,
 };
 
 const CLASS: &str =
@@ -128,4 +129,34 @@ fn the_user_s_own_templates_take_the_place_of_the_ones_before() {
         .expect("none");
     assert_eq!(texts(&menus), Vec::<String>::new());
     assert!(templates.get("platform.fileTemplate.0").is_none());
+}
+
+/// A plugin answers for its own templates only: several are in a submenu it declares, and none
+/// is in another plugin's.
+#[test]
+fn the_official_plugins_keep_their_templates_apart() {
+    let plugins = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins");
+    let mut seen = 0;
+    for folder in std::fs::read_dir(plugins).expect("plugins").flatten() {
+        let Ok(text) = std::fs::read_to_string(folder.path().join("plugin.toml")) else {
+            continue;
+        };
+        let manifest = devforge_plugin_manifest::Manifest::parse(&text).expect("manifest");
+        let of = |point: &str| manifest.extensions.get(point).cloned().unwrap_or_default();
+        let groups: Vec<String> = of(crate::plugins::ACTION_GROUP_POINT)
+            .iter()
+            .filter_map(|group| group["id"].as_str().map(ToString::to_string))
+            .collect();
+        let templates = of(FILE_TEMPLATE_POINT);
+        let several = templates.len() > 1 || templates.iter().any(|t| t.get("setting").is_some());
+        for template in &templates {
+            let name = folder.file_name();
+            match template["group"].as_str() {
+                Some(group) => assert!(groups.iter().any(|own| own == group), "{name:?}: {group}"),
+                None => assert!(!several, "{name:?} needs a submenu of its own"),
+            }
+            seen += 1;
+        }
+    }
+    assert!(seen > 50, "{seen}");
 }
