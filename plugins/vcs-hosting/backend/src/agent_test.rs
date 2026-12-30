@@ -57,3 +57,64 @@ fn a_pull_request_is_opened_from_a_pushed_branch() {
     commit("not pushed");
     assert_eq!(code(&input), "vcs-hosting.not-pushed");
 }
+
+#[test]
+fn an_answer_goes_to_the_comment_or_to_the_whole() {
+    let remotes = [
+        ("origin", "https://github.com/me/app.git"),
+        ("upstream", "https://github.com/team/app.git"),
+    ];
+    let (_temp, root) = project(&remotes);
+    let git = Git::located().expect("git");
+    let host = FakeHost::default()
+        .answer(
+            "/pulls/7/comments/42/replies",
+            201,
+            json!({ "id": 1, "body": "Done" }),
+        )
+        .answer(
+            "/issues/7/comments",
+            201,
+            json!({ "id": 2, "body": "Done" }),
+        );
+    let say = |input: Value| {
+        run(
+            json!({ "tool": "answer_pull_request", "input": input, "workspace": root }),
+            &git,
+            &host,
+        )
+    };
+    let code = |input: Value| say(input).expect_err("refused").code().to_string();
+    let whole = json!({ "number": 7, "text": "Done" });
+    assert_eq!(code(whole.clone()), "vcs-hosting.sign-in-needed");
+    host.set_secret("token:github.com", "t").expect("secret");
+    assert_eq!(
+        code(json!({ "number": 7, "text": " " })),
+        "vcs-hosting.comment-empty"
+    );
+    let thread = |thread: &str| json!({ "number": 7, "thread": thread, "text": "Done" });
+    assert_eq!(code(thread("4/2")), "vcs-hosting.reply-unsupported");
+    assert!(host.sent.lock().expect("sent").is_empty());
+    let last = || {
+        host.sent
+            .lock()
+            .expect("sent")
+            .last()
+            .expect("sent")
+            .url
+            .clone()
+    };
+    assert_eq!(
+        say(thread("42")).expect("said")["text"],
+        "Answered the comment on #7."
+    );
+    assert!(
+        last().ends_with("/repos/team/app/pulls/7/comments/42/replies"),
+        "{}",
+        last()
+    );
+    assert_eq!(say(whole).expect("said")["text"], "Commented on #7.");
+    let own = json!({ "number": 7, "text": "Done", "remote": "origin" });
+    say(own).expect("said");
+    assert!(last().contains("/repos/me/app/"), "{}", last());
+}

@@ -70,6 +70,24 @@ properties.base = { type = "string" }
 properties.draft = { type = "boolean" }
 properties.repository = { type = "string" }
 
+# For the agent: an answer in the conversation of a pull request, in the user's name.
+[[extensions."org.devlive.devforge.platform.aiTool"]]
+id = "answerPull"
+tool = "answer_pull_request"
+instructions = "Write in the conversation of a pull request (merge request on GitLab) in the user's name, only when the user asked you to answer. With thread, the id read_pull_request gives with a comment on a line, it answers that comment; without, it is a comment on the whole. Others are notified and it cannot be taken back here: say it once and briefly, and only what is done and pushed. text is Markdown. repository is the repository's folder, needed only when the project has several; remote is the one the pull request is at, upstream or else the branch's own when left out."
+risk = "execute"
+impl = "agent"
+
+[extensions."org.devlive.devforge.platform.aiTool".schema]
+type = "object"
+additionalProperties = false
+required = ["number", "text"]
+properties.number = { type = "integer", minimum = 1 }
+properties.thread = { type = "string" }
+properties.text = { type = "string", minLength = 1 }
+properties.repository = { type = "string" }
+properties.remote = { type = "string" }
+
 # The user's accounts with the services, on the Accounts settings page: signed in with a code
 # approved in the browser (where the IDE has an application with the service) or a token, and
 # lent to git for fetching and pushing.
