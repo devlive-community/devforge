@@ -24,8 +24,8 @@ test("everything about AI is on one page, plugins' settings too", async () => {
     assert.equal(await settings.getByText("ai.web", { exact: true }).count(), 0);
     await settings.getByRole("tab", { name: "Tools and MCP" }).click();
     await settings.getByText("ai.mcpServers", { exact: true }).waitFor();
-    // Nothing here is from an organization.
-    assert.equal(await settings.getByRole("tab", { name: "Organization" }).count(), 0);
+    // Nothing here is from an organization; another distribution may have a plugin for that.
+    if (!process.env.CLICK_HOST) assert.equal(await settings.getByRole("tab", { name: "Organization" }).count(), 0);
     await settings.getByRole("tab", { name: "Models and Keys" }).click();
     await settings.getByRole("button", { name: "Open Accounts" }).click();
     await pages.locator("[aria-current=page]", { hasText: "Accounts" }).waitFor();
