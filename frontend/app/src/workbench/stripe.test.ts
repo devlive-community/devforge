@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { choicesOf, fitted } from "./stripe.ts";
+import { choicesOf, fitted, scrolled } from "./stripe.ts";
 import type { ToolWindow } from "./types.ts";
 
 const window = (id: string, button = true): ToolWindow => ({
@@ -32,4 +32,9 @@ test("an open window keeps its button", () => {
   assert.equal(ids(hidden.top), "ab");
   const crowded = fitted([], some("uvwxyz"), {}, (w) => w.id === "z", 4);
   assert.deepEqual([ids(crowded.bottom), ids(crowded.rest)], ["uvz", "wxy"]);
+});
+
+test("the buttons that scroll are all there, as the user chose", () => {
+  const windows = [...some("uvwxyz"), window("h", false), window("o", false)];
+  assert.equal(ids(scrolled(windows, { v: false }, (w) => w.id === "o")), "uwxyzo");
 });

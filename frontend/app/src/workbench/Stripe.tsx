@@ -8,7 +8,7 @@ import { errorText } from "../errors.ts";
 import { pluginText } from "../i18n.ts";
 import { openSettings, saveSetting, useSettings } from "../settings/store.ts";
 import { ToolWindowIcon } from "./icons.tsx";
-import { choicesOf, fitted } from "./stripe.ts";
+import { choicesOf, fitted, scrolled } from "./stripe.ts";
 import type { Layout, ToolWindow } from "./types.ts";
 
 export interface StripeProps {
@@ -30,6 +30,8 @@ const APART = 32;
 export function Stripe({ side, top, bottom, layout, onToggle }: StripeProps) {
   const { t } = useTranslation();
   const bar = useRef<HTMLElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const [beyond, setBeyond] = useState({ above: false, below: false });
   const [room, setRoom] = useState(Number.POSITIVE_INFINITY);
   const choices = choicesOf(useSettings((state) => state.values["appearance.toolWindowButtons"]));
   useLayoutEffect(() => {
@@ -47,6 +49,31 @@ export function Stripe({ side, top, bottom, layout, onToggle }: StripeProps) {
 
   const isOpen = (window: ToolWindow) => layout[window.anchor].open === window.id;
   const shown = fitted(top, bottom, choices, isOpen, room);
+  const below = scrolled(bottom, choices, isOpen);
+  const opened = below.find(isOpen)?.id;
+  const count = below.length;
+  useLayoutEffect(() => {
+    const box = list.current;
+    if (!box) return;
+    const look = () => {
+      const above = box.scrollTop > 1;
+      const under = box.scrollTop + box.clientHeight < box.scrollHeight - 1;
+      setBeyond((now) => (now.above === above && now.below === under ? now : { above, below: under }));
+    };
+    look();
+    box.addEventListener("scroll", look, { passive: true });
+    const observer = new ResizeObserver(look);
+    observer.observe(box);
+    return () => {
+      box.removeEventListener("scroll", look);
+      observer.disconnect();
+    };
+  }, [count]);
+  // One opened from elsewhere, such as the menu of the rest, comes into sight.
+  useLayoutEffect(() => {
+    if (opened) list.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: "nearest" });
+  }, [opened]);
+  const fade = `linear-gradient(to bottom, ${beyond.above ? "transparent, black 24px" : "black"}, ${beyond.below ? "black calc(100% - 24px), transparent" : "black"})`;
   const choose: MenuEntry = { kind: "item", id: "choose", label: t("workbench.chooseButtons"), onSelect: () => openSettings("appearance") };
   const hide = (window: ToolWindow) =>
     void saveSetting("appearance.toolWindowButtons", { ...choices, [window.id]: false }).catch((reason: unknown) =>
@@ -98,7 +125,13 @@ export function Stripe({ side, top, bottom, layout, onToggle }: StripeProps) {
         {shown.top.map(button)}
         {shown.rest.length > 0 && <IconButton label={t("workbench.moreWindows")} size="lg" onClick={more} icon={<Ellipsis size={16} strokeWidth={1.75} />} />}
       </div>
-      <div className="flex shrink-0 flex-col items-center gap-1">{shown.bottom.map(button)}</div>
+      <div
+        ref={list}
+        style={beyond.above || beyond.below ? { maskImage: fade } : undefined}
+        className="mt-8 flex min-h-0 w-full flex-col items-center gap-1 overflow-y-auto overscroll-contain [scrollbar-width:none]"
+      >
+        {below.map(button)}
+      </div>
     </nav>
   );
 }

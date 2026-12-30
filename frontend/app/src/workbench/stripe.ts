@@ -13,6 +13,10 @@ export function choicesOf(value: unknown): ButtonChoices {
 /** Whether `window` has a button: as the user chose, else as its plugin did. */
 export const hasButton = (window: ToolWindow, choices: ButtonChoices): boolean => choices[window.id] ?? window.button ?? true;
 
+/** The buttons at the bottom, all of them: they scroll where they do not fit. */
+export const scrolled = (bottom: ToolWindow[], choices: ButtonChoices, open: (window: ToolWindow) => boolean): ToolWindow[] =>
+  bottom.filter((window) => hasButton(window, choices) || open(window));
+
 /** The first `count` of `windows`; the open one takes the last place if it is not among them. */
 function first(windows: ToolWindow[], count: number, open: (window: ToolWindow) => boolean): ToolWindow[] {
   const shown = windows.slice(0, Math.max(0, count));

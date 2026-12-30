@@ -23,7 +23,7 @@ test("every tool window opens and closes", async () => {
         titles.push(...(await page.getByRole("menuitem").allInnerTexts()).filter((item) => titlesMayBe(item)));
         await page.keyboard.press("Escape");
       }
-      for (const title of titles) {
+      for (const title of new Set(titles)) {
         const button = stripe.getByRole("button", { name: title, exact: true });
         const region = page.getByRole("region", { name: title, exact: true });
         if ((await region.count()) === 0) {
@@ -159,14 +159,30 @@ test("every tool window can be reached in a low window", async () => {
   try {
     await page.setViewportSize({ width: 900, height: 260 });
     const stripe = page.getByRole("navigation", { name: "Left tool windows" });
-    const last = stripe.getByRole("button").last();
+    const [upper, lower] = [stripe.locator(":scope > div").first(), stripe.locator(":scope > div").last()];
     // The buttons are laid out anew a moment after the window got lower.
-    let box = await last.boundingBox();
+    let box = await lower.boundingBox();
     for (let tries = 0; tries < 50 && !(box && box.y + box.height <= 260); tries += 1) {
       await page.waitForTimeout(100);
-      box = await last.boundingBox();
+      box = await lower.boundingBox();
     }
     assert.ok(box && box.y >= 0 && box.y + box.height <= 260, JSON.stringify(box));
+    // The lower buttons scroll, and the upper ones stay where they are.
+    const last = lower.getByRole("button").last();
+    const above = await upper.boundingBox();
+    const hidden = await last.boundingBox();
+    assert.ok(hidden && hidden.y >= box.y + box.height, JSON.stringify(hidden));
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    // Turned until it is at its end: the first turn may come before the buttons are laid out.
+    const left = () => lower.evaluate((list) => list.scrollHeight - list.clientHeight - list.scrollTop);
+    for (let tries = 0; tries < 30 && (await left()) > 1; tries += 1) {
+      await page.mouse.wheel(0, 2_000);
+      await page.waitForTimeout(100);
+    }
+    const shown = await last.boundingBox();
+    assert.ok(shown && shown.y + shown.height <= box.y + box.height + 1, JSON.stringify(shown));
+    assert.deepEqual(await upper.boundingBox(), above);
+    if (process.env.CLICK_SHOTS) await page.screenshot({ path: `${process.env.CLICK_SHOTS}/stripe-low.png` });
     // Those that do not fit are in the list, and one opened from there gets its button.
     await stripe.getByRole("button", { name: "More tool windows", exact: true }).click();
     await page.getByRole("menuitem", { name: "Terminal", exact: true }).click();
