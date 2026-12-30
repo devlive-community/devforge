@@ -94,27 +94,9 @@ body = "public class $NAME$ {\n    $END$\n}\n"
 
 也可以用 `file` 代替 `extension` 给出完整的文件名：`$NAME$_test.go`，或者 `Dockerfile`，后者新建时不再询问名称。`append = true` 会把缺少的行加到已存在的固定名称文件中。`icon` 是内置图标的名称，`group` 把条目放进你用 `actionGroup` 扩展点声明的菜单组，例如 `ProjectView.Popup.New.Languages` 下的子菜单。`body` 中还会填入 `$PACKAGE$`、`$FOLDER$` 和 `$DATE$`，`#if ($PACKAGE$)…#end` 只在有包名时保留。
 
-如果要让用户修改插件的模板，就把模板放在插件自己的一项设置里，用户在该插件的设置页中编辑：
+用户可以修改每个模板，清单里不需要再写什么：DevForge 会在插件的设置页中加入**新建文件的模板**；插件没有自己的设置时，会为它生成这个页面。如果模板放在子菜单里，子菜单的最后一项会打开该页面。只保存用户改动的部分，并按模板的 `id` 对应，所以各版本之间请保持 id 不变。`edit` 和以 `own.` 开头的 id 已被占用。
 
-```toml
-[[extensions."org.devlive.devforge.platform.fileTemplate"]]
-id = "rules"
-setting = "templates"            # 本插件的一项设置
-edit = "template.edit"           # 分组中的最后一项：打开这项设置
-append = true
-
-[settings]
-[[settings.properties]]
-key = "templates"
-type = "array"
-x-control = "fileTemplates"
-title = "settings.templates"
-
-[[settings.properties.default]]  # 插件自带的每个模板各写一段
-title = "template.rust"          # 插件的文案键，或任意文字
-file = ".gitignore"
-body = "target/\n"
-```
+只提供自己语言或工具的文件。有多个模板时，请声明一个子菜单，并把它的 `text` 写成插件的名称（`plugin.<名称>.name`），让菜单、插件和设置页的名字一致。
 
 动作、设置和服务有各自的表：
 

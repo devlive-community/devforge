@@ -275,11 +275,11 @@ Use Language settings to choose providers for individual capabilities where appl
 
 See [Java and build tools](../java/) and [Toolchains and network](../toolchains/).
 
-## Style sheets, Vue, ESLint, and Prettier
+## Style sheets, HTML, Vue, ESLint, and Prettier
 
 CSS, SCSS, Less, HTML, and Vue files are colored, the code inside `<script>` and `<style>` too. In style sheets and in `<style>`, completion offers properties, their values, at-rules, pseudo-classes, and the variables of the file, and hovering a word describes it.
 
-Some tools come with the project itself. They run code of the project, so DevForge asks once for each project before it uses them. They need Node.js. To stop using them and forget the projects you allowed, turn them off in **Settings > JavaScript and TypeScript**.
+Vue, HTML, ESLint, and Prettier are plugins of their own, so you can install only those you use. Three of them work with a tool that comes with the project itself. It runs code of the project, so DevForge asks once for each project and tool before it uses it. The tools need Node.js. To stop using one and forget the projects you allowed, turn it off on its page: **Settings > Vue**, **ESLint**, or **Prettier**.
 
 - **Vue.** If the project has `vue-tsc` 2 or later and `typescript` in `node_modules`, components are checked for types, template included, with completion, hover, going to a definition, finding uses, and renaming. In TypeScript files, a component imported from a `.vue` file has no type of its own yet, and renaming from there does not reach components.
 - **Prettier.** If the project uses Prettier and has it installed, **Edit > Reformat Code** formats with it, by the project’s configuration and `.prettierignore`. This covers JavaScript, TypeScript, Vue, style sheets, HTML, JSON, Markdown, and YAML.
