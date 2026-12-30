@@ -399,9 +399,11 @@ It asks before it sets breakpoints, starts the program, steps, or evaluates an e
 
 The agent can look at a page that your computer serves, such as the one you are working on: it opens the address in Chrome, Edge, or Chromium without a window, and gets a picture of the page and the messages of its console. You see the same picture in the conversation. Ask it to check how the page looks on a phone, and it uses a narrower window.
 
-It only opens addresses of your own computer, such as `http://localhost:5173`, and asks you first. The browser starts with an empty profile, so pages that need you to sign in show their sign-in page. The model has to be able to look at pictures; others get only the messages.
+It only opens addresses of your own computer, such as `http://localhost:5173`, and asks you first. The browser starts with an empty profile, so a page that needs you to sign in first shows its sign-in page. The model has to be able to look at pictures; others get only the messages.
 
-It can also use the page to check that it works: click buttons, fill in fields, choose options and press keys. The approval lists every step beforehand. It stops at the first step it cannot do, and when a step leads to a page of another computer, which it neither looks at nor uses.
+It can also use the page to check that it works: click buttons, fill in fields, choose options, press keys, drag something onto something else, and upload a file of the project. The approval lists every step beforehand. It stops at the first step it cannot do, and when a step leads to a page of another computer, which it neither looks at nor uses.
+
+When a page needs you to be signed in, the agent can sign in once and stay so the next time it looks. What the page stored is kept in memory for this project until you quit DevForge.
 
 ### Commands that keep running
 
@@ -541,6 +543,8 @@ Type `/` in the text box for what is asked often. Every project has `/explain`, 
 - An **agent** is a file `agents/<name>.md` there that says how one kind of question is to be looked into, such as security or performance. The AI Agent has it answer such questions, several at the same time if need be, without your asking for it; `/<name> words` has it look into the words. It only reads, until you let it change files; see below. Files made for Claude Code work too: their `tools` and `model` lines are left aside.
 
 All may begin with a line `description: …` between two lines of `---`. None can allow the agent more than the mode does.
+
+To set one aside without removing its file, click its power button under **Settings › AI › Agent › Skills, agents and commands**. The agent then does not know of it, and it is not offered after `/`, until you turn it on again there.
 
 To let an agent of yours change files, click the pencil next to it under **Settings › AI › Agent › Skills, agents and commands**. The AI Agent can then give it a part of a change, and several of them parts in different files at the same time:
 
