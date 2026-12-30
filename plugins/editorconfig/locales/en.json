@@ -1,0 +1,5 @@
+{
+  "plugin.editorconfig.name": ".editorconfig",
+  "plugin.editorconfig.description": "Follows the .editorconfig files of a project: indentation as you type, and line ends, encoding, trailing spaces and the last line end as files are saved. Also colors, completion and explanations in those files.",
+  "template.editorconfig": ".editorconfig"
+}

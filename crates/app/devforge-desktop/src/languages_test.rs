@@ -124,6 +124,7 @@ fn the_official_plugins_declare_valid_languages() {
             "dockerfile",
             "dockerignore",
             "dotenv",
+            "editorconfig",
             "eslintignore",
             "gitignore",
             "go",

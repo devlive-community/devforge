@@ -1,0 +1,28 @@
+{
+  "scopeName": "source.editorconfig",
+  "name": ".editorconfig",
+  "patterns": [
+    {
+      "match": "^\\s*[#;].*$",
+      "name": "comment.line.editorconfig"
+    },
+    {
+      "match": "^\\s*(\\[)(.*)(\\])\\s*$",
+      "captures": {
+        "1": { "name": "punctuation.section.editorconfig" },
+        "2": { "name": "entity.name.section.editorconfig" },
+        "3": { "name": "punctuation.section.editorconfig" }
+      }
+    },
+    {
+      "match": "^\\s*([^=:\\s][^=:]*?)\\s*([=:])\\s*(?:(true|false|unset)|(\\d+)|(.*?))\\s*$",
+      "captures": {
+        "1": { "name": "support.type.property-name.editorconfig" },
+        "2": { "name": "keyword.operator.assignment.editorconfig" },
+        "3": { "name": "constant.language.editorconfig" },
+        "4": { "name": "constant.numeric.editorconfig" },
+        "5": { "name": "string.unquoted.editorconfig" }
+      }
+    }
+  ]
+}

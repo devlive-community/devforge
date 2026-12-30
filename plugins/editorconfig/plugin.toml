@@ -1,0 +1,46 @@
+schema = 1
+
+# `.editorconfig` files: what they say about the files of a project is done while these are
+# written and saved, and the files themselves are colored, completed and explained.
+[plugin]
+id = "org.devlive.devforge.editorconfig"
+name = "plugin.editorconfig.name"
+version = "0.1.0"
+license = "Apache-2.0"
+# The plugin's own process (backend/), built into the package for each target.
+runtime = "process"
+entry = "bin/{target}/devforge-editorconfig{exe}"
+
+[compatibility]
+platform = ">=0.1.0, <2.0.0"
+
+[[extensions."org.devlive.devforge.platform.fileStyle"]]
+id = "editorconfig"
+impl = "rules"
+sources = [".editorconfig"]
+
+[[extensions."org.devlive.devforge.platform.language"]]
+id = "editorconfig"
+filenames = [".editorconfig"]
+lineComments = ["#"]
+
+[[extensions."org.devlive.devforge.platform.textmateGrammar"]]
+language = "editorconfig"
+scopeName = "source.editorconfig"
+grammar = "grammars/editorconfig.tmLanguage.json"
+filenames = [".editorconfig"]
+
+[[extensions."org.devlive.devforge.platform.languageService"]]
+id = "keys"
+language = "editorconfig"
+impl = "keys"
+filenames = [".editorconfig"]
+capabilities = ["completion", "hover"]
+triggers = ["=", "["]
+
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "editorconfig"
+text = "template.editorconfig"
+file = ".editorconfig"
+icon = "file-cog"
+body = "root = true\n\n[*]\ncharset = utf-8\nend_of_line = lf\ninsert_final_newline = true\ntrim_trailing_whitespace = true\nindent_style = space\nindent_size = 4\n\n[*.md]\ntrim_trailing_whitespace = false\n"
