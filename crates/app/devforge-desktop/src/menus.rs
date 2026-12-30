@@ -152,7 +152,7 @@ const SAVE_UNSENT: &str = "saveUnsent";
 pub const FILE_COMMAND: &str = "files/command";
 
 /// Commands the window's file dialogs carry out: (command id, what the page is told).
-const FILE_COMMANDS: [(&str, &str); 11] = [
+const FILE_COMMANDS: [(&str, &str); 10] = [
     ("platform.files.newFile", "newFile"),
     ("platform.files.newFolder", "newFolder"),
     ("platform.files.rename", "rename"),
@@ -161,7 +161,6 @@ const FILE_COMMANDS: [(&str, &str); 11] = [
     ("platform.files.cut", "cut"),
     ("platform.files.copy", "copy"),
     ("platform.files.paste", "paste"),
-    ("platform.files.editTemplates", "editTemplates"),
     // Files dragged onto a folder: `{items, target}`.
     ("platform.files.drop", "drop"),
     ("platform.files.reveal", "reveal"),
@@ -504,26 +503,26 @@ impl Menus {
                 Ok(Value::Null)
             })?;
         }
-        // An entry of New made by a file template: its action id names the template.
-        let template_windows = Arc::clone(&windows);
-        commands.register(
-            crate::file_templates::NEW_FROM_TEMPLATE,
-            &platform,
-            &scope,
-            None,
-            move |context, args| {
+        // Entries of New made by file templates: the action id names the template, or says whose
+        // templates to edit.
+        for (id, command) in [
+            (crate::file_templates::NEW_FROM_TEMPLATE, "newFromTemplate"),
+            (crate::file_templates::EDIT_TEMPLATES, "editTemplates"),
+        ] {
+            let windows = Arc::clone(&windows);
+            commands.register(id, &platform, &scope, None, move |context, args| {
                 let window = window_of(context)?;
                 let template = context
                     .get("action.id")
                     .ok_or_else(|| Error::new("files.template-unknown"))?;
-                template_windows.notify(
+                windows.notify(
                     &window,
                     FILE_COMMAND,
-                    json!({ "command": "newFromTemplate", "args": { "item": args["item"], "template": template } }),
+                    json!({ "command": command, "args": { "item": args["item"], "template": template } }),
                 );
                 Ok(Value::Null)
-            },
-        )?;
+            })?;
+        }
         for (id, command) in RUN_COMMANDS {
             let windows = Arc::clone(&windows);
             commands.register(id, &platform, &scope, None, move |context, _| {
@@ -1280,7 +1279,7 @@ fn icon_of(id: &str) -> Option<&'static str> {
 
 /// The platform's menus: `(id, text key, popup, placement)` for groups, then the actions.
 fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
-    let groups: [(&str, Option<&str>, bool, &str); 61] = [
+    let groups: [(&str, Option<&str>, bool, &str); 60] = [
         ("MainMenu.File", Some("menu.file"), true, "MainMenu"),
         ("MainMenu.Edit", Some("menu.edit"), true, "MainMenu"),
         (
@@ -1397,29 +1396,23 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
             true,
             PROJECT_VIEW_POPUP,
         ),
-        // The submenus of languages with several kinds of files, then single kinds of files.
+        // The submenus of languages with several kinds of files and the user's own
+        // templates, then single kinds of files: the longest part, so it comes last.
         (
             "ProjectView.Popup.New.Languages",
             None,
             false,
             "ProjectView.Popup.New",
         ),
+        // The user's own templates.
         (
-            "ProjectView.Popup.New.Files",
+            "ProjectView.Popup.New.Own",
             None,
             false,
             "ProjectView.Popup.New",
         ),
-        // What tools leave out: `.gitignore` and others.
         (
-            "ProjectView.Popup.New.Ignore",
-            Some("menu.newIgnore"),
-            true,
-            "ProjectView.Popup.New@last",
-        ),
-        // The user's own templates.
-        (
-            "ProjectView.Popup.New.Own",
+            "ProjectView.Popup.New.Files",
             None,
             false,
             "ProjectView.Popup.New@last",

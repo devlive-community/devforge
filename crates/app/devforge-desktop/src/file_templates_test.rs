@@ -4,7 +4,9 @@ use std::path::Path;
 use devforge_core::MenuRegistry;
 use serde_json::json;
 
-use super::{FileTemplates, civil, fill, own_templates, package_of};
+use super::{
+    CUSTOM, Contributed, FileTemplates, TemplateSetting, civil, fill, package_of, template_def,
+};
 
 const CLASS: &str =
     "#if ($PACKAGE$)package $PACKAGE$;\n\n#end public class $NAME$ {\n    $END$\n}\n";
@@ -50,6 +52,58 @@ fn days_count_from_the_epoch() {
     assert_eq!(civil(20_806), (2026, 12, 19));
 }
 
+/// The texts of the entries in `menus`.
+fn texts(menus: &MenuRegistry) -> Vec<String> {
+    menus.actions().into_iter().map(|a| a.text).collect()
+}
+
+#[test]
+fn a_plugin_s_setting_holds_its_templates() {
+    let manifest = devforge_plugin_manifest::Manifest::parse(
+        "schema = 1\n[plugin]\nid = \"com.example.rules\"\nname = \"n\"\nversion = \"1.0.0\"\n\
+         [compatibility]\nplatform = \">=0.1.0\"\n",
+    )
+    .expect("manifest");
+    let of = |payload: serde_json::Value| template_def(&manifest, &payload);
+    let kept = json!({ "id": "r", "setting": "templates", "edit": "e", "append": true });
+    let Contributed::Setting(setting) = of(kept).expect("setting") else {
+        panic!("a setting");
+    };
+    let (templates, menus) = (FileTemplates::default(), MenuRegistry::new());
+    let first = json!([
+        { "title": "a", "file": ".toolignore", "body": "x" },
+        { "title": "b", "file": "$NAME$.rules", "body": "" },
+    ]);
+    let key = "rules.templates".to_string();
+    templates
+        .add_setting(key.clone(), setting, &first, &menus)
+        .expect("taken");
+    assert_eq!(texts(&menus), ["a", "b", "e"]);
+    let appends = |n: u8| {
+        let id = format!("com.example.rules.fileTemplate.r.{n}");
+        templates.get(&id).map(|t| t.append)
+    };
+    // One the user names is a new file each time.
+    assert_eq!((appends(0), appends(1)), (Some(true), Some(false)));
+
+    let next = |_: &str| json!([{ "title": "c", "file": "c", "body": "" }]);
+    templates
+        .refresh(&["other".to_string()], next, &menus)
+        .expect("not its key");
+    assert_eq!(texts(&menus), ["a", "b", "e"]);
+    templates.refresh(&[key], next, &menus).expect("taken");
+    assert_eq!(texts(&menus), ["c", "e"]);
+    assert_eq!(appends(1), None);
+
+    for bad in [
+        json!({ "id": "r", "setting": "s", "text": "t" }),
+        json!({ "id": "r", "edit": "e", "text": "t", "file": "f" }),
+        json!({ "id": "r", "file": "f" }),
+    ] {
+        assert!(of(bad.clone()).is_err(), "{bad}");
+    }
+}
+
 #[test]
 fn the_user_s_own_templates_take_the_place_of_the_ones_before() {
     let (templates, menus) = (FileTemplates::default(), MenuRegistry::new());
@@ -58,18 +112,20 @@ fn the_user_s_own_templates_take_the_place_of_the_ones_before() {
         { "title": "Bad", "file": "a/b", "body": "" },
         { "title": "Notes", "file": "NOTES.md", "body": "" },
     ]);
-    templates.use_own(&own, &menus).expect("taken");
-    let texts = |menus: &MenuRegistry| -> Vec<String> {
-        menus.actions().into_iter().map(|a| a.text).collect()
-    };
+    let setting = TemplateSetting::own().expect("own");
+    assert_eq!(setting.templates(&json!("odd")), []);
+    templates
+        .add_setting(CUSTOM.into(), setting, &own, &menus)
+        .expect("taken");
     assert_eq!(texts(&menus), ["Page", "Notes"]);
     let page = templates.get("platform.fileTemplate.0").expect("page");
     assert_eq!(page.around_name(), Some(("", ".page.ts")));
     let notes = templates.get("platform.fileTemplate.2").expect("notes");
     assert_eq!(notes.around_name(), None);
 
-    templates.use_own(&json!([]), &menus).expect("none");
+    templates
+        .refresh(&[CUSTOM.to_string()], |_| json!([]), &menus)
+        .expect("none");
     assert_eq!(texts(&menus), Vec::<String>::new());
     assert!(templates.get("platform.fileTemplate.0").is_none());
-    assert_eq!(own_templates(&json!("odd")).expect("nothing"), []);
 }

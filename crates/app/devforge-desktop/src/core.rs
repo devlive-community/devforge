@@ -602,24 +602,25 @@ impl Core {
                 .get(crate::templates::CUSTOM)
                 .unwrap_or_default()
         });
-        // The user's own kinds of new files, under New at once when they change.
-        let use_own = {
-            let (settings, menus) = (Arc::downgrade(&settings), Arc::downgrade(&menus));
-            let file_templates = Arc::clone(&file_templates);
-            move || {
-                if let (Some(settings), Some(menus)) = (settings.upgrade(), menus.upgrade()) {
-                    let own = settings.settings().get(crate::file_templates::CUSTOM);
-                    let own = own.unwrap_or_default();
-                    if let Err(error) = file_templates.use_own(&own, menus.registry()) {
-                        tracing::warn!(%error, "the user's file templates were not taken");
-                    }
-                }
-            }
-        };
-        use_own();
+        // Kinds of new files kept in settings, the user's own among them: under New at once when
+        // they change.
+        file_templates.add_setting(
+            crate::file_templates::CUSTOM.to_string(),
+            crate::file_templates::TemplateSetting::own()?,
+            &settings
+                .settings()
+                .get(crate::file_templates::CUSTOM)
+                .unwrap_or_default(),
+            menus.registry(),
+        )?;
+        let (kept, shown) = (Arc::downgrade(&settings), Arc::downgrade(&menus));
+        let kinds = Arc::clone(&file_templates);
         settings.observe_keys(move |keys| {
-            if keys.iter().any(|key| key == crate::file_templates::CUSTOM) {
-                use_own();
+            if let (Some(settings), Some(menus)) = (kept.upgrade(), shown.upgrade()) {
+                let value = |key: &str| settings.settings().get(key).unwrap_or_default();
+                if let Err(error) = kinds.refresh(keys, value, menus.registry()) {
+                    tracing::warn!(%error, "file templates were not taken");
+                }
             }
         });
         let reach = Arc::downgrade(&plugins);

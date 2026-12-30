@@ -91,3 +91,66 @@ test("the user's own kinds of files are offered at once", async () => {
     await app.close();
   }
 });
+
+test("a plugin's templates are changed on its own page", async () => {
+  const app = await open({ ...FILES, "src/.gitignore": "target/\n" }, { without: ["java-jdt", "java-debug"] });
+  const { page } = app;
+  const ignore = async () => {
+    await row(page, "src").click({ button: "right" });
+    await item(page, "New").hover();
+    await item(page, ".gitignore").hover();
+  };
+  try {
+    await row(page, "src").click({ button: "right" });
+    await item(page, "New").hover();
+    // The menu is longer than the window: it says so, and what one changes oneself is in sight.
+    await page.getByRole("menu").last().locator("[data-more]").waitFor();
+    for (const name of [".gitignore", "Edit File Templates…"]) {
+      const at = await item(page, name).boundingBox();
+      assert.ok(at && at.y + at.height < page.viewportSize()!.height - 24, `${name} is below the window`);
+    }
+    if (shots) await page.screenshot({ path: `${shots}/new-long.png` });
+    await item(page, ".gitignore").hover();
+    await item(page, ".gitignore: Terraform").waitFor();
+    if (shots) await page.screenshot({ path: `${shots}/new-ignore.png` });
+    await item(page, "Edit Templates…").click();
+
+    const settings = page.getByRole("dialog");
+    // One that comes with the plugin is changed, one is taken away, and one is new.
+    await settings.getByRole("option", { name: ".gitignore: Rust" }).click();
+    const save = settings.getByRole("button", { name: "Save File Template" });
+    assert.ok(await save.isDisabled(), "nothing is changed yet");
+    await settings.getByLabel("Text of the file").fill("target/\nours/\n");
+    await settings.getByRole("button", { name: "Save File Template" }).click();
+    await settings.getByRole("option", { name: ".gitignore: PHP" }).click();
+    await settings.getByRole("button", { name: "Remove kind of file" }).click();
+    await settings.getByRole("option", { name: ".gitignore: PHP" }).waitFor({ state: "detached" });
+    await settings.getByRole("button", { name: "New kind of file" }).click();
+    await page.keyboard.type("Our rules");
+    await settings.getByLabel("File name, e.g. $NAME$.page.ts").fill(".gitignore");
+    await settings.getByLabel("Text of the file").fill("target/\nsecret/\n");
+    await settings.getByRole("button", { name: "Save File Template" }).click();
+    await settings.getByRole("option", { name: /Our rules/ }).waitFor();
+    if (shots) await page.screenshot({ path: `${shots}/ignore-page.png` });
+    await settings.getByRole("button", { name: "Close" }).click();
+    await settings.waitFor({ state: "hidden" });
+
+    await ignore();
+    assert.equal(await item(page, ".gitignore: PHP").count(), 0);
+    await item(page, "Our rules").click();
+    await page.getByRole("tab", { name: /\.gitignore/ }).waitFor();
+    const text = () => readFileSync(join(app.project, "src/.gitignore"), "utf8");
+    await until(() => text() === "target/\n\nsecret/\n", text);
+    await ignore();
+    await item(page, ".gitignore: Rust").click();
+    await until(() => text() === "target/\n\nsecret/\n\nours/\n", text);
+  } finally {
+    await app.close();
+  }
+});
+
+async function until(done: () => boolean, seen: () => string) {
+  for (const end = Date.now() + 10_000; !done(); await new Promise((next) => setTimeout(next, 50))) {
+    assert.ok(Date.now() < end, seen());
+  }
+}

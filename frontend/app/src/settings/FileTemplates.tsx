@@ -1,18 +1,22 @@
-// The user's own kinds of new files: the list of them, and the one chosen to edit. The value is
-// `[{title, file, body}]`.
+// Kinds of new files, the user's own or those a plugin keeps in a setting: the list of them, and
+// the one chosen to edit. The value is `[{title, file, body}]`; a title may be a message of the
+// plugin, and stays one while it is not changed.
 
 import { Button, IconButton, Input, Textarea, cn } from "@devforge/ui";
 import { Minus, Plus } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { hasPluginText, pluginText } from "../i18n.ts";
 import { fileTemplateProblem, fileTemplatesOf, type OwnFileTemplate } from "./schema.ts";
 
 const EMPTY: OwnFileTemplate = { title: "", file: "", body: "" };
 
-export function FileTemplates({ value, disabled, onChange }: { value: unknown; disabled: boolean; onChange: (value: unknown) => void }) {
+export function FileTemplates({ plugin, label, value, disabled, onChange }: { plugin: string; label: string; value: unknown; disabled: boolean; onChange: (value: unknown) => void }) {
   const { t } = useTranslation();
-  const templates = fileTemplatesOf(value);
+  const titleOf = (title: string) => (hasPluginText(plugin, title) ? pluginText(plugin, title) : title);
+  const kept = fileTemplatesOf(value);
+  const templates = kept.map((template) => ({ ...template, title: titleOf(template.title) }));
   // The template edited; one past the last is a new one.
   const [chosen, setChosen] = useState(0);
   const [draft, setDraft] = useState(() => templates[0] ?? EMPTY);
@@ -22,25 +26,33 @@ export function FileTemplates({ value, disabled, onChange }: { value: unknown; d
     setDraft(among[index] ?? EMPTY);
   };
   const edited = { title: draft.title.trim(), file: draft.file.trim(), body: draft.body };
-  const untouched = JSON.stringify(edited) === JSON.stringify(templates[chosen] ?? EMPTY);
+  const saved = templates[chosen] ?? EMPTY;
+  const untouched = edited.title === saved.title && edited.file === saved.file && edited.body === saved.body;
   const problem = untouched ? null : fileTemplateProblem(edited);
   const save = () => {
-    const next = [...templates];
-    next[chosen] = edited;
+    const next = [...kept];
+    const before = kept[chosen]?.title;
+    next[chosen] = before !== undefined && titleOf(before) === edited.title ? { ...edited, title: before } : edited;
     setDraft(edited);
     onChange(next);
   };
   const remove = () => {
-    const next = templates.filter((_, index) => index !== chosen);
-    choose(Math.max(0, chosen - 1), next);
-    onChange(next);
+    const others = <T,>(all: T[]) => all.filter((_, index) => index !== chosen);
+    choose(Math.max(0, chosen - 1), others(templates));
+    onChange(others(kept));
+  };
+  // Going to its first field also shows that a new one is begun, and brings it into view.
+  const first = useRef<HTMLInputElement>(null);
+  const add = () => {
+    choose(templates.length);
+    first.current?.focus();
   };
   const field = (key: keyof OwnFileTemplate) => ({ disabled, value: draft[key], onValueChange: (text: string) => setDraft((now) => ({ ...now, [key]: text })) });
 
   return (
     <div className="flex w-[26rem] flex-col gap-2">
       <div className="flex gap-1">
-        <ul role="listbox" aria-label={t("settings.templates.files")} className="h-28 min-w-0 flex-1 overflow-auto rounded-control border border-border p-1">
+        <ul role="listbox" aria-label={label} className="h-28 min-w-0 flex-1 overflow-auto rounded-control border border-border p-1">
           {templates.map((template, index) => (
             <li
               key={index}
@@ -55,12 +67,12 @@ export function FileTemplates({ value, disabled, onChange }: { value: unknown; d
           ))}
         </ul>
         <div className="flex flex-col gap-1">
-          <IconButton size="sm" label={t("settings.templates.addFile")} icon={<Plus size={13} />} disabled={disabled} onClick={() => choose(templates.length)} />
+          <IconButton size="sm" label={t("settings.templates.addFile")} icon={<Plus size={13} />} disabled={disabled} onClick={add} />
           <IconButton size="sm" label={t("settings.templates.removeFile")} icon={<Minus size={13} />} disabled={disabled || chosen >= templates.length} onClick={remove} />
         </div>
       </div>
       <div className="flex gap-2">
-        <Input size="sm" aria-label={t("settings.templates.fileTitle")} placeholder={t("settings.templates.fileTitle")} {...field("title")} />
+        <Input size="sm" aria-label={t("settings.templates.fileTitle")} placeholder={t("settings.templates.fileTitle")} ref={first} {...field("title")} />
         <Input size="sm" aria-label={t("settings.templates.fileName")} placeholder={t("settings.templates.fileName")} {...field("file")} />
       </div>
       <Textarea mono rows={6} aria-label={t("settings.templates.fileBody")} placeholder={t("settings.templates.fileBody")} {...field("body")} />

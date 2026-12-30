@@ -15,7 +15,13 @@
 //! (`actionGroup`) to be in rather than New itself. With `append`, the lines a file of a fixed
 //! name does not have yet are added when it is there already: rules of a `.gitignore`.
 //!
-//! The user's own templates are the setting [`CUSTOM`], `[{title, file, body}]`.
+//! A plugin may let the user change its templates: with `setting`, one of its own settings holds
+//! them, `[{title, file, body}]`, instead of `text`, `extension` or `file`, and `body`. A
+//! `title` is a message of the plugin or any text, and the setting's `default` is what comes
+//! with the plugin. Give the setting `x-control = "fileTemplates"` for a list to edit them in;
+//! `edit` is a message: the last entry of the group, which leads there.
+//!
+//! The user's own templates are the platform's setting [`CUSTOM`], of the same form.
 //!
 //! Each template is an entry of the project view's New menu. The user gives a name (with
 //! folders before it if they like: `util/Strings`); the file is `<name>.<extension>` and its
@@ -40,6 +46,8 @@ use serde_json::Value;
 pub const FILE_TEMPLATE_POINT: &str = "org.devlive.devforge.platform.fileTemplate";
 /// The command every template's entry runs; the entry's action id names the template.
 pub const NEW_FROM_TEMPLATE: &str = "platform.files.newFromTemplate";
+/// The command of the entries that lead to the setting with the templates.
+pub const EDIT_TEMPLATES: &str = "platform.files.editTemplates";
 /// Folders after which source folders name packages, when the project has no model.
 const SOURCE_FOLDERS: [&str; 4] = ["java", "kotlin", "scala", "groovy"];
 
@@ -80,7 +88,12 @@ const OWN: &str = "platform.fileTemplate.";
 #[serde(deny_unknown_fields)]
 struct Payload {
     id: String,
+    #[serde(default)]
     text: String,
+    #[serde(default)]
+    setting: Option<String>,
+    #[serde(default)]
+    edit: Option<String>,
     #[serde(default)]
     extension: Option<String>,
     #[serde(default)]
@@ -112,8 +125,80 @@ fn is_file_name(file: &str) -> bool {
         && !file.replacen(NAME, "", 1).contains('$')
 }
 
+/// Templates kept in a setting, which the user changes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TemplateSetting {
+    pub plugin: PluginId,
+    /// The setting's key within the plugin's page; for the platform, the whole key.
+    pub key: String,
+    /// What the ids of its entries start with.
+    prefix: String,
+    /// The text of the entry that leads to the setting.
+    edit: Option<String>,
+    icon: Option<String>,
+    group: String,
+    append: bool,
+}
+
+impl TemplateSetting {
+    /// The user's own templates.
+    pub fn own() -> Result<Self> {
+        Ok(Self {
+            plugin: PluginId::parse(crate::i18n::PLATFORM)?,
+            key: CUSTOM.to_string(),
+            prefix: OWN.to_string(),
+            edit: None,
+            icon: Some("file".to_string()),
+            group: NEW_OWN.to_string(),
+            append: false,
+        })
+    }
+
+    /// The templates `value` holds; what is not one is left out.
+    pub fn templates(&self, value: &Value) -> Vec<FileTemplate> {
+        let all = value.as_array().into_iter().flatten().enumerate();
+        all.filter_map(|(index, one)| Some((index, Own::deserialize(one).ok()?)))
+            .filter(|(_, own)| is_file_name(&own.file) && !own.title.trim().is_empty())
+            .map(|(index, own)| FileTemplate {
+                id: format!("{}{index}", self.prefix),
+                plugin: self.plugin.clone(),
+                text: own.title,
+                append: self.append && !own.file.contains(NAME),
+                file: own.file,
+                icon: self.icon.clone(),
+                group: self.group.clone(),
+                body: own.body,
+            })
+            .collect()
+    }
+
+    fn edit_action(&self) -> Result<Option<ActionDef>> {
+        let Some(text) = &self.edit else {
+            return Ok(None);
+        };
+        Ok(Some(ActionDef {
+            id: format!("{}edit", self.prefix),
+            plugin: self.plugin.clone(),
+            command: EDIT_TEMPLATES.to_string(),
+            text: text.clone(),
+            role: None,
+            when: Some(WhenExpr::parse("window.kind == 'project'")?),
+            keybinding: None,
+            icon: None,
+            placements: vec![Placement::parse(&format!("{}@last", self.group))?],
+        }))
+    }
+}
+
+/// What a `fileTemplate` extension gives.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Contributed {
+    One(FileTemplate),
+    Setting(TemplateSetting),
+}
+
 /// A `fileTemplate` extension of `manifest`.
-pub fn template_def(manifest: &Manifest, payload: &Value) -> Result<FileTemplate> {
+pub fn template_def(manifest: &Manifest, payload: &Value) -> Result<Contributed> {
     let plugin = manifest.id();
     let invalid = |reason: &str| {
         Error::new("plugin.extension.invalid")
@@ -123,6 +208,35 @@ pub fn template_def(manifest: &Manifest, payload: &Value) -> Result<FileTemplate
     };
     let payload: Payload =
         serde_json::from_value(payload.clone()).map_err(|e| invalid(&e.to_string()))?;
+    if payload.id.is_empty() || payload.id.contains(char::is_whitespace) {
+        return Err(invalid("an id without spaces"));
+    }
+    let id = format!("{plugin}.fileTemplate.{}", payload.id);
+    let group = payload.group.unwrap_or_else(|| NEW.to_string());
+    if let Some(key) = payload.setting {
+        let alone = payload.text.is_empty()
+            && payload.body.is_empty()
+            && payload.extension.is_none()
+            && payload.file.is_none();
+        if key.is_empty() || !alone {
+            return Err(invalid("a setting holds the texts and files itself"));
+        }
+        return Ok(Contributed::Setting(TemplateSetting {
+            plugin: plugin.clone(),
+            key,
+            prefix: format!("{id}."),
+            edit: payload.edit,
+            icon: payload.icon,
+            group,
+            append: payload.append,
+        }));
+    }
+    if payload.text.is_empty() {
+        return Err(invalid("a text"));
+    }
+    if payload.edit.is_some() {
+        return Err(invalid("edit needs a setting"));
+    }
     let file = match (&payload.extension, payload.file) {
         (Some(extension), None) => {
             let extension = extension.trim_start_matches('.');
@@ -134,42 +248,19 @@ pub fn template_def(manifest: &Manifest, payload: &Value) -> Result<FileTemplate
         (None, Some(file)) if is_file_name(&file) => file,
         _ => return Err(invalid("an extension, or the name of a file")),
     };
-    if payload.id.is_empty() || payload.id.contains(char::is_whitespace) {
-        return Err(invalid("an id without spaces"));
-    }
     if payload.append && file.contains(NAME) {
         return Err(invalid("append needs a fixed file name"));
     }
-    Ok(FileTemplate {
-        id: format!("{plugin}.fileTemplate.{}", payload.id),
+    Ok(Contributed::One(FileTemplate {
+        id,
         plugin: plugin.clone(),
         text: payload.text,
         file,
         append: payload.append,
         icon: payload.icon,
-        group: payload.group.unwrap_or_else(|| NEW.to_string()),
+        group,
         body: payload.body,
-    })
-}
-
-/// The user's own templates, from the setting's `value`; what is not one is left out.
-pub fn own_templates(value: &Value) -> Result<Vec<FileTemplate>> {
-    let plugin = PluginId::parse(crate::i18n::PLATFORM)?;
-    let own = value.as_array().into_iter().flatten().enumerate();
-    Ok(own
-        .filter_map(|(index, one)| Some((index, Own::deserialize(one).ok()?)))
-        .filter(|(_, own)| is_file_name(&own.file) && !own.title.trim().is_empty())
-        .map(|(index, own)| FileTemplate {
-            id: format!("{OWN}{index}"),
-            plugin: plugin.clone(),
-            text: own.title,
-            file: own.file,
-            append: false,
-            icon: Some("file".to_string()),
-            group: NEW_OWN.to_string(),
-            body: own.body,
-        })
-        .collect())
+    }))
 }
 
 /// `text` with the lines of `added` it does not have yet, after an empty line.
@@ -214,6 +305,8 @@ pub fn action_of(template: &FileTemplate) -> Result<ActionDef> {
 #[derive(Debug, Default)]
 pub struct FileTemplates {
     list: RwLock<Vec<FileTemplate>>,
+    /// The settings that hold templates, by their whole keys.
+    settings: RwLock<Vec<(String, TemplateSetting)>>,
 }
 
 impl FileTemplates {
@@ -223,19 +316,57 @@ impl FileTemplates {
         list.push(template);
     }
 
-    /// Takes the user's own templates from the setting's `value`, with their entries in `menus`.
-    pub fn use_own(&self, value: &Value, menus: &MenuRegistry) -> Result<()> {
-        let own = own_templates(value)?;
-        let plugin = PluginId::parse(crate::i18n::PLATFORM)?;
-        let actions = own.iter().map(action_of).collect::<Result<_>>()?;
-        menus.replace_actions(&plugin, OWN, actions);
+    /// Takes templates kept in the setting `key` (its whole key), whose value is `value` now.
+    pub fn add_setting(
+        &self,
+        key: String,
+        setting: TemplateSetting,
+        value: &Value,
+        menus: &MenuRegistry,
+    ) -> Result<()> {
+        self.take(&setting, value, menus)?;
+        let mut settings = self.settings.write().unwrap_or_else(|p| p.into_inner());
+        settings.retain(|(_, one)| one.prefix != setting.prefix);
+        settings.push((key, setting));
+        Ok(())
+    }
+
+    /// Takes the templates of the settings in `keys` anew, with their entries in `menus`.
+    pub fn refresh(
+        &self,
+        keys: &[String],
+        value: impl Fn(&str) -> Value,
+        menus: &MenuRegistry,
+    ) -> Result<()> {
+        let settings = self.settings.read().unwrap_or_else(|p| p.into_inner());
+        let changed: Vec<_> = settings
+            .iter()
+            .filter(|(key, _)| keys.contains(key))
+            .cloned()
+            .collect();
+        drop(settings);
+        for (key, setting) in changed {
+            self.take(&setting, &value(&key), menus)?;
+        }
+        Ok(())
+    }
+
+    fn take(&self, setting: &TemplateSetting, value: &Value, menus: &MenuRegistry) -> Result<()> {
+        let templates = setting.templates(value);
+        let mut actions: Vec<_> = templates.iter().map(action_of).collect::<Result<_>>()?;
+        actions.extend(setting.edit_action()?);
+        menus.replace_actions(&setting.plugin, &setting.prefix, actions);
         let mut list = self.list.write().unwrap_or_else(|p| p.into_inner());
-        list.retain(|template| !template.id.starts_with(OWN));
-        list.extend(own);
+        list.retain(|template| !template.id.starts_with(&setting.prefix));
+        list.extend(templates);
         Ok(())
     }
 
     pub fn remove_plugin(&self, plugin: &PluginId) {
+        self.settings
+            .write()
+            .unwrap_or_else(|p| p.into_inner())
+            .retain(|(_, setting)| &setting.plugin != plugin);
         self.list
             .write()
             .unwrap_or_else(|p| p.into_inner())

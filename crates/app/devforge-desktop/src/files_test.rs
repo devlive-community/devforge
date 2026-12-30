@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use super::{Files, Kind};
 use crate::documents::{Change, Documents};
-use crate::file_templates::{FileTemplates, template_def};
+use crate::file_templates::{Contributed, FileTemplate, FileTemplates, template_def};
 use crate::testing::{FakeShell, projects};
 use crate::workspace::Workspaces;
 
@@ -43,24 +43,24 @@ platform = ">=0.1.0"
 "#,
     )
     .expect("manifest");
-    templates.add(
-        template_def(
-            &manifest,
-            &serde_json::json!({
-                "id": "class",
-                "text": "java.template.class",
-                "extension": "java",
-                "body": "#if ($PACKAGE$)package $PACKAGE$;\n\n#endclass $NAME$ {\n    $END$\n}\n"
-            }),
-        )
-        .expect("template"),
-    );
+    let one = |payload: &serde_json::Value| -> FileTemplate {
+        match template_def(&manifest, payload).expect("template") {
+            Contributed::One(template) => template,
+            Contributed::Setting(_) => panic!("one template"),
+        }
+    };
+    templates.add(one(&serde_json::json!({
+        "id": "class",
+        "text": "java.template.class",
+        "extension": "java",
+        "body": "#if ($PACKAGE$)package $PACKAGE$;\n\n#endclass $NAME$ {\n    $END$\n}\n"
+    })));
     for template in [
         serde_json::json!({ "id": "rust", "text": "t", "file": ".gitignore", "append": true, "body": "# Rust\ntarget/\n*.pdb\n" }),
         serde_json::json!({ "id": "mac", "text": "t", "file": ".gitignore", "append": true, "body": "# System\n.DS_Store\n*.pdb\n" }),
         serde_json::json!({ "id": "test", "text": "t", "file": "$NAME$_test.go", "body": "package $FOLDER$\n" }),
     ] {
-        templates.add(template_def(&manifest, &template).expect("template"));
+        templates.add(one(&template));
     }
     let files = Files::new(
         Arc::new(projects(&shell)),

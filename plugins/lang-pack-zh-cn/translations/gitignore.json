@@ -1,0 +1,22 @@
+{
+  "plugin.gitignore.name": ".gitignore",
+  "plugin.gitignore.description": ".gitignore 文件的着色，以及适用于多种语言和工具的常用规则，可以自行修改。",
+  "template.gitignore": ".gitignore",
+  "template.java": ".gitignore：Java、Kotlin",
+  "template.node": ".gitignore：Node.js",
+  "template.python": ".gitignore：Python",
+  "template.go": ".gitignore：Go",
+  "template.rust": ".gitignore：Rust",
+  "template.cpp": ".gitignore：C、C++",
+  "template.dotnet": ".gitignore：.NET",
+  "template.php": ".gitignore：PHP",
+  "template.ruby": ".gitignore：Ruby",
+  "template.swift": ".gitignore：Swift、Xcode",
+  "template.dart": ".gitignore：Dart、Flutter",
+  "template.android": ".gitignore：Android",
+  "template.terraform": ".gitignore：Terraform",
+  "template.system": ".gitignore：系统与编辑器",
+  "template.edit": "编辑模板…",
+  "settings.templates": "模板",
+  "settings.templates.hint": "显示在项目视图的“新建 > .gitignore”中。可以修改，也可以添加自己的模板。文件已存在时，只会加入其中缺少的行。"
+}

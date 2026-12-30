@@ -1,0 +1,26 @@
+{
+  "scopeName": "source.gitignore",
+  "name": ".gitignore",
+  "patterns": [
+    {
+      "match": "^#.*$",
+      "name": "comment.line.number-sign.gitignore"
+    },
+    {
+      "match": "^!",
+      "name": "keyword.operator.negation.gitignore"
+    },
+    {
+      "match": "\\\\.",
+      "name": "constant.character.escape.gitignore"
+    },
+    {
+      "match": "\\*\\*|\\*|\\?",
+      "name": "keyword.operator.wildcard.gitignore"
+    },
+    {
+      "match": "\\[[^\\]]+\\]",
+      "name": "string.regexp.character-class.gitignore"
+    }
+  ]
+}

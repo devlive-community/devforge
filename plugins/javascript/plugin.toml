@@ -270,7 +270,7 @@ id = "npmignore"
 text = "template.npmignore"
 file = ".npmignore"
 icon = "file-text"
-group = "ProjectView.Popup.New.Ignore"
+group = "ProjectView.Popup.New.Javascript"
 append = true
 body = "# Not published\nsrc/\ntest/\ncoverage/\n*.log\n.env\n"
 
@@ -279,7 +279,7 @@ id = "prettierignore"
 text = "template.prettierignore"
 file = ".prettierignore"
 icon = "file-text"
-group = "ProjectView.Popup.New.Ignore"
+group = "ProjectView.Popup.New.Javascript"
 append = true
 body = "# Not formatted\ndist/\nbuild/\ncoverage/\npnpm-lock.yaml\npackage-lock.json\nyarn.lock\n"
 
@@ -288,6 +288,6 @@ id = "eslintignore"
 text = "template.eslintignore"
 file = ".eslintignore"
 icon = "file-text"
-group = "ProjectView.Popup.New.Ignore"
+group = "ProjectView.Popup.New.Javascript"
 append = true
 body = "# Not checked\ndist/\nbuild/\ncoverage/\n"

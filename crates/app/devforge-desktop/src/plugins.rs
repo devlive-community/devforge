@@ -1235,11 +1235,25 @@ impl Plugins {
             self.targets.menus.add_group(group_def(&id, payload)?);
         }
         for payload in extensions(manifest, crate::file_templates::FILE_TEMPLATE_POINT) {
-            let template = crate::file_templates::template_def(manifest, payload)?;
-            self.targets
-                .menus
-                .add_action(crate::file_templates::action_of(&template)?);
-            self.targets.file_templates.add(template);
+            use crate::file_templates::{Contributed, action_of, template_def};
+            match template_def(manifest, payload)? {
+                Contributed::One(template) => {
+                    self.targets.menus.add_action(action_of(&template)?);
+                    self.targets.file_templates.add(template);
+                }
+                Contributed::Setting(setting) => {
+                    let page = manifest.settings.as_ref().and_then(|s| s.page.as_ref());
+                    let page = settings_page(&id, &manifest.plugin.name, page)?;
+                    let key = format!("{}.{}", page.section, setting.key);
+                    let value = self.targets.settings.settings().get(&key);
+                    self.targets.file_templates.add_setting(
+                        key,
+                        setting,
+                        &value.unwrap_or_default(),
+                        &self.targets.menus,
+                    )?;
+                }
+            }
         }
         for payload in extensions(manifest, crate::ai_providers::AI_PROVIDER_POINT) {
             self.targets

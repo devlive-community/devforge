@@ -74,6 +74,6 @@ id = "dockerignore"
 text = "template.dockerignore"
 file = ".dockerignore"
 icon = "file-text"
-group = "ProjectView.Popup.New.Ignore"
+group = "ProjectView.Popup.New.Dockerfile"
 append = true
 body = "# Not sent to the build\n.git\n.gitignore\nnode_modules/\ntarget/\nbuild/\ndist/\n.env\n*.log\n"

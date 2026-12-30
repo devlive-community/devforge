@@ -983,8 +983,7 @@
     "vcs": "VCS",
     "ai": "AI",
     "macros": "Macros",
-    "text": "Lines and Names",
-    "newIgnore": "Ignore File"
+    "text": "Lines and Names"
   },
   "action": {
     "openProject": "Open…",

@@ -3,7 +3,7 @@
 
 import { Button, IconButton, Input, Textarea, cn } from "@devforge/ui";
 import { Minus, Plus } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { extensionsOf, templateProblem, templatesOf, type CustomTemplate } from "./schema.ts";
@@ -52,6 +52,12 @@ export function LiveTemplates({ value, disabled, onChange }: { value: unknown; d
     choose(Math.max(0, chosen - 1), next);
     onChange(next);
   };
+  // Going to its first field also shows that a new one is begun, and brings it into view.
+  const first = useRef<HTMLInputElement>(null);
+  const add = () => {
+    choose(templates.length);
+    first.current?.focus();
+  };
   const field = (key: keyof Draft) => ({ disabled, value: draft[key], onValueChange: (text: string) => setDraft((now) => ({ ...now, [key]: text })) });
 
   return (
@@ -72,12 +78,12 @@ export function LiveTemplates({ value, disabled, onChange }: { value: unknown; d
           ))}
         </ul>
         <div className="flex flex-col gap-1">
-          <IconButton size="sm" label={t("settings.templates.add")} icon={<Plus size={13} />} disabled={disabled} onClick={() => choose(templates.length)} />
+          <IconButton size="sm" label={t("settings.templates.add")} icon={<Plus size={13} />} disabled={disabled} onClick={add} />
           <IconButton size="sm" label={t("settings.templates.remove")} icon={<Minus size={13} />} disabled={disabled || chosen >= templates.length} onClick={remove} />
         </div>
       </div>
       <div className="flex gap-2">
-        <Input size="sm" aria-label={t("settings.templates.abbreviation")} placeholder={t("settings.templates.abbreviation")} {...field("abbreviation")} />
+        <Input size="sm" aria-label={t("settings.templates.abbreviation")} placeholder={t("settings.templates.abbreviation")} ref={first} {...field("abbreviation")} />
         <Input size="sm" aria-label={t("settings.templates.extensions")} placeholder={t("settings.templates.extensions")} {...field("extensions")} />
       </div>
       <Input size="sm" aria-label={t("settings.templates.description")} placeholder={t("settings.templates.description")} {...field("description")} />

@@ -192,7 +192,7 @@ export function PropertyRow({ plugin, property, onSet }: { plugin: string; prope
       field = <LiveTemplates value={property.value} disabled={disabled} onChange={(value) => onSet(property.key, value)} />;
       break;
     case "fileTemplates":
-      field = <FileTemplates value={property.value} disabled={disabled} onChange={(value) => onSet(property.key, value)} />;
+      field = <FileTemplates plugin={plugin} label={title} value={property.value} disabled={disabled} onChange={(value) => onSet(property.key, value)} />;
       break;
     case "toolWindowButtons":
       field = <ToolWindowButtons value={property.value} disabled={disabled} onChange={(value) => onSet(property.key, value)} />;

@@ -983,8 +983,7 @@
     "vcs": "VCS",
     "ai": "AI",
     "macros": "宏",
-    "text": "行与命名",
-    "newIgnore": "忽略文件"
+    "text": "行与命名"
   },
   "action": {
     "openProject": "打开…",

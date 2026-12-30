@@ -117,6 +117,12 @@ async function newFromTemplate(folder: string, template: string): Promise<void> 
   else useDialogs.setState({ asked: { kind: "template", folder, template, file: about.file } });
 }
 
+/** Shows the setting with the templates `entry` stands under: the user's own, or a plugin's. */
+async function editTemplates(entry: string): Promise<void> {
+  const pages = await call<{ id: string; plugin: string }[]>("settings/pages", {});
+  openSettings(pages?.find((page) => entry.startsWith(`${page.plugin}.fileTemplate.`))?.id ?? "templates");
+}
+
 /** Follows `files/command` from the core. */
 export async function connectFileDialogs(): Promise<void> {
   const client = await core();
@@ -130,7 +136,7 @@ export async function connectFileDialogs(): Promise<void> {
       return;
     }
     if (command === "editTemplates") {
-      openSettings("templates");
+      void editTemplates(args?.template ?? "");
       return;
     }
     const item = args?.item;

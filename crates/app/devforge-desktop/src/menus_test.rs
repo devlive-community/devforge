@@ -412,11 +412,13 @@ platform = ">=0.1.0"
 "#,
     )
     .expect("manifest");
-    let template = crate::file_templates::template_def(
+    let crate::file_templates::Contributed::One(template) = crate::file_templates::template_def(
         &manifest,
         &serde_json::json!({ "id": "class", "text": "t", "extension": "java", "body": "" }),
     )
-    .expect("template");
+    .expect("template") else {
+        panic!("one template");
+    };
     menus
         .registry()
         .add_action(crate::file_templates::action_of(&template).expect("action"));

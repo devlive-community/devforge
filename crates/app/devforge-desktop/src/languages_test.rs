@@ -123,6 +123,7 @@ fn the_official_plugins_declare_valid_languages() {
             "css",
             "dockerfile",
             "dotenv",
+            "gitignore",
             "go",
             "gomod",
             "graphql",
