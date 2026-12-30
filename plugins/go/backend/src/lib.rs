@@ -156,10 +156,14 @@ fn requirements(host: &Host, args: &Value) -> Value {
         let go = programs::go(&own, &variable).ok();
         devforge_native::wanted::own(&default, go, &programs::describe)
     };
-    if module && own().is_some_and(|version| wanted::gets_others(&version)) {
-        return json!({ "requirements": [] });
+    let own = own();
+    if let Some(own) = own
+        .as_ref()
+        .filter(|own| module && wanted::gets_others(own))
+    {
+        return json!({ "requirements": [], "own": own });
     }
-    devforge_native::wanted::answer(KIND, wanted, own)
+    devforge_native::wanted::answer(KIND, wanted, || own)
 }
 
 /// The project of a note of the toolchains plugin that says it uses another SDK.

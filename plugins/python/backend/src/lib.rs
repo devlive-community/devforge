@@ -109,8 +109,9 @@ fn sdk(host: &Host, project: &Path) -> Value {
 fn requirements(host: &Host, args: &Value) -> Value {
     let project = Path::new(args["project"].as_str().unwrap_or_default());
     // Its environment was made with the one it is for.
-    if interpreter::environment(project, project).is_some() {
-        return json!({ "requirements": [] });
+    if let Some(python) = interpreter::environment(project, project) {
+        let own = sdks::describe(&python).map(|sdk| sdk.version);
+        return json!({ "requirements": [], "own": own });
     }
     devforge_native::wanted::answer(KIND, wanted::wanted(project), || {
         let own = text_setting(host, OWN_INTERPRETER);

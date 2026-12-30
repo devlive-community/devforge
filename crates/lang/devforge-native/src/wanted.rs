@@ -280,9 +280,10 @@ pub fn own(
 }
 
 /// The `requirements` of a project for SDKs of `kind`: what it asks for, unless the version `own`,
-/// which it gets by itself, will do.
+/// which it gets by itself, will do. `own` is answered too, to show what the project uses.
 pub fn answer(kind: &str, wanted: Option<Wanted>, own: impl FnOnce() -> Option<String>) -> Value {
-    let unmet = wanted.filter(|w| !own().is_some_and(|own| w.range.meets(&own)));
+    let own = own();
+    let unmet = wanted.filter(|w| !own.as_deref().is_some_and(|own| w.range.meets(own)));
     let requirements: Vec<Value> = unmet
         .into_iter()
         .map(|wanted| {
@@ -294,7 +295,7 @@ pub fn answer(kind: &str, wanted: Option<Wanted>, own: impl FnOnce() -> Option<S
             })
         })
         .collect();
-    json!({ "requirements": requirements })
+    json!({ "requirements": requirements, "own": own })
 }
 
 #[cfg(test)]

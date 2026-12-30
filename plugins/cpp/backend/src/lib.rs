@@ -331,7 +331,22 @@ impl Plugin for CppPlugin {
             (PROGRAM | TEST, "debug") => Self::start(host, implementation, parse(args)?, true),
             (SETTINGS, "detect") => Ok(detect(&args)),
             (SDK, "detect") => Ok(sdk::answer(KIND, &sdks::all(&variable), &sdks::describe)),
-            (SDK, "requirements") => Ok(json!({ "requirements": [] })),
+            (SDK, "requirements") => {
+                // Nothing says which compiler; without a default CMake takes the first.
+                let default = host.call_service(
+                    REGISTRY,
+                    "default",
+                    json!({ "kind": KIND }),
+                    REGISTRY_TIMEOUT,
+                );
+                let first = || sdks::all(&variable).into_iter().next();
+                let own = devforge_native::wanted::own(
+                    &default.unwrap_or_default(),
+                    first().map(|(_, program)| program),
+                    &sdks::describe,
+                );
+                Ok(json!({ "requirements": [], "own": own }))
+            }
             (SDK, "verify") => {
                 let dir = args["dir"].as_str().unwrap_or_default();
                 let sdk = sdks::within_folder(Path::new(dir)).and_then(|cc| sdks::describe(&cc));

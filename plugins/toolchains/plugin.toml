@@ -31,13 +31,21 @@ dynamic = true
 interface = "devforge:toolchains/registry@1.0.0"
 impl = "registry"
 
-# The settings page listing the toolchains on this machine, with detection and downloads; drawn
-# by the plugin's own UI module.
+# The settings page and the widget are drawn by the plugin's own UI modules.
 [permissions]
 ui = ["ui-module"]
 
+# The toolchains on this machine, with detection and downloads.
 [[extensions."org.devlive.devforge.platform.settingsPage"]]
 id = "toolchains"
 title = "settings.toolchains"
 module = "ui/toolchains.js"
 sdks = true
+
+# The SDK in use, to choose another for the project.
+[[extensions."org.devlive.devforge.platform.statusBarWidget"]]
+id = "current"
+text = "current.loading"
+alignment = "right"
+order = 5
+module = "ui/current.js"

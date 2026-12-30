@@ -83,5 +83,21 @@
   "error.toolchains.project-file-invalid": "{file} cannot be read: {reason}",
   "error.toolchains.project-file-unwritable": "{file} cannot be written: {reason}",
   "error.toolchains.offer-gone": "The offered download is no longer available",
-  "error.toolchains.notice-unknown": "Unknown notice {id}"
+  "error.toolchains.notice-unknown": "Unknown notice {id}",
+  "current.loading": "SDK",
+  "current.title": "SDK of this project",
+  "current.language": "Language",
+  "current.none": "No {product}",
+  "current.missing": "No {product} was found on this machine",
+  "current.reason.chosen": "{name}, chosen for this project",
+  "current.reason.project": "{name}, as this project asks for",
+  "current.reason.found": "{name}, found automatically",
+  "current.reason.default": "{name}, the default",
+  "current.automatic": "Choose automatically",
+  "current.automaticNow": "{product} is chosen automatically in this project",
+  "current.chosen": "This project uses {name}",
+  "current.manage": "Manage SDKs…",
+  "current.looking": "Looking for {product}",
+  "current.unset": "{product}: automatic",
+  "current.reason.unset": "No {product} version is set for this project"
 }

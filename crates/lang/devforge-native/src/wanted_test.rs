@@ -55,6 +55,7 @@ fn nothing_is_asked_for_when_what_is_there_will_do() {
     let wanted = || range("pyproject.toml", ">=3.10,<4");
     let none = answer("python", wanted(), || Some("3.12.1".into()));
     assert_eq!(none["requirements"], json!([]));
+    assert_eq!(none["own"], "3.12.1");
     for own in [None, Some("3.9.6".to_string())] {
         let asked = answer("python", wanted(), || own);
         let asked = &asked["requirements"][0];

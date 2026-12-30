@@ -76,6 +76,11 @@ export interface PluginUiSdk {
    * when there is none.
    */
   openToolWindow(id: string): void;
+  /**
+   * Opens the settings at the plugin's own page `page`, the `id` of its `settingsPage`; `part` is
+   * given to the page's module as `part`. Absent on hosts before 0.3.0.
+   */
+  openSettings?(page: string, part?: string): void;
   /** Opens the folder `path` as a project in its own window, or shows the window it has. */
   openProject(path: string): Promise<void>;
   /** Opens an `http` or `https` address in the user's browser. */

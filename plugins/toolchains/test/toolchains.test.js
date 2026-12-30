@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { kindsOf, shownKind } from "../ui/current.js";
 import { byKind, shownKinds, defaultVersion, displayName, downloadable, megabytes, mergeOptions, productName, projectOptions } from "../ui/toolchains.js";
 
 test("options of several providers merge without repeats", () => {
@@ -110,4 +111,18 @@ test("a kind can be downloaded unless its providers say they have none", () => {
   const providers = [{ kind: "go", downloads: false }, { kind: "jdk" }];
   assert.equal(downloadable("go", providers), false);
   assert.equal(downloadable("jdk", providers), true);
+});
+
+test("the status bar shows the kind of the file, else of the project", () => {
+  const kind = (/** @type {string} */ name, /** @type {string[]} */ files, own = true) => ({ kind: name, product: name, files, own });
+  const kinds = [kind("jdk", ["*.java", "pom.xml"]), kind("maven", ["pom.xml"]), kind("python", ["*.py"], false)];
+  const shown = (/** @type {string | null} */ path, /** @type {string | null} */ before = null) => shownKind(kinds, path, before)?.kind;
+  assert.equal(shown("/p/src/A.java"), "jdk");
+  assert.equal(shown("C:\\p\\tool.py"), "python");
+  assert.equal(shown("/p/README.md"), "jdk");
+  assert.equal(shown("/p/README.md", "maven"), "maven");
+  // One the project has nothing to do with is not kept.
+  assert.equal(shown("/p/README.md", "python"), "jdk");
+  assert.deepEqual(kindsOf(kinds, "/p/pom.xml").map((each) => each.kind), ["jdk", "maven"]);
+  assert.equal(shownKind([kind("go", ["*.go"], false)], null, null), null);
 });

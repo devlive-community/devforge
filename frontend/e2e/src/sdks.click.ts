@@ -38,6 +38,9 @@ async function chooseLast(page: Page, settings: Locator, kind: RegExp, fits: (la
   return chosen;
 }
 
+/** The SDK the status bar shows. */
+const current = (page: Page) => page.getByRole("contentinfo", { name: "Status bar" });
+
 async function run(page: Page, file: string) {
   await choose(page, "Navigate", "File…");
   await page.getByRole("dialog").getByRole("textbox").fill(file);
@@ -167,6 +170,46 @@ test("a project that asks for a Python nobody has is told so, about Python only"
     await page.getByRole("button", { name: "Choose…" }).click();
     const settings = page.getByRole("dialog", { name: "Settings" });
     await settings.getByRole("tab", { name: /^Python/, selected: true }).waitFor(patient);
+  } finally {
+    await app.close();
+  }
+});
+
+test("the status bar shows the SDK of the file's language, and changes it", async (t) => {
+  const app = await open({ "which.py": 'print("a")\n', "which.js": "export const which = 1;\n", "package.json": '{ "name": "which" }\n' });
+  const { page } = app;
+  const shows = (file: string) => page.getByRole("tree").first().getByRole("treeitem").filter({ hasText: file }).first().dblclick();
+  try {
+    await shows("which.js");
+    const node = current(page).getByRole("button", { name: /^(No )?Node\.js/ });
+    await node.waitFor(patient);
+    await shows("which.py");
+    const python = current(page).getByRole("button", { name: /^(No )?Python/ });
+    await python.waitFor(patient);
+    assert.equal(await node.count(), 0);
+    // It looks for what is on this computer by itself.
+    if (!(await current(page).getByRole("button", { name: /^Python \d/ }).waitFor(patient).then(() => true, () => false))) return t.skip("no Python on this machine");
+
+    await python.click();
+    const menu = page.getByRole("menu", { name: "This project uses" });
+    await menu.getByRole("menuitemradio", { name: "Choose automatically", checked: true }).waitFor();
+    if (process.env["CLICK_SHOTS"]) await page.screenshot({ path: join(process.env["CLICK_SHOTS"], "sdk-status.png") });
+    await menu.getByRole("menuitemradio").nth(1).waitFor(patient);
+    const last = menu.getByRole("menuitemradio").last();
+    const version = numbers((await last.textContent()) ?? "");
+    await last.click();
+    await current(page).getByRole("button", { name: `Python ${version}` }).waitFor(patient);
+    await page.getByText(`This project uses Python ${version}`).waitFor();
+    assert.match(readFileSync(join(app.project, ".devforge/toolchains.toml"), "utf8"), new RegExp(`\\[python\\][^[]*${version.replaceAll(".", "\\.")}`));
+
+    await python.click();
+    await menu.getByRole("menuitemradio", { name: new RegExp(version.replaceAll(".", "\\.")), checked: true }).first().waitFor();
+    await menu.getByRole("menuitemradio", { name: "Choose automatically" }).click();
+    await page.getByText("Python is chosen automatically in this project").waitFor(patient);
+
+    await python.click();
+    await page.getByRole("button", { name: "Manage SDKs…" }).click();
+    await page.getByRole("dialog", { name: "Settings" }).getByRole("tab", { name: /^Python/, selected: true }).waitFor(patient);
   } finally {
     await app.close();
   }

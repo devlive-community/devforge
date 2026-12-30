@@ -29,6 +29,10 @@
 //!   has to do with, by its files; `project` is null without one;
 //! - `toolchains/choose {kind, id}`: the caller's project uses toolchain `id`, none for what it
 //!   asks for; kept in the project's `.devforge/toolchains.toml` (see [`project_file`]);
+//! - `toolchains/kinds` → `{project, kinds: [{kind, product, files, own}]}`: every kind there is a
+//!   provider of, first those the caller's project has to do with (`own`);
+//! - `toolchains/status {kind}` → `{used: {id?, version, reason}?, toolchains: [Entry]}`: what the
+//!   caller's project uses of `kind` and why (see [`status`]);
 //! - `toolchains/project` → `{project, toolchains: [Outcome]}`: the toolchains the caller's
 //!   project asks for and gets (see [`project`]).
 //!
@@ -49,7 +53,8 @@
 //!
 //! Providers are other plugins: they contribute to [`PROVIDER_POINT`] an extension with code
 //! (`impl`), the `kind` it provides and optionally its `product` name, and answer `detect` with
-//! `{toolchains: [Toolchain]}`, `requirements` (`{project}`) with what a project asks for,
+//! `{toolchains: [Toolchain]}`, `requirements` (`{project}`) with what a project asks for
+//! (`requirements`) and the version it gets without that (`own`),
 //! `remoteOptions`, `listRemote` (with the query) with `{packages}`, `resolve` (`{id}`), and
 //! `verify` (`{dir}`) with `{toolchain}` for a folder it was unpacked to.
 //! What their options, queries and packages hold is theirs to define.
@@ -67,6 +72,7 @@ pub mod model;
 pub mod project;
 pub mod project_file;
 pub mod registry;
+pub mod status;
 pub mod watch;
 
 use std::collections::HashMap;
@@ -123,6 +129,11 @@ pub struct ToolchainsPlugin {
 struct KindParams {
     #[serde(default)]
     kind: Option<ToolchainKind>,
+}
+
+#[derive(Debug, Deserialize)]
+struct StatusParams {
+    kind: ToolchainKind,
 }
 
 #[derive(Debug, Deserialize)]
@@ -741,6 +752,38 @@ impl Plugin for ToolchainsPlugin {
             };
             let kinds = project::kinds(&providers, project)?;
             return Ok(json!({ "project": project, "choices": choices, "kinds": kinds }));
+        }
+        if method == "toolchains/kinds" {
+            let Some(project) = &caller.project else {
+                return Ok(json!({ "project": null, "kinds": [] }));
+            };
+            let registry = self.registry()?;
+            let providers = watch::HostProviders {
+                host,
+                registry: &registry,
+            };
+            let mut kinds = Vec::new();
+            for kind in status::kinds(&providers, project)? {
+                let mut entry = to_value(&kind)?;
+                entry["product"] = json!(providers.product(&kind.kind));
+                kinds.push(entry);
+            }
+            return Ok(json!({ "project": project, "kinds": kinds }));
+        }
+        if method == "toolchains/status" {
+            let project = caller
+                .project
+                .as_ref()
+                .ok_or_else(|| Error::new("toolchains.no-project"))?;
+            let StatusParams { kind } = parse(params)?;
+            self.watch
+                .wait_checked(&project.display().to_string(), FIRST_CHECK);
+            let registry = self.registry()?;
+            let providers = watch::HostProviders {
+                host,
+                registry: &registry,
+            };
+            return to_value(status::status(&registry, &providers, project, &kind)?);
         }
         if method == "toolchains/choose" {
             let project = caller

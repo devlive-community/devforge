@@ -18,6 +18,7 @@ import i18n, { hasPluginText, pluginText } from "../i18n.ts";
 import { handOver } from "../ai/handover.ts";
 import { Markdown } from "../ai/Markdown.tsx";
 import { ConsoleOutput } from "../run/ConsoleText.tsx";
+import { openSettings } from "../settings/store.ts";
 import { CodeField } from "./CodeField.tsx";
 import { openToolWindow } from "./openToolWindow.ts";
 import { deliverPluginCommand, onPluginCommand } from "./pluginCommands.ts";
@@ -57,6 +58,12 @@ function backendFor(plugin: string): BackendApi {
   };
 }
 
+/** Opens the settings at `plugin`'s page `page`; another plugin's is not opened. */
+async function showPage(plugin: string, page: string, part: string | null): Promise<void> {
+  const pages = await call<{ id: string; plugin: string }[]>("settings/pages", null).catch(() => []);
+  if (pages.some((one) => one.plugin === plugin && one.id === page)) openSettings(page, part);
+}
+
 export function sdkFor(plugin: string): PluginUiSdk {
   return {
     apiVersion: 1,
@@ -79,6 +86,7 @@ export function sdkFor(plugin: string): PluginUiSdk {
     showMerge,
     openFile: (path, at) => void openFile(path, at ? { reveal: { line: at.line, from: at.from, to: at.to } } : {}),
     openToolWindow: (id) => openToolWindow((window) => window.id === id),
+    openSettings: (page, part) => void showPage(plugin, page, part ?? null),
     openProject: (path) => call("project/open", { path }).then(() => undefined),
     openUrl: (url) => call("shell/openUrl", { url }).then(() => undefined),
     linksIn,
