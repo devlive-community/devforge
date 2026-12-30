@@ -48,8 +48,14 @@ test("a workflow's jobs complete, are checked and lead to where they are", async
     await page.getByRole("tab", { name: /(^|[^-])ci\.yml/ }).waitFor(patient);
     const wrong = editor.locator(".cm-lintRange-error", { hasText: "biuld" });
     await wrong.waitFor(patient);
-    await wrong.hover();
-    await page.getByText("There is no job biuld").first().waitFor(patient);
+    // The text may still move while its colors come: what is under the mouse then is another place.
+    const told = page.getByText("There is no job biuld").first();
+    for (const end = Date.now() + patient.timeout; !(await told.isVisible()); ) {
+      assert.ok(Date.now() < end, "the problem is not told");
+      await page.mouse.move(0, 0);
+      await wrong.hover();
+      await told.waitFor({ timeout: 2_000 }).catch(() => {});
+    }
 
     await editor.locator(".cm-line", { hasText: "needs: biuld" }).click();
     await page.keyboard.press("End");
