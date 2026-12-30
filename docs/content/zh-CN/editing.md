@@ -231,7 +231,7 @@ SQL 插件读取 `.sql`、`.ddl` 和 `.dml` 脚本，支持 MySQL、MariaDB、Po
 
 JavaScript 与 TypeScript 插件通过 TypeScript 自带的语言服务器处理 `.ts`、`.tsx`、`.js`、`.jsx`、`.mts`、`.cts`、`.mjs` 和 `.cjs` 文件：输入时显示错误、补全、悬停查看类型和文档、跳转到定义、查找用法、重命名和快速修复。服务器是 TypeScript 7，它是原生程序，不需要 Node.js。第一次打开这类文件时，DevForge 会从 npm 仓库下载它；如果想用已有的，在**设置 → JavaScript 与 TypeScript**里填写其 `tsc` 程序的路径。项目 `node_modules` 里自带的程序不会因为打开文件而被启动。
 
-如果本机有 Kotlin 语言服务器，Kotlin 插件会用它处理 `.kt` 和 `.kts` 文件：安装 `kotlin-lsp` 并确保它在 `PATH` 中，或者在**设置 → Kotlin**里填写其程序的路径。DevForge 不会下载它。没有服务器时，Kotlin 文件只有着色，但仍然可以运行和调试。
+如果本机有 Kotlin 语言服务器，Kotlin 插件会用它处理 `.kt` 和 `.kts` 文件：安装 `kotlin-lsp` 并确保它在 `PATH` 中，或者在**设置 → Kotlin**里填写其程序的路径。DevForge 不会下载它。没有服务器时，Kotlin 文件只有着色，但仍然可以运行和调试。缺少服务器时 DevForge 会提示您，这时使用跳转到定义会给出打开该设置的入口。
 
 Python 插件通过 Pyright 处理 `.py` 和 `.pyi` 文件：错误、补全、悬停查看类型、跳转到定义、查找用法和重命名。它使用 `PATH` 中的 `pyright-langserver`，或者**设置 → Python**里填写的程序；都没有时会从 npm 仓库下载 Pyright，运行它需要 Node.js。解释器依次取设置中选择的、项目里的 `.venv`、`venv` 或 `env` 文件夹、`PATH` 中的。
 
