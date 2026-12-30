@@ -15,8 +15,8 @@ name = "{short}"
 path = "src/main.rs"
 
 [dependencies]
-devforge-base = { git = "https://github.com/devlive-community/devforge", branch = "main" }
-devforge-process-sdk = { git = "https://github.com/devlive-community/devforge", branch = "main" }
+devforge-base = { git = "https://github.com/devlive-community/devforge", branch = "dev" }
+devforge-process-sdk = { git = "https://github.com/devlive-community/devforge", branch = "dev" }
 serde_json = "1"
 
 [workspace]
