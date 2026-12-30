@@ -64,6 +64,40 @@ test("a TypeScript file shows its errors, completes and leads to what it uses", 
   }
 });
 
+test("the language server says what a file declares, for its structure and the breadcrumbs", async () => {
+  const shop = "/** What is sold. */\nexport class Shop {\n  /** Its name. */\n  open(): number {\n    return 1;\n  }\n}\n\nexport function total(): number {\n  return 2;\n}\n";
+  const app = await open({ ...FILES, "shop.ts": shop }, { settings });
+  const { page } = app;
+  try {
+    await choose(page, "Navigate", "File…");
+    await page.getByRole("dialog").getByRole("textbox").fill("shop.ts");
+    await page.getByRole("dialog").getByText("shop.ts").first().waitFor();
+    await page.keyboard.press("Enter");
+    await page.locator(".cm-line:visible", { hasText: "return 1" }).click();
+    const crumbs = page.getByRole("navigation", { name: "Where the cursor is" });
+    await crumbs.getByRole("button", { name: "Shop" }).waitFor({ timeout: 60_000 });
+    await crumbs.getByRole("button", { name: "open" }).waitFor();
+
+    await choose(page, "Navigate", "File Structure…");
+    const structure = page.getByRole("dialog", { name: "File Structure…" });
+    const rows = structure.getByRole("option");
+    await rows.first().waitFor();
+    assert.deepEqual((await rows.allInnerTexts()).map((row) => row.trim()), ["Shop", "open", "total"]);
+    // A jump goes to the name, not to the comment before it.
+    await rows.filter({ hasText: "Shop" }).click();
+    await structure.waitFor({ state: "detached" });
+    await page.locator(".cm-activeLine:visible", { hasText: "export class Shop" }).waitFor();
+
+    // What is typed joins it.
+    await page.keyboard.press("ControlOrMeta+End");
+    await page.keyboard.type("function later() {}");
+    await page.locator(".cm-line:visible", { hasText: "function later" }).getByText("later").click();
+    await crumbs.getByRole("button", { name: "later" }).waitFor({ timeout: 30_000 });
+  } finally {
+    await app.close();
+  }
+});
+
 test("a script runs from the mark beside it in package.json", async () => {
   const app = await open(FILES, { settings });
   const { page } = app;

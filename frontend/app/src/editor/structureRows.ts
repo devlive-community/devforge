@@ -15,7 +15,7 @@ export interface StructureRow {
 /** The outline as rows, parents before their children. */
 export function flatten(nodes: OutlineNode[], depth = 0, rows: StructureRow[] = []): StructureRow[] {
   for (const node of nodes) {
-    rows.push({ name: node.name, detail: node.detail, kind: node.kind, depth, from: node.from });
+    rows.push({ name: node.name, detail: node.detail, kind: node.kind, depth, from: node.at ?? node.from });
     flatten(node.children, depth + 1, rows);
   }
   return rows;

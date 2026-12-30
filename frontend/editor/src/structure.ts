@@ -30,6 +30,8 @@ export interface OutlineNode {
   kind: string;
   from: number;
   to: number;
+  /** Where its name is, when known: comments may come before it. */
+  at?: number;
   children: OutlineNode[];
 }
 
@@ -61,7 +63,8 @@ export interface StructureParams {
   version: number;
   plugin: string | null;
   folds: Span[];
-  outline: OutlineNode[];
+  /** `null` keeps the one shown until {@link showOutline} brings another. */
+  outline: OutlineNode[] | null;
   pairs: Pair[];
   ranges: Span[];
   diagnostics: StructureDiagnostic[];
@@ -69,6 +72,12 @@ export interface StructureParams {
   highlights: StyleSpans[] | null;
   /** The providers of injected languages whose answers are part of it. */
   injected?: string[];
+}
+
+/** What `language/outline` answers. */
+export interface OutlineAnswer {
+  version: number;
+  outline: OutlineNode[];
 }
 
 /** The highlights of a structure as a decoration layer lists them. */
@@ -100,7 +109,8 @@ function mapSpan(span: Span, changes: ChangeDesc): Span {
 }
 
 function mapNode(node: OutlineNode, changes: ChangeDesc): OutlineNode {
-  return { ...node, ...mapSpan(node, changes), children: node.children.map((child) => mapNode(child, changes)) };
+  const at = node.at === undefined ? {} : { at: changes.mapPos(node.at, 1) };
+  return { ...node, ...mapSpan(node, changes), ...at, children: node.children.map((child) => mapNode(child, changes)) };
 }
 
 /** `structure` moved over `changes`. */
@@ -117,15 +127,21 @@ export function mapStructure(structure: EditorStructure, changes: ChangeDesc): E
 export function editorStructure(params: StructureParams, local: ChangeSet | null): EditorStructure {
   const length = local ? local.length : Number.POSITIVE_INFINITY;
   const inside = (s: Span) => s.from >= 0 && s.from <= s.to && s.to <= length;
-  const keepNode = (node: OutlineNode): OutlineNode | null =>
-    inside(node) ? { ...node, children: node.children.map(keepNode).filter((n) => n !== null) } : null;
   const structure: EditorStructure = {
     folds: params.folds.filter(inside),
     pairs: params.pairs.filter((p) => inside(p.open) && inside(p.close)),
     ranges: params.ranges.filter(inside),
-    outline: params.outline.map(keepNode).filter((n) => n !== null),
+    outline: editorOutline(params.outline ?? [], null, length),
   };
   return local ? mapStructure(structure, local) : structure;
+}
+
+/** The nodes inside a text of `length`, mapped over the typing the core has not seen (`local`). */
+export function editorOutline(nodes: OutlineNode[], local: ChangeSet | null, length = local?.length ?? Number.POSITIVE_INFINITY): OutlineNode[] {
+  return nodes
+    .filter((node) => node.from >= 0 && node.from <= node.to && node.to <= length)
+    .map((node) => ({ ...node, children: editorOutline(node.children, null, length) }))
+    .map((node) => (local ? mapNode(node, local) : node));
 }
 
 const setStructure = StateEffect.define<EditorStructure>();
@@ -147,6 +163,16 @@ export function currentStructure(state: EditorState): EditorStructure {
 /** Replaces the structure of `view`. */
 export function showStructure(view: EditorView, structure: EditorStructure): void {
   view.dispatch({ effects: setStructure.of(structure) });
+}
+
+/** Replaces the outline of `view`, the rest of its structure left as it is. */
+export function showOutline(view: EditorView, outline: OutlineNode[]): void {
+  showStructure(view, { ...currentStructure(view.state), outline });
+}
+
+/** Where a jump to `node` goes. */
+export function placeOf(node: OutlineNode): number {
+  return node.at ?? node.from;
 }
 
 /** The outline nodes that hold `pos`, outermost first: where the breadcrumbs say it is. */

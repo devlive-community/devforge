@@ -22,6 +22,7 @@ const headers = new WeakMap<OutlineNode, number>();
 export function headerOf(state: EditorState, node: OutlineNode): number {
   const known = headers.get(node);
   if (known !== undefined) return known;
+  if (node.at !== undefined) return state.doc.lineAt(Math.min(node.at, state.doc.length)).from;
   const text = state.sliceDoc(node.from, Math.min(node.to, node.from + FAR));
   const at = declarationOf(text, node.name)?.[0] ?? Math.max(0, text.indexOf(node.name));
   const from = state.doc.lineAt(node.from + at).from;

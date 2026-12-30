@@ -97,11 +97,13 @@ export {
   mapStructure,
   outlinePath,
   pairAt,
+  placeOf,
   shrinkSelection,
   structure,
 } from "./structure.ts";
 export type {
   EditorStructure,
+  OutlineAnswer,
   OutlineNode,
   Pair,
   Span,

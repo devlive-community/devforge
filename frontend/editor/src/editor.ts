@@ -45,15 +45,18 @@ import { pastedPictures } from "./pictures.ts";
 import { type Bookmark, bookmarks, currentBookmarks, sameBookmarks, setBookmarks, toggleBookmark } from "./bookmarks.ts";
 import { DecorationLayers, admission, decorations } from "./decorations.ts";
 import {
+  type OutlineAnswer,
   type OutlineNode,
   type StructureDiagnostic,
   type StructureParams,
   currentStructure,
+  editorOutline,
   editorStructure,
   expandSelection,
   highlightList,
   outlinePath,
   samePath,
+  showOutline,
   showStructure,
   shrinkSelection,
   structure,
@@ -257,6 +260,8 @@ export interface Editor {
    * confirmed (or once it gets there); `message` words its diagnostics.
    */
   applyStructure(params: StructureParams, message: (diagnostic: StructureDiagnostic) => string): void;
+  /** Takes an outline that came apart from the structure, as {@link applyStructure} takes that. */
+  applyOutline(answer: OutlineAnswer): void;
   /** The outline the editor shows now, in positions of its current text. */
   outline(): OutlineNode[];
   /** Puts the cursor at `pos`, centred on screen. */
@@ -630,7 +635,8 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
   let structureColors = false;
   const showAnswer = (params: StructureParams, message: (d: StructureDiagnostic) => string) => {
     if (!view) return;
-    showStructure(view, editorStructure(params, sync.unconfirmed()));
+    const shown = editorStructure(params, sync.unconfirmed());
+    showStructure(view, params.outline ? shown : { ...shown, outline: currentStructure(view.state).outline });
     // The grammar colors the text until the structure first does; two would fight over it.
     if (structureColors !== (params.highlights !== null)) {
       structureColors = params.highlights !== null;
@@ -651,6 +657,15 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
       })),
     });
   };
+  let waitingOutline: OutlineAnswer | null = null;
+  const applyOutline = (answer: OutlineAnswer) => {
+    const decision = admission(answer.version, sync.version);
+    waitingOutline = decision === "wait" ? answer : null;
+    if (decision === "show" && view) showOutline(view, editorOutline(answer.outline, sync.unconfirmed()));
+  };
+  const stopWaitingOutline = sync.onVersion(() => {
+    if (waitingOutline) applyOutline(waitingOutline);
+  });
   const stopWaiting = sync.onVersion((version) => {
     if (!waiting) return;
     const decision = admission(waiting.params.version, version);
@@ -709,6 +724,7 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
       waiting = decision === "wait" ? { params, message } : null;
       if (decision === "show") showAnswer(params, message);
     },
+    applyOutline,
     outline() {
       return view ? currentStructure(view.state).outline : [];
     },
@@ -860,6 +876,7 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
     },
     destroy() {
       stopWaiting();
+      stopWaitingOutline();
       stopKeys?.();
       layers.dispose();
       sync.dispose();

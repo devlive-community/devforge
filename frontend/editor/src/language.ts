@@ -46,6 +46,8 @@ export interface LanguageInfo {
   /** The characters that ask for signature help as they are typed. */
   signatureTriggers: string[];
   inlayHints: boolean;
+  /** Whether they say what the file declares. */
+  outline: boolean;
   triggerCharacters: string[];
 }
 
@@ -61,6 +63,7 @@ export const NO_LANGUAGE: LanguageInfo = {
   signatureHelp: false,
   signatureTriggers: [],
   inlayHints: false,
+  outline: false,
   triggerCharacters: [],
 };
 

@@ -39,6 +39,16 @@ export function FileStructure() {
     requestAnimationFrame(() => input.current?.focus());
   }, [open]);
 
+  // An outline that comes from a language server may come while the popup is already open.
+  useEffect(() => {
+    if (!open || !editor || rows.length > 0) return;
+    const timer = setInterval(() => {
+      const found = flatten(editor.outline());
+      if (found.length > 0) useFileStructure.setState({ rows: found });
+    }, 300);
+    return () => clearInterval(timer);
+  }, [open, editor, rows]);
+
   useEffect(() => {
     list.current?.querySelector(`[data-index="${active}"]`)?.scrollIntoView({ block: "nearest" });
   }, [active]);

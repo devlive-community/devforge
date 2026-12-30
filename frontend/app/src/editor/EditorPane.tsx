@@ -24,9 +24,11 @@ import {
   type InlayHint,
   type SignatureHelpAnswer,
   type LanguageInfo,
+  type OutlineAnswer,
   type OutlineNode,
   type StructureParams,
   colorPlaces,
+  placeOf,
   playMacro,
   type TextEdit,
   type Target,
@@ -106,6 +108,9 @@ import { bookmarksOf, setFileBookmarks, useVisited } from "../visited/store.ts";
 const SEND_MS = 10_000;
 /** How long the text rests before its structure is asked for again. */
 const STRUCTURE_PAUSE_MS = 300;
+/** How often, and after how long, an outline a language server did not give is asked for again. */
+const OUTLINE_TRIES = 3;
+const OUTLINE_RETRY_MS = 2_000;
 /** How long the text rests before plugins' line markers are asked for again. */
 const MARKERS_PAUSE_MS = 800;
 /** How long the base of a file waits after what may have changed it. */
@@ -308,7 +313,10 @@ export function EditorPane({
     const loadInfo = () =>
       void call<LanguageInfo>("language/info", {}).then(
         (answer) => {
+          // Servers that came or went may say what the file declares.
+          const outlined = info.outline !== answer.outline;
           info = answer;
+          if (outlined) askStructure();
           // Hints the language could not give before.
           created.run("refreshInlayHints");
         },
@@ -1160,6 +1168,19 @@ export function EditorPane({
     let again = false;
     // The plugins that gave the structure shown, so that their word that it is stale is heard.
     let shownBy: string[] = [];
+    // Which question for an outline is the last: earlier ones are not waited for.
+    let outlineTurn = 0;
+    const fetchOutline = async (turn: number, tried: number) => {
+      const current = () => live && turn === outlineTurn;
+      try {
+        const answer = await call<OutlineAnswer>("language/outline", { version: created.sync.version });
+        if (current()) created.applyOutline(answer);
+      } catch (reason) {
+        // The text went on, which asks anew, or the server is still busy with the project.
+        if (tried < OUTLINE_TRIES) setTimeout(() => current() && void fetchOutline(turn, tried + 1), OUTLINE_RETRY_MS);
+        else console.warn("language/outline", reason);
+      }
+    };
     const fetchStructure = async () => {
       asking = true;
       try {
@@ -1175,9 +1196,14 @@ export function EditorPane({
         if (speakers.length > 0) await loadNamespaces(client, speakers);
         if (!live) return;
         shownBy = [plugin, ...(answer.injected ?? [])].filter((p) => p !== "");
-        created.applyStructure(answer, (d) =>
+        // A plugin's own outline goes first; else the language servers are asked, and the one
+        // shown stays until they answer.
+        const ask = info.outline && !answer.outline?.length;
+        outlineTurn += 1;
+        created.applyStructure(ask ? { ...answer, outline: null } : answer, (d) =>
           pluginText(d.plugin ?? plugin, d.key, d.params),
         );
+        if (ask) void fetchOutline(outlineTurn, 0);
       } catch (reason) {
         console.warn("structure/get", reason);
       } finally {
@@ -1480,7 +1506,7 @@ export function EditorPane({
       {path && !alone && (
         <Breadcrumbs
           path={path}
-          onGo={(node) => editor.current?.goTo(node.from)}
+          onGo={(node) => editor.current?.goTo(placeOf(node))}
         />
       )}
     </div>

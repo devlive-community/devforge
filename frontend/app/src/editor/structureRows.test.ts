@@ -34,3 +34,8 @@ test("filtering matches names and details ignoring case", () => {
   assert.deepEqual(filterRows(rows, "junit").map((r) => r.name), ["dependency"]);
   assert.equal(filterRows(rows, "").length, 3);
 });
+
+test("a row leads to the name when the outline says where it is", () => {
+  const rows = flatten([{ ...leaf("commented", 0), to: 40, at: 25 }, leaf("plain", 50)]);
+  assert.deepEqual(rows.map((r) => r.from), [25, 50]);
+});

@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { ChangeSet } from "@codemirror/state";
 
 import {
+  editorOutline,
   editorStructure,
   foldAt,
   grow,
@@ -12,6 +13,7 @@ import {
   mapStructure,
   pairAt,
   pairMarks,
+  placeOf,
   samePath,
   type StructureParams,
 } from "./structure.ts";
@@ -69,6 +71,18 @@ test("an answer is cut to the text and mapped over unconfirmed typing", () => {
   assert.deepEqual(mapped.ranges, [{ from: 2, to: 17 }, { from: 8, to: 12 }]);
   assert.deepEqual(mapped.pairs[0]?.close, { from: 15, to: 16 });
   assert.equal(mapped.outline[0]?.children[0]?.from, 8);
+});
+
+test("an outline of its own is mapped the same way, the places of its names too", () => {
+  const node = { detail: null, kind: "class", children: [] };
+  const nodes = [
+    { ...node, name: "a", from: 0, to: 15, at: 4 },
+    { ...node, name: "past the end", from: 12, to: 20 },
+  ];
+  const mapped = editorOutline(nodes, ChangeSet.of([{ from: 2, insert: "xx" }], 15));
+  assert.deepEqual(mapped.map(({ name, from, to }) => [name, from, to]), [["a", 0, 17]]);
+  assert.equal(placeOf(mapped[0]!), 6);
+  assert.equal(placeOf(nodes[1]!), 12, "a node that does not say begins with its name");
 });
 
 test("highlights arrive as flat ranges per style and become a layer's list", () => {
