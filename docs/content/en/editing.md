@@ -377,7 +377,7 @@ Set up servers under **Settings › AI › Tools and MCP**, or in `.devforge/mcp
 - **Resources** are texts a server offers. Type `@resource:` in a task or question and choose one.
 - **Prompts** are called with a slash, as `/server:prompt`. Write what they need after the name, in order or as `name=value`; quotes keep several words together.
 
-A server over HTTP may want you to sign in. Choose **Sign in** in the list: your browser opens, and DevForge goes on once you are done. The sign-in is kept in your system’s credential store, not in the settings, and is renewed by itself until you choose **Sign out**. For a server that lets no application register itself, register DevForge there and add its ID to the server’s settings as `"oauth": { "clientId": "…" }`. A server given its own `Authorization` header uses that instead.
+A server over HTTP may want you to sign in. Choose **Sign in** in the list: your browser opens, and DevForge goes on once you are done. The sign-in is kept in your system’s credential store, not in the settings, and is renewed by itself until you choose **Sign out**. In a remote project you sign in the same way, in the browser of your own computer. For a server that lets no application register itself, register DevForge there and add its ID to the server’s settings as `"oauth": { "clientId": "…" }`. A server given its own `Authorization` header uses that instead.
 
 Descriptions of many tools fill every request. When the servers’ tools would take more than about 4,000 tokens, the model gets only their names, looks up the ones it needs with `find_tools`, and then calls them. You are asked about such a call as about any other. **Load tools when needed** under **Settings › AI › Tools and MCP** makes this so always or never.
 
