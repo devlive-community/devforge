@@ -278,14 +278,38 @@ pub fn produce_program(project: &Path, path: &Path, text: &str) -> Option<Value>
     Some(json!({ "name": name, "options": options }))
 }
 
-/// The tests of the file at `path` with their lines, named from the start of their target.
-fn tests_of(place: &Place, text: &str) -> Vec<(usize, String)> {
+/// Something in a file that runs tests: one, or a module with several.
+struct Tests {
+    line: usize,
+    /// Named from the start of its target, a module with `::` at its end.
+    name: String,
+}
+
+impl Tests {
+    fn title(&self) -> &str {
+        self.name.trim_end_matches(':')
+    }
+}
+
+/// The tests of the file at `path` and its modules that have some, in the order of their lines.
+fn tests_of(place: &Place, path: &Path, text: &str) -> Vec<Tests> {
+    let source = source::read(text);
+    let mut found = package::suites(path, &source);
+    found.extend(source.suites);
+    for (_, name) in &mut found {
+        name.push_str("::");
+    }
+    found.extend(source.tests);
+    found.sort();
     let named = |(line, name): (usize, String)| {
         let mut parts = place.modules.clone();
         parts.push(name);
-        (line, parts.join("::"))
+        Tests {
+            line,
+            name: parts.join("::"),
+        }
     };
-    source::read(text).tests.into_iter().map(named).collect()
+    found.into_iter().map(named).collect()
 }
 
 /// The lines of the file at `path` that declare a test.
@@ -293,11 +317,11 @@ pub fn test_places(project: &Path, path: &Path, text: &str) -> Vec<Value> {
     let Some(place) = package::place(project, path) else {
         return Vec::new();
     };
-    tests_of(&place, text)
-        .into_iter()
-        .map(|(line, name)| {
-            let location = location(&place.root, &name);
-            json!({ "line": line, "name": name, "location": location })
+    tests_of(&place, path, text)
+        .iter()
+        .map(|tests| {
+            let location = location(&place.root, tests.title());
+            json!({ "line": tests.line, "name": tests.title(), "location": location })
         })
         .collect()
 }
@@ -305,15 +329,15 @@ pub fn test_places(project: &Path, path: &Path, text: &str) -> Vec<Value> {
 /// A configuration of the test at `line` of the file at `path`, or of all in the file.
 pub fn produce_test(project: &Path, path: &Path, text: &str, line: usize) -> Option<Value> {
     let place = package::place(project, path)?;
-    let tests = tests_of(&place, text);
+    let tests = tests_of(&place, path, text);
     if tests.is_empty() {
         return None;
     }
     let mut options = options(project, &place)?;
     options.insert("target".into(), json!(place.target.flags()));
-    let one = tests.into_iter().find(|(at, _)| *at == line);
+    let one = tests.into_iter().find(|tests| tests.line == line);
     let test = match one {
-        Some((_, name)) => name,
+        Some(tests) => tests.name,
         None if place.modules.is_empty() => String::new(),
         None => format!("{}::", place.modules.join("::")),
     };
@@ -332,7 +356,7 @@ pub fn produce_folder(folder: &TestFolder) -> Option<Value> {
     let places: Vec<Place> = folder
         .found(|path, text| {
             let place = package::place(&folder.project, path)?;
-            (!tests_of(&place, text).is_empty()).then_some(place)
+            (!source::read(text).tests.is_empty()).then_some(place)
         })
         .collect();
     let first = places.first()?;

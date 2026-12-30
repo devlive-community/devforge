@@ -107,7 +107,8 @@ test("a test is built and given to the debugger", { skip: scripts }, async () =>
   const { page } = app;
   try {
     await show(page, "shop.rs");
-    await page.locator(".cm-df-runPlace").first().click(patient);
+    // The first is that of the module.
+    await page.locator(".cm-df-runPlace").nth(1).click(patient);
     await page.getByRole("menuitem", { name: /^Debug “.*multiplies”$/ }).click();
     await page.getByText("1 passed, 0 failed, 0 skipped of 1").waitFor(patient);
     // The session ends with the program.
@@ -124,6 +125,28 @@ test("the tests of a folder run from the project view", { skip: cargo }, async (
     await page.getByRole("tree").first().getByText("src", { exact: true }).click({ button: "right" });
     await page.getByRole("menuitem", { name: "Run “src”" }).click();
     await page.getByText("1 passed, 1 failed, 0 skipped of 2").waitFor(patient);
+  } finally {
+    await app.close();
+  }
+});
+
+test("tests in a file of their own have marks, and so has the line that brings them in", { skip: cargo }, async () => {
+  const app = await open({
+    ...FILES,
+    "src/lib.rs": "pub mod shop;\npub mod order;\n",
+    "src/order.rs": 'pub fn two() -> u32 {\n    2\n}\n\n#[cfg(test)]\n#[path = "order_test.rs"]\nmod tests;\n',
+    "src/order_test.rs": "use super::*;\n\n#[test]\nfn is_two() {\n    assert_eq!(two(), 2);\n}\n\n#[test]\nfn is_even() {\n    assert_eq!(two() % 2, 0);\n}\n",
+  });
+  const { page } = app;
+  try {
+    await show(page, "order_test.rs");
+    await page.locator(".cm-df-runPlace").first().click(patient);
+    await page.getByRole("menuitem", { name: "Run “order::tests::is_two”", exact: true }).click();
+    await page.getByText("1 passed, 0 failed, 0 skipped of 1").waitFor(patient);
+    await show(page, "order.rs");
+    await page.locator('.cm-df-runPlace[aria-label="Run “order::tests”"]').click(patient);
+    await page.getByRole("menuitem", { name: "Run “order::tests”", exact: true }).click();
+    await page.getByText("2 passed, 0 failed, 0 skipped of 2").waitFor(patient);
   } finally {
     await app.close();
   }

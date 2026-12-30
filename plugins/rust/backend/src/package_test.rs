@@ -78,3 +78,42 @@ fn a_package_alone_is_its_own_workspace() {
         None
     );
 }
+
+#[test]
+fn modules_are_found_where_their_paths_say() {
+    let held = "#[cfg(test)]\n#[path = \"order_test.rs\"]\nmod tests;\n";
+    let dir = project(&[
+        ("Cargo.toml", PACKAGE),
+        ("src/lib.rs", "mod order;\nmod outer { mod inner; }\n"),
+        ("src/order.rs", held),
+        (
+            "src/order_test.rs",
+            "use super::*;\n#[test]\nfn adds() {}\n",
+        ),
+        (
+            "src/outer/inner.rs",
+            "#[rstest]\n#[case(1)]\nfn many() {}\n",
+        ),
+        ("src/lost_test.rs", "#[test]\nfn one() {}\n"),
+    ]);
+    let root = dir.path();
+    let told = |path: &str| Some(place(root, &root.join(path))?.modules.join("::"));
+    assert_eq!(told("src/order_test.rs").as_deref(), Some("order::tests"));
+    assert_eq!(told("src/outer/inner.rs").as_deref(), Some("outer::inner"));
+    assert_eq!(told("src/lost_test.rs"), None);
+
+    let lib = root.join("src/lib.rs");
+    assert_eq!(
+        test(&lib, "order::tests::adds"),
+        Some((root.join("src/order_test.rs"), 2))
+    );
+    assert_eq!(
+        test(&lib, "outer::inner::many::case_1"),
+        Some((root.join("src/outer/inner.rs"), 2))
+    );
+    let order = root.join("src/order.rs");
+    assert_eq!(
+        suites(&order, &source::read(held)),
+        [(2, "tests".to_string())]
+    );
+}

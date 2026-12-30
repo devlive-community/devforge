@@ -132,7 +132,12 @@ fn configurations_are_made_from_files() {
         json!({ "name": "order::tests::adds",
             "options": { "package": "shop", "target": "--lib", "test": "order::tests::adds" } })
     );
-    let all = produce_test(root, &order, text, 0).expect("a configuration");
+    let module = produce_test(root, &order, text, 0).expect("a configuration");
+    assert_eq!(
+        (&module["name"], &module["options"]["test"]),
+        (&json!("order::tests"), &json!("order::tests::"))
+    );
+    let all = produce_test(root, &order, text, 9).expect("a configuration");
     assert_eq!(
         (&all["name"], &all["options"]["test"]),
         (&json!("order"), &json!("order::"))
@@ -140,8 +145,9 @@ fn configurations_are_made_from_files() {
     assert_eq!(produce_test(root, &main, "fn main() {}", 0), None);
 
     let places = test_places(root, &order, text);
-    assert_eq!(places[0]["line"], 2);
-    let found = locate(&places[0]["location"]).expect("found");
+    let lines: Vec<_> = places.iter().map(|place| &place["line"]).collect();
+    assert_eq!(lines, [0, 2]);
+    let found = locate(&places[1]["location"]).expect("found");
     assert_eq!(Path::new(found["path"].as_str().expect("path")), order);
     assert_eq!(found["line"], 3);
     let doc = json!({ "folder": root.join("shop"), "doc": "src/lib.rs - add (line 2)" });

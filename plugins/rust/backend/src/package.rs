@@ -1,10 +1,10 @@
 //! A project's Cargo packages: what a file belongs to and where a test is written.
 
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use toml::Table;
 
-use crate::source;
+use crate::source::{self, Module, Source};
 
 /// What of a package Cargo builds.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -129,17 +129,140 @@ fn target(package: &Package, path: &Path) -> Option<Target> {
     }
 }
 
-/// The modules from the folder `base` to the file at `path`.
-fn modules(base: &Path, path: &Path) -> Option<Vec<String>> {
-    let inner = path.strip_prefix(base).ok()?.with_extension("");
-    let mut names: Vec<String> = inner
-        .components()
-        .map(|part| part.as_os_str().to_string_lossy().into_owned())
-        .collect();
-    if names.last().is_some_and(|name| name == "mod") {
-        names.pop();
+/// How many files that hold one another are followed.
+const DEEPEST: usize = 32;
+
+fn read(path: &Path) -> Option<String> {
+    std::fs::read_to_string(path).ok()
+}
+
+/// `path` without `.` and `..`.
+fn plain(path: &Path) -> PathBuf {
+    let mut plain = PathBuf::new();
+    for part in path.components() {
+        match part {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                plain.pop();
+            }
+            part => plain.push(part),
+        }
     }
-    Some(names)
+    plain
+}
+
+/// The files that may hold `module` of the file at `path`, the likeliest first.
+fn files(path: &Path, module: &Module) -> Vec<PathBuf> {
+    let Some(folder) = path.parent() else {
+        return Vec::new();
+    };
+    let Some((name, around)) = module.names.split_last() else {
+        return Vec::new();
+    };
+    // The modules of `order.rs` are in `order`, unless something brings it in by its path or it
+    // starts a target: then they are beside it.
+    let bases = [folder.join(stem(path)), folder.to_path_buf()];
+    if let Some(own) = &module.path {
+        if around.is_empty() {
+            return vec![plain(&folder.join(own))];
+        }
+        return bases
+            .iter()
+            .map(|base| {
+                let base = around
+                    .iter()
+                    .fold(base.clone(), |base, name| base.join(name));
+                plain(&base.join(own))
+            })
+            .collect();
+    }
+    bases
+        .iter()
+        .flat_map(|base| {
+            let base = around
+                .iter()
+                .fold(base.clone(), |base, name| base.join(name));
+            [
+                base.join(format!("{name}.rs")),
+                base.join(name).join("mod.rs"),
+            ]
+        })
+        .collect()
+}
+
+/// The files that may bring in the one at `path` by Rust's own places.
+fn above(package: &Package, path: &Path) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    let folders = path
+        .ancestors()
+        .skip(1)
+        .take_while(|dir| dir.starts_with(&package.folder));
+    for base in folders {
+        found.extend(["lib.rs", "main.rs", "mod.rs"].map(|name| base.join(name)));
+        found.push(base.with_extension("rs"));
+        if !base.ends_with("src") {
+            let beside = std::fs::read_dir(base).into_iter().flatten().flatten();
+            let beside = beside.map(|file| file.path());
+            found.extend(beside.filter(|file| target(package, file).is_some()));
+        }
+    }
+    found
+}
+
+/// The files beside the one at `path` that name it, as `#[path = "…"]` does.
+fn beside(_: &Package, path: &Path) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let named = [format!("\"{name}\""), format!("/{name}\"")];
+    let beside = path.parent().and_then(|dir| std::fs::read_dir(dir).ok());
+    for file in beside.into_iter().flatten().flatten().map(|f| f.path()) {
+        if file.extension().is_some_and(|e| e == "rs")
+            && read(&file).is_some_and(|text| named.iter().any(|name| text.contains(name)))
+        {
+            found.push(file);
+        }
+    }
+    found
+}
+
+/// The file that the target with the one at `path` starts with, that target, and the modules
+/// from there.
+fn from_root(
+    package: &Package,
+    path: &Path,
+    below: &mut Vec<PathBuf>,
+) -> Option<(PathBuf, Target, Vec<String>)> {
+    if let Some(target) = target(package, path) {
+        return Some((path.to_path_buf(), target, Vec::new()));
+    }
+    if below.len() >= DEEPEST {
+        return None;
+    }
+    below.push(path.to_path_buf());
+    let mut asked: Vec<PathBuf> = Vec::new();
+    // All files of the folder are read only when none above has it.
+    let holders = [above, beside];
+    for holder in holders.into_iter().flat_map(|find| find(package, path)) {
+        if below.contains(&holder) || asked.contains(&holder) {
+            continue;
+        }
+        asked.push(holder.clone());
+        let Some(text) = read(&holder) else {
+            continue;
+        };
+        let modules = source::read(&text).modules;
+        let Some(module) = modules
+            .into_iter()
+            .find(|module| files(&holder, module).iter().any(|file| file == path))
+        else {
+            continue;
+        };
+        if let Some((root, target, mut names)) = from_root(package, &holder, below) {
+            names.extend(module.names);
+            return Some((root, target, names));
+        }
+    }
+    None
 }
 
 /// What the file at `path` is part of.
@@ -148,67 +271,54 @@ pub fn place(project: &Path, path: &Path) -> Option<Place> {
         return None;
     }
     let package = package(project, path)?;
-    if let Some(target) = target(&package, path) {
-        return Some(Place {
-            package,
-            target,
-            root: path.to_path_buf(),
-            modules: Vec::new(),
-        });
-    }
-    // The nearest folder above whose target has the module.
-    let near = path
-        .ancestors()
-        .skip(1)
-        .take_while(|dir| dir.starts_with(&package.folder));
-    for base in near {
-        let Some(modules) = modules(base, path).filter(|modules| !modules.is_empty()) else {
-            continue;
-        };
-        let mut roots: Vec<PathBuf> = ["lib.rs", "main.rs"].map(|name| base.join(name)).into();
-        if !base.ends_with("src") {
-            let files = std::fs::read_dir(base).into_iter().flatten().flatten();
-            roots.extend(files.map(|file| file.path()));
-        }
-        let found = roots.into_iter().find_map(|root| {
-            let target = target(&package, &root)?;
-            let text = std::fs::read_to_string(&root).ok()?;
-            let has = source::read(&text).modules.contains(&modules[0]);
-            has.then_some((root, target))
-        });
-        if let Some((root, target)) = found {
-            return Some(Place {
-                package,
-                target,
-                root,
-                modules,
-            });
-        }
-    }
-    None
+    let (root, target, modules) = from_root(&package, path, &mut Vec::new())?;
+    Some(Place {
+        package,
+        target,
+        root,
+        modules,
+    })
+}
+
+/// The modules of the file at `path` that other files hold and that have tests, with the lines
+/// they are declared at: `#[path = "shop_test.rs"] mod tests;`.
+pub fn suites(path: &Path, source: &Source) -> Vec<(usize, String)> {
+    let has = |module: &&Module| {
+        let file = files(path, module).into_iter().find_map(|file| read(&file));
+        file.is_some_and(|text| !source::read(&text).tests.is_empty())
+    };
+    let modules = source.modules.iter().filter(has);
+    modules
+        .map(|module| (module.line, module.names.join("::")))
+        .collect()
+}
+
+/// Whether `test`, which may stand for several, is the one with the parts `name`.
+fn is_test(test: &str, name: &str) -> bool {
+    test == name || test.ends_with("::") && name.starts_with(test)
 }
 
 /// The file and line, counted from 0, of the test `name` of the target that starts with `root`.
 pub fn test(root: &Path, name: &str) -> Option<(PathBuf, usize)> {
-    let base = root.parent()?;
-    let parts: Vec<&str> = name.split("::").collect();
-    for count in (0..parts.len()).rev() {
-        let (outer, inner) = parts.split_at(count);
-        let files = if count == 0 {
-            vec![root.to_path_buf()]
-        } else {
-            let path: PathBuf = outer.iter().collect();
-            let path = base.join(path);
-            vec![path.with_extension("rs"), path.join("mod.rs")]
+    let mut left = vec![(root.to_path_buf(), name.to_string())];
+    let mut looked = 0;
+    while let Some((file, name)) = left.pop() {
+        looked += 1;
+        if looked > DEEPEST {
+            break;
+        }
+        let Some(text) = read(&file) else {
+            continue;
         };
-        let inner = inner.join("::");
-        for file in files {
-            let Ok(text) = std::fs::read_to_string(&file) else {
-                continue;
-            };
-            let tests = source::read(&text).tests;
-            if let Some((line, _)) = tests.into_iter().find(|(_, name)| *name == inner) {
-                return Some((file, line));
+        let source = source::read(&text);
+        if let Some((line, _)) = source.tests.iter().find(|(_, test)| is_test(test, &name)) {
+            return Some((file, *line));
+        }
+        for module in &source.modules {
+            let start = format!("{}::", module.names.join("::"));
+            if let Some(rest) = name.strip_prefix(&start) {
+                let held = files(&file, module).into_iter().find(|file| file.is_file());
+                left.extend(held.map(|file| (file, rest.to_string())));
             }
         }
     }
