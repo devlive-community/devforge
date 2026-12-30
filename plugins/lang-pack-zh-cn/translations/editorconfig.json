@@ -1,0 +1,5 @@
+{
+  "plugin.editorconfig.name": ".editorconfig",
+  "plugin.editorconfig.description": "按项目中的 .editorconfig 编辑文件：输入时使用规定的缩进，保存时处理换行符、编码、行尾空格和文件末尾的换行。同时为 .editorconfig 文件提供着色、补全和说明。",
+  "template.editorconfig": ".editorconfig"
+}
