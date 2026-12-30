@@ -118,14 +118,20 @@ fn changed(text: String, undo: Undo) -> ToolAnswer {
 }
 
 /// The files under `dir` (relative `prefix`) that are not ignored: `(relative, name)`.
-fn walk(cx: &ToolCx<'_>, dir: &Path, prefix: &str, files: &mut Vec<(String, String)>) {
+pub fn walk(
+    ignore: &devforge_ai::Ignore,
+    token: &CancellationToken,
+    dir: &Path,
+    prefix: &str,
+    files: &mut Vec<(String, String)>,
+) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };
     let mut entries: Vec<_> = entries.filter_map(std::result::Result::ok).collect();
     entries.sort_by_key(std::fs::DirEntry::file_name);
     for entry in entries {
-        if files.len() >= WALK_FILES || cx.token.is_cancelled() {
+        if files.len() >= WALK_FILES || token.is_cancelled() {
             return;
         }
         let name = entry.file_name().to_string_lossy().into_owned();
@@ -134,11 +140,11 @@ fn walk(cx: &ToolCx<'_>, dir: &Path, prefix: &str, files: &mut Vec<(String, Stri
         } else {
             format!("{prefix}/{name}")
         };
-        if name == ".git" || cx.ignore.ignores(&relative) {
+        if name == ".git" || ignore.ignores(&relative) {
             continue;
         }
         match entry.file_type() {
-            Ok(kind) if kind.is_dir() => walk(cx, &entry.path(), &relative, files),
+            Ok(kind) if kind.is_dir() => walk(ignore, token, &entry.path(), &relative, files),
             Ok(kind) if kind.is_file() => files.push((relative, name)),
             _ => {}
         }
@@ -156,7 +162,7 @@ fn files_under(cx: &ToolCx<'_>, path: Option<&str>) -> Result<(String, Vec<(Stri
         relative
     };
     let mut files = Vec::new();
-    walk(cx, &dir, &prefix, &mut files);
+    walk(cx.ignore, cx.token, &dir, &prefix, &mut files);
     Ok((prefix, files))
 }
 

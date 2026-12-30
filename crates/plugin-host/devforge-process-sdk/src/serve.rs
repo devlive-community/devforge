@@ -745,6 +745,23 @@ impl Host {
             .collect())
     }
 
+    /// The `limit` parts of the project closest in meaning to `query`, by the embedding model
+    /// the user named: `{hits: [{path, first, last, score, code}], missing, files}`, where
+    /// `missing` of `files` are not searched yet (asking again goes on with them). `None` when
+    /// the user named no such model. What the AI ignore rules keep home is never among them.
+    pub fn ai_search_meaning(
+        &self,
+        workspace: &std::path::Path,
+        query: &str,
+        limit: usize,
+    ) -> Result<Option<Value>> {
+        let answer = self.request(
+            "ai/searchMeaning",
+            json!({ "workspace": workspace, "query": query, "limit": limit }),
+        )?;
+        Ok(Some(answer).filter(|answer| !answer.is_null()))
+    }
+
     /// Sets the organization's AI policy, a layer the user cannot widen (`enabled`,
     /// `providers`, `hosts`, `web`, `terminal`, `agentMode`, `roles`); `None` removes it. Needs
     /// `ai = ["organization"]`. Plugins with `ai = ["audit"]` get each finished request's audit

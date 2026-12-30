@@ -733,6 +733,8 @@
       "request-invalid": "The AI provider refused the request: {reason}",
       "billing": "The AI provider account has no credit left for this request. With a plan or package, check in the AI settings that the address is the one for it",
       "signed-out": "Add your {provider} API key on the Accounts settings page first",
+      "embedding-unsupported": "{provider} cannot turn text into vectors with the model {model}. Choose an embedding model in Settings › AI.",
+      "meaning-store": "The index for searching by meaning cannot be used: {reason}",
       "fim-unsupported": "{provider} cannot fill in code with the model {model}",
       "disabled": "AI features are turned off",
       "provider-not-allowed": "The AI policy does not allow {provider}",
@@ -1702,10 +1704,14 @@
       "asAgent": "Same as the agent",
       "model": "Model",
       "effortDefault": "Default effort",
+      "otherModel": "Other…",
+      "modelName": "Model name",
       "role": {
         "chat": "Chat",
         "agent": "Agent",
         "subagent": "Sub-agents",
+        "embedding": "Search by meaning",
+        "embeddingHint": "With a model that turns text into vectors, the agent finds code by what it does. The project’s code is sent to that service once, then only what changed. The vectors stay on this computer.",
         "edit": "Edit",
         "completion": "Completion",
         "commit": "Small tasks"

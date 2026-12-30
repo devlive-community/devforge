@@ -24,7 +24,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use devforge_ai::{
     Ai, Delta, FimRequest, Ignore, Layer, Policy, Redactions, Request, Response, Route, Source,
-    redact_fim, redact_request,
+    redact_fim, redact_request, redact_texts,
 };
 use devforge_base::{CancellationToken, Error, Result};
 use devforge_protocol::Router;
@@ -70,6 +70,10 @@ const MIGRATIONS: &[Migration] = &[
 
 /// The records kept; older ones are dropped.
 const AUDIT_LIMIT: i64 = 10_000;
+/// The texts of one request for vectors (some services take no more), and the requests under
+/// way at a time.
+const EMBED_LOT: usize = 10;
+const EMBED_WORKERS: usize = 4;
 
 /// The user's settings that make their layer.
 pub const ENABLED: &str = "ai.enabled";
@@ -578,6 +582,83 @@ impl Egress {
             Err(error) => self.failed(id, error),
         }
         outcome
+    }
+
+    /// The vectors `route`'s model makes of `texts`, as the policy allows and in lots a service
+    /// takes, several at a time. Kept as one record.
+    pub fn embed(
+        &self,
+        ai: &Ai,
+        exchange: &Exchange,
+        route: &Route,
+        texts: &[String],
+        token: &CancellationToken,
+    ) -> Result<Vec<Vec<f32>>> {
+        self.gate(exchange, route)?;
+        let mut texts = texts.to_vec();
+        let redactions = redact_texts(&mut texts);
+        let id = self.begin(
+            exchange,
+            route,
+            &redactions,
+            Some(json!({ "request": { "texts": texts } })),
+        )?;
+        let lots: Vec<&[String]> = texts.chunks(EMBED_LOT).collect();
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        // The first failure stops the others: they would mostly fail alike.
+        let stop = token.child();
+        let work = || {
+            let mut made = Vec::new();
+            loop {
+                let at = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let Some(lot) = lots.get(at) else {
+                    return Ok(made);
+                };
+                match ai.embed(route, lot, &stop) {
+                    Ok(answer) => made.push((at, answer)),
+                    Err(error) => {
+                        stop.cancel();
+                        return Err(error);
+                    }
+                }
+            }
+        };
+        let outcomes: Vec<Result<Vec<_>>> = std::thread::scope(|scope| {
+            let workers: Vec<_> = (0..lots.len().min(EMBED_WORKERS))
+                .map(|_| scope.spawn(work))
+                .collect();
+            workers
+                .into_iter()
+                .map(|worker| {
+                    worker
+                        .join()
+                        .unwrap_or_else(|_| Err(Error::new("ai.provider-unavailable")))
+                })
+                .collect()
+        });
+        let mut made = Vec::new();
+        let mut failed: Option<Error> = None;
+        for outcome in outcomes {
+            match outcome {
+                Ok(lots) => made.extend(lots),
+                // The one that stopped the others tells why.
+                Err(error) if failed.as_ref().is_none_or(Error::is_cancelled) => {
+                    failed = Some(error);
+                }
+                Err(_) => {}
+            }
+        }
+        if let Some(error) = failed {
+            self.failed(id, &error);
+            return Err(error);
+        }
+        made.sort_by_key(|(at, _)| *at);
+        let tokens = made.iter().map(|(_, answer)| answer.tokens).sum();
+        self.end(id, "ok", (tokens, 0), None, None);
+        Ok(made
+            .into_iter()
+            .flat_map(|(_, answer)| answer.vectors)
+            .collect())
     }
 
     /// The latest `limit` records, newest first.

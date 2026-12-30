@@ -133,6 +133,7 @@ pub struct Core {
     ai_context: Arc<crate::ai_context::AiContext>,
     ai_chat: Arc<crate::ai_chat::Chat>,
     ai_edits: Arc<crate::ai_edit::Edits>,
+    ai_meaning: Arc<crate::ai_meaning::Meaning>,
     ai_agents: Arc<crate::ai_agent::Agents>,
     ai_background: Arc<crate::ai_background::Background>,
     ai_mcp: Arc<crate::ai_mcp::McpServers>,
@@ -1143,6 +1144,11 @@ impl Core {
             Arc::clone(&ai_egress),
         ));
         plugins.set_ai_edits(Arc::clone(&ai_edits));
+        let ai_meaning = Arc::new(crate::ai_meaning::Meaning::new(
+            Arc::clone(&ai),
+            Arc::clone(&ai_egress),
+        ));
+        plugins.set_ai_meaning(Arc::clone(&ai_meaning));
         let ai_agents = Arc::new(crate::ai_agent::Agents::new(
             Arc::clone(&store),
             Arc::clone(&ai),
@@ -1286,6 +1292,9 @@ impl Core {
             windows: Arc::downgrade(&windows),
             shell: Arc::clone(projects.shell()),
         }));
+        ai_agents.add_tool(Arc::new(crate::ai_meaning::SearchMeaning(Arc::clone(
+            &ai_meaning,
+        ))));
         ai_agents.add_tool(Arc::new(crate::ai_view::ViewPage));
         ai_agents.add_tool(Arc::new(crate::ai_task_list::UpdateTasks));
         ai_agents.add_tool(Arc::new(crate::ai_questions::AskUser));
@@ -1450,6 +1459,7 @@ impl Core {
             ai_context,
             ai_chat,
             ai_edits,
+            ai_meaning,
             ai_agents,
             ai_background,
             ai_mcp,
@@ -1597,6 +1607,11 @@ impl Core {
     /// AI providers and models.
     pub fn ai(&self) -> &Arc<devforge_ai::Ai> {
         &self.ai
+    }
+
+    /// Search of the projects by meaning.
+    pub fn ai_meaning(&self) -> &Arc<crate::ai_meaning::Meaning> {
+        &self.ai_meaning
     }
 
     /// What may be sent to models, and the record of what was.

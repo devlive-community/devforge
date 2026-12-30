@@ -167,6 +167,7 @@ pub fn start_core(
     if let Some(cache) = cache {
         core.plugins().set_cache_root(cache.join("plugin-cache"));
         core.indexing().set_root(cache.join("index"));
+        core.ai_meaning().set_dir(cache.join("meaning"));
         core.marketplace().set_cache(cache.join("marketplace"));
         core.updater().set_cache(cache.join("updates"));
         core.declared_indexes()

@@ -209,6 +209,7 @@ impl Headless {
         core.plugins().set_cache_root(home.join("plugin-cache"));
         core.plugins().set_data_root(home.join("plugin-data"));
         core.indexing().set_root(home.join("index"));
+        core.ai_meaning().set_dir(home.join("meaning"));
         let market = home.join("marketplace");
         core.plugins()
             .set_catalog(vec![Marketplace::packages_in(&market)]);

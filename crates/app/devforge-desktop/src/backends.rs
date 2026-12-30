@@ -46,7 +46,7 @@ use crate::plugin_notices::Notices;
 use crate::plugins::Plugins;
 use crate::projects::Shell;
 use crate::search::Search;
-use crate::sessions::{Windows, from_value};
+use crate::sessions::{Windows, from_value, to_value};
 use crate::settings::SettingsService;
 use crate::tasks::Tasks;
 use crate::views::{Page, PluginProviders, Views};
@@ -484,6 +484,25 @@ impl HostHandler for BackendEvents {
                 .filter(|path| crate::ai_paths::kept_home(&ignore, &args.workspace, path))
                 .collect();
             return Ok(serde_json::json!({ "ignored": ignored }));
+        }
+        if method == "ai/searchMeaning" {
+            #[derive(Deserialize)]
+            struct Args {
+                workspace: std::path::PathBuf,
+                query: String,
+                limit: usize,
+            }
+            let meaning = plugins.ai_meaning().ok_or_else(not_found)?;
+            let args: Args = from_value(params)?;
+            let found = meaning.search(
+                &args.workspace,
+                &args.query,
+                args.limit.clamp(1, 50),
+                crate::ai_meaning::PLUGIN_TIME,
+                &devforge_base::CancellationToken::new(),
+                &|_, _| {},
+            )?;
+            return to_value(&found);
         }
         if matches!(method, "ai/tools" | "ai/callTool") {
             #[derive(Deserialize)]

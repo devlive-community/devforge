@@ -306,6 +306,7 @@ pub struct Plugins {
     language_servers: OnceLock<Arc<LanguageServers>>,
     /// Where plugins with the `ai = ["complete"]` permission fill in code.
     ai_edits: OnceLock<Arc<crate::ai_edit::Edits>>,
+    ai_meaning: OnceLock<Arc<crate::ai_meaning::Meaning>>,
     /// Whose tools plugins with the `ai = ["tools"]` permission offer agents outside the IDE.
     ai_agents: OnceLock<Arc<crate::ai_agent::Agents>>,
     debug_adapters: OnceLock<Arc<DebugAdapters>>,
@@ -445,6 +446,7 @@ impl Plugins {
             shell: OnceLock::new(),
             language_servers: OnceLock::new(),
             ai_edits: OnceLock::new(),
+            ai_meaning: OnceLock::new(),
             ai_agents: OnceLock::new(),
             debug_adapters: OnceLock::new(),
             resources: OnceLock::new(),
@@ -543,6 +545,14 @@ impl Plugins {
     }
 
     /// Where plugins fill in code with the user's completion model; set once.
+    pub fn ai_meaning(&self) -> Option<&Arc<crate::ai_meaning::Meaning>> {
+        self.ai_meaning.get()
+    }
+
+    pub fn set_ai_meaning(&self, meaning: Arc<crate::ai_meaning::Meaning>) {
+        let _ = self.ai_meaning.set(meaning);
+    }
+
     pub fn set_ai_edits(&self, edits: Arc<crate::ai_edit::Edits>) {
         let _ = self.ai_edits.set(edits);
     }
