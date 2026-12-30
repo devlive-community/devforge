@@ -82,6 +82,7 @@ impl Kernel for Host {
         work: &mut dyn FnMut(&mut Progress<'_>) -> Result<()>,
     ) -> Result<()> {
         let task = self.start_task(key, TASK_TITLE, params, false)?;
+        let _ = task.log("info", key);
         let mut told = Instant::now();
         let outcome = work(&mut |share| {
             if told.elapsed() >= PROGRESS_EVERY {

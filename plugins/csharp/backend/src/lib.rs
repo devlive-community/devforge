@@ -16,9 +16,9 @@ pub mod wanted;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Command};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::{Duration, SystemTime};
+use std::time::SystemTime;
 
 use devforge_base::{Error, Result};
 use devforge_classes::{File, World, service, structure};
@@ -28,7 +28,7 @@ use devforge_native::sdk::{self, REGISTRY, REGISTRY_TIMEOUT};
 use devforge_process_sdk::project_files::ProjectFiles;
 use devforge_process_sdk::{
     Component, Cx, DOWNLOAD_TIMEOUT, Host, NOTICE_ACTION, NOTICE_DISMISSED, PROJECT_OPENED, Plugin,
-    SERVICE_NOTE, SETTINGS_CHANGED, TASK_CANCELLED, TASK_RETRY,
+    SERVICE_NOTE, SETTINGS_CHANGED, TASK_CANCELLED, TASK_RETRY, Task,
 };
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -48,8 +48,6 @@ const DEBUGGER: &str = "debugger";
 /// The notice that offers to install the language server, the task that does, and its button.
 const NOTICE: &str = "install-csharp-ls";
 const INSTALL: &str = "install";
-/// How often a running installation is looked at.
-const PAUSE: Duration = Duration::from_millis(100);
 
 /// The assemblies a project uses, read, and what they were found by.
 #[derive(Debug, Clone)]
@@ -364,7 +362,7 @@ impl CsharpPlugin {
                     Ok(task) => task,
                     Err(error) => return told(Err(error)),
                 };
-                let installed = this.run_install(&host);
+                let installed = this.run_install(&host, &task);
                 lock(&this.0.server).running = None;
                 match installed {
                     Ok(()) => {
@@ -379,36 +377,32 @@ impl CsharpPlugin {
         }
     }
 
-    fn run_install(&self, host: &Host) -> Result<()> {
+    fn run_install(&self, host: &Host, task: &Task) -> Result<()> {
         let dotnet = programs::dotnet(&setting(host, OWN_DOTNET))?;
         let mut command = Command::new(&dotnet);
         command
             .args(["tool", "install", "--global", programs::SERVER])
             // Not a project, whose settings would be used.
-            .current_dir(std::env::temp_dir())
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::piped());
+            .current_dir(std::env::temp_dir());
         devforge_base::programs::quiet(&mut command);
-        let mut child = command.spawn().map_err(|e| io_error(&e))?;
-        let errors = child.stderr.take();
-        let child = Arc::new(Mutex::new(child));
-        lock(&self.0.server).running = Some(Arc::clone(&child));
-        let said = errors.map(|errors| std::io::read_to_string(errors).unwrap_or_default());
-        let status = loop {
-            if let Some(status) = lock(&child).try_wait().map_err(|e| io_error(&e))? {
-                break status;
-            }
-            std::thread::sleep(PAUSE);
-        };
-        if status.success() {
+        let ran = task
+            .run(&mut command, |child| {
+                lock(&self.0.server).running = Some(child);
+            })
+            .map_err(|e| io_error(&e))?;
+        if ran.status.success() {
             return Ok(());
         }
-        if status.code().is_none() {
+        if ran.status.code().is_none() {
             return Err(Error::cancelled());
         }
-        let said = said.unwrap_or_default();
-        let last = said.trim().lines().last().unwrap_or_default().to_string();
+        let last = ran
+            .said
+            .trim()
+            .lines()
+            .last()
+            .unwrap_or_default()
+            .to_string();
         Err(Error::new("csharp.install-failed")
             .with("name", programs::SERVER)
             .with("reason", last))

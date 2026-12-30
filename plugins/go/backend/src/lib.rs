@@ -10,16 +10,15 @@ pub mod wanted;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Command};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
 
 use devforge_base::{Error, Result};
 use devforge_native::chosen::{asked, chosen, detected};
 use devforge_native::sdk::{self, REGISTRY, REGISTRY_TIMEOUT};
 use devforge_process_sdk::{
     Cx, Host, NOTICE_ACTION, NOTICE_DISMISSED, PROJECT_OPENED, Plugin, SERVICE_NOTE,
-    SETTINGS_CHANGED, TASK_CANCELLED,
+    SETTINGS_CHANGED, TASK_CANCELLED, Task,
 };
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -42,8 +41,6 @@ const SDK: &str = "sdk";
 const OWN_GO: &str = "go.program";
 /// The button of a notice that installs a program.
 const INSTALL: &str = "install";
-/// How often a running installation is looked at.
-const PAUSE: Duration = Duration::from_millis(100);
 
 #[derive(Debug, Default)]
 struct State {
@@ -308,7 +305,7 @@ impl GoPlugin {
                     Ok(task) => task,
                     Err(error) => return told(Err(error)),
                 };
-                let installed = this.run_install(&host, tool);
+                let installed = this.run_install(&host, &task, tool);
                 lock(&this.state).installing.remove(tool.name);
                 match installed {
                     Ok(()) => {
@@ -323,37 +320,31 @@ impl GoPlugin {
         }
     }
 
-    fn run_install(&self, host: &Host, tool: Tool) -> Result<()> {
+    fn run_install(&self, host: &Host, task: &Task, tool: Tool) -> Result<()> {
         let go = programs::go(&setting(host, OWN_GO), &variable)?;
-        let mut child = Command::new(&go)
+        let mut command = Command::new(&go);
+        command
             .args(["install", tool.package])
             // Not the module of a project, whose settings would be used.
-            .current_dir(std::env::temp_dir())
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::piped())
-            .spawn()
+            .current_dir(std::env::temp_dir());
+        let ran = task
+            .run(&mut command, |child| {
+                lock(&self.state).installing.insert(tool.name, child);
+            })
             .map_err(|e| io_error(&e))?;
-        let errors = child.stderr.take();
-        let child = Arc::new(Mutex::new(child));
-        lock(&self.state)
-            .installing
-            .insert(tool.name, Arc::clone(&child));
-        let said = errors.map(|errors| std::io::read_to_string(errors).unwrap_or_default());
-        let status = loop {
-            if let Some(status) = lock(&child).try_wait().map_err(|e| io_error(&e))? {
-                break status;
-            }
-            std::thread::sleep(PAUSE);
-        };
-        if status.success() {
+        if ran.status.success() {
             return Ok(());
         }
-        if status.code().is_none() {
+        if ran.status.code().is_none() {
             return Err(Error::cancelled());
         }
-        let said = said.unwrap_or_default();
-        let last = said.trim().lines().last().unwrap_or_default().to_string();
+        let last = ran
+            .said
+            .trim()
+            .lines()
+            .last()
+            .unwrap_or_default()
+            .to_string();
         Err(Error::new("go.install-failed")
             .with("name", tool.name)
             .with("reason", last))

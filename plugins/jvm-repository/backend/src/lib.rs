@@ -196,6 +196,13 @@ impl RepositoryPlugin {
             for (done, &at) in missing.iter().enumerate() {
                 let coordinates = &args.artifacts[at];
                 let _ = task.progress(Some(done as f32 / missing.len() as f32), None);
+                let _ = task.log(
+                    "info",
+                    &format!(
+                        "{}:{}:{}",
+                        coordinates.group, coordinates.artifact, coordinates.version
+                    ),
+                );
                 match download(host, data, coordinates) {
                     Ok(path) => found[at] = path,
                     Err(error) => {

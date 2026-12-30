@@ -14,14 +14,13 @@ pub mod wire;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Stdio};
+use std::process::Child;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
 
 use devforge_base::{Error, Result, programs};
 use devforge_native::chosen::{self, asked, detected};
 use devforge_native::sdk::{self, REGISTRY, REGISTRY_TIMEOUT};
-use devforge_process_sdk::{Cx, Host, Plugin, SETTINGS_CHANGED, TASK_CANCELLED, UiCaller};
+use devforge_process_sdk::{Cx, Host, Plugin, SETTINGS_CHANGED, TASK_CANCELLED, Task, UiCaller};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -33,7 +32,6 @@ const OWN_PYTHON: &str = "jupyter.python";
 const NAMES: &[&str] = &["python3", "python"];
 /// The task that installs `ipykernel`.
 const INSTALL: &str = "install";
-const PAUSE: Duration = Duration::from_millis(100);
 /// How much a kernel may say while nobody looks at its notebook; more is dropped.
 const KEPT: usize = 5000;
 
@@ -534,7 +532,7 @@ impl JupyterPlugin {
                 Ok(task) => task,
                 Err(error) => return told(Err(error)),
             };
-            let installed = this.run_install(&python);
+            let installed = this.run_install(&task, &python);
             *lock(&this.0.installing) = None;
             lock(&this.0.kernels).clear();
             let error = installed.err();
@@ -546,40 +544,33 @@ impl JupyterPlugin {
         });
     }
 
-    fn run_install(&self, python: &str) -> Result<()> {
+    fn run_install(&self, task: &Task, python: &str) -> Result<()> {
         let failed = |reason: String| {
             Error::new("jupyter.install-failed")
                 .with("name", kernels::IPYKERNEL)
                 .with("reason", reason)
         };
         let mut command = kernels::install(python);
-        command
-            .current_dir(std::env::temp_dir())
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::piped());
+        command.current_dir(std::env::temp_dir());
         programs::on_search_path(&mut command);
         programs::quiet(&mut command);
-        let mut child = command.spawn().map_err(|e| failed(e.to_string()))?;
-        let errors = child.stderr.take();
-        let child = Arc::new(Mutex::new(child));
-        *lock(&self.0.installing) = Some(Arc::clone(&child));
-        let said = errors.map(|errors| std::io::read_to_string(errors).unwrap_or_default());
-        let status = loop {
-            let ended = lock(&child).try_wait();
-            if let Some(status) = ended.map_err(|e| failed(e.to_string()))? {
-                break status;
-            }
-            std::thread::sleep(PAUSE);
-        };
-        if status.success() {
+        let ran = task
+            .run(&mut command, |child| {
+                *lock(&self.0.installing) = Some(child);
+            })
+            .map_err(|e| failed(e.to_string()))?;
+        if ran.status.success() {
             return Ok(());
         }
-        if status.code().is_none() {
+        if ran.status.code().is_none() {
             return Err(Error::cancelled());
         }
-        let said = said.unwrap_or_default();
-        let lines = || said.lines().map(str::trim).filter(|line| !line.is_empty());
+        let lines = || {
+            ran.said
+                .lines()
+                .map(str::trim)
+                .filter(|line| !line.is_empty())
+        };
         let first = lines().find(|line| line.to_lowercase().starts_with("error"));
         Err(failed(
             first
