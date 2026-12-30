@@ -16,13 +16,14 @@ export const ai: Points = {
       "models[].title": ["What it is called: a key of the plugin’s messages. The id is shown when left out.", "显示的名称，写插件消息的键。省略时显示 id。"],
       "models[].context": ["How many tokens it can read at once. The Agent shortens conversations by it.", "一次能读取的 token 数，Agent 据此压缩对话。"],
       "models[].maxOutput": ["How many tokens an answer may have.", "一次回答最多的 token 数。"],
-      "models[].capabilities": ["`tools` (needed for the Agent), `images`, `thinking`, `fim` (completion in the editor), `embedding`.", "`tools`（Agent 需要）、`images`、`thinking`、`fim`（编辑器内补全）、`embedding`。"],
+      "models[].capabilities": ["`tools` (needed for the Agent), `images`, `thinking`, `fim` (completion in the editor), `embedding` (search by meaning).", "`tools`（Agent 需要）、`images`、`thinking`、`fim`（编辑器内补全）、`embedding`（按含义搜索）。"],
       "models[].efforts": ["The levels of thinking to choose from, such as `[\"low\", \"high\"]`; none when left out.", "可选的思考强度，如 `[\"low\", \"high\"]`；省略时不提供选择。"],
     },
     methods: [
       { name: "stream", given: "{provider, stream, model, request}", does: ["Answers a request. Each piece goes out as the notification `ai/delta` (`{stream, delta}`); the call ends with the answer.", "回答一次请求。每段内容以通知 `ai/delta`（`{stream, delta}`）发出，回答完毕后调用结束。"] },
       { name: "models", given: "{provider}", answers: "[{id, context, maxOutput, …}]", does: ["The further models, with `dynamicModels`.", "使用 `dynamicModels` 时，返回其他模型。"] },
       { name: "fim", given: "{provider, model, request: {prefix, suffix, maxTokens, stop}}", answers: "{text}", does: ["Fills in between two texts, for models with `fim`.", "补全两段文本之间的内容，用于具备 `fim` 的模型。"] },
+      { name: "embed", given: "{provider, model, texts}", answers: "{vectors, tokens?}", does: ["A vector for each text, in their order, for models with `embedding`. `tokens` are those read, for the request log.", "按顺序为每段文本返回一个向量，用于具备 `embedding` 的模型。`tokens` 为读取的 token 数，记入请求日志。"] },
     ],
   },
   aiTool: {

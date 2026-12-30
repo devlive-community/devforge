@@ -409,6 +409,16 @@ The agent can leave a server or a watcher running while it goes on, reads later 
 
 The name of the session at the top of the window opens the list of the project's sessions. What you type there is looked for in everything you and the agent said, not only in the titles. The arrow beside it saves the session as a Markdown file: what was said and which tools were used, without the contents the tools returned. Point at an answer to copy it.
 
+### Searching by meaning
+
+The agent finds code by the words in it. To let it also search by what code does (“where orders are priced”), name a model that turns text into vectors: **Settings > AI > Models > Search by meaning**. DevForge has no such model of its own and downloads none.
+
+- When the service you use has one, choose the service and the model. For a model on this computer, such as with Ollama, choose **Local models**.
+- When it has none, enter the address of another service under **Embedding service address**, choose **Embedding service**, and enter its key on the Accounts page under **Custom endpoint**.
+- When a service does not list the model, choose **Other…** and type its name.
+
+With the first search, the project’s code is sent to that service in pieces, which its provider may charge for; later only what changed is. Files the AI ignore rules keep home, lock files, and data are left out, and secrets are taken out before. A large project may take several searches, each going on where the last one stopped. The vectors stay in DevForge’s cache on this computer. Choosing another model makes them anew; choosing **None** switches the search off.
+
 ### Tasks that start by themselves
 
 With DevForge Ultimate, open **Settings > AI > Scheduled tasks** to have the agent start a task at a time of day, every few hours, or when a branch has new commits. Choose whether it only reads or works on its own. Each run works in a copy of the project and is listed under **Background tasks** in the agent’s window, where you read the answer and apply its changes; nothing comes into your project before that.
