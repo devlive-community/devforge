@@ -268,15 +268,27 @@ fn answer(core: &Arc<Core>, bridge: &Bridge, line: &Line, from: &mut impl Read) 
     Ok(())
 }
 
+/// The folders of a core that keeps everything in `home`.
+fn folders_in(home: Option<PathBuf>, user: Option<PathBuf>, resources: Option<PathBuf>) -> Folders {
+    Folders {
+        config: home.clone(),
+        data: home.clone(),
+        cache: home.map(|home| home.join("cache")),
+        home: user,
+        resources,
+    }
+}
+
 /// Runs `devforge-server`: `devforge-server [--resources <folder>] [--home <folder>]`. The
 /// resources are the folder with `plugins` in it, beside the program unless told; everything
-/// it keeps goes to `~/.devforge/server`, or the folder told.
+/// it keeps goes to `~/.devforge/server`, or the folder told. `devforge-server agent …` gives the
+/// agent a task instead ([`crate::ai_command`]).
 pub fn main() -> std::process::ExitCode {
     #[cfg(unix)]
     if let Some(code) = crate::ai_bridge::main() {
         return code.into();
     }
-    let mut args = std::env::args_os().skip(1);
+    let words: Vec<String> = std::env::args().skip(1).collect();
     let user =
         std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from);
     let beside = std::env::current_exe()
@@ -287,6 +299,20 @@ pub fn main() -> std::process::ExitCode {
             .map(|user| user.join(".devforge").join("server")),
         beside,
     );
+    if words
+        .first()
+        .is_some_and(|word| word == crate::ai_command::NAME)
+    {
+        let place = || crate::ai_command::Place {
+            folders: folders_in(home, user, resources),
+            // As below: what is signed in to is the environment's to say.
+            secrets: Arc::new(MemorySecretStore::new()),
+            version: env!("CARGO_PKG_VERSION").to_string(),
+            own: true,
+        };
+        return crate::ai_command::main(place, &words[1..]);
+    }
+    let mut args = std::env::args_os().skip(1);
     while let Some(arg) = args.next() {
         match (arg.to_str(), args.next()) {
             (Some("--version"), None) => {
@@ -296,7 +322,10 @@ pub fn main() -> std::process::ExitCode {
             (Some("--home"), Some(value)) => home = Some(value.into()),
             (Some("--resources"), Some(value)) => resources = Some(value.into()),
             _ => {
-                eprintln!("devforge-server [--version] [--resources <folder>] [--home <folder>]");
+                eprintln!(
+                    "devforge-server [--version] [--resources <folder>] [--home <folder>]\n\
+                     devforge-server agent --help"
+                );
                 return std::process::ExitCode::from(2);
             }
         }
@@ -307,13 +336,7 @@ pub fn main() -> std::process::ExitCode {
         ..devforge_log::LogConfig::default()
     });
     std::thread::spawn(devforge_base::programs::search_path);
-    let folders = Folders {
-        config: home.clone(),
-        data: home.clone(),
-        cache: home.map(|home| home.join("cache")),
-        home: user,
-        resources,
-    };
+    let folders = folders_in(home, user, resources);
     match serve(&folders, std::io::stdin().lock(), std::io::stdout()) {
         Ok(()) => std::process::ExitCode::SUCCESS,
         Err(error) => {

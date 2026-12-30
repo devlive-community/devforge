@@ -40,6 +40,7 @@ shell = [
     "dep:tauri",
     "dep:tauri-build",
     "dep:tauri-plugin-dialog",
+    "dep:dirs",
     "dep:block2",
     "dep:objc2",
     "dep:objc2-foundation",
@@ -90,6 +91,8 @@ serde_json.workspace = true
 sha2.workspace = true
 getrandom.workspace = true
 sys-locale.workspace = true
+# The folders Tauri takes, for a run that starts no application.
+dirs = { version = "7", optional = true }
 tauri = { workspace = true, optional = true }
 tauri-plugin-dialog = { workspace = true, optional = true }
 toml.workspace = true

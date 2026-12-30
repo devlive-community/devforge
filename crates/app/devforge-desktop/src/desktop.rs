@@ -529,6 +529,18 @@ fn folders(app: &AppHandle) -> Folders {
     }
 }
 
+/// The same before there is an application, as for a run without windows.
+fn folders_of(package: &tauri::PackageInfo) -> Folders {
+    let environment = tauri::Env::default();
+    Folders {
+        config: dirs::config_dir(),
+        data: dirs::data_dir(),
+        cache: dirs::cache_dir(),
+        home: dirs::home_dir(),
+        resources: tauri::utils::platform::resource_dir(package, &environment).ok(),
+    }
+}
+
 /// The core, the places of windows and the updates of this computer's application.
 fn start_core(app: &AppHandle, shell: Arc<TauriShell>) -> Result<Core, devforge_base::Error> {
     let folders = folders(app);
@@ -569,6 +581,20 @@ pub fn run_with(
     #[cfg(unix)]
     if let Some(code) = crate::ai_bridge::main() {
         std::process::exit(code.into());
+    }
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args
+        .first()
+        .is_some_and(|word| word == crate::ai_command::NAME)
+    {
+        let place = || crate::ai_command::Place {
+            folders: folders_of(context.package_info()),
+            secrets: Arc::new(devforge_settings::KeyringSecretStore::new()),
+            version: context.package_info().version.to_string(),
+            own: false,
+        };
+        let code = crate::ai_command::main(place, &args[1..]);
+        std::process::exit(i32::from(code != std::process::ExitCode::SUCCESS));
     }
     // Asks the user's shell early, so nothing started later waits for it.
     std::thread::spawn(devforge_base::programs::search_path);

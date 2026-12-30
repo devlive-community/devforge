@@ -409,6 +409,30 @@ The agent can leave a server or a watcher running while it goes on, reads later 
 
 The name of the session at the top of the window opens the list of the project's sessions. What you type there is looked for in everything you and the agent said, not only in the titles. The arrow beside it saves the session as a Markdown file: what was said and which tools were used, without the contents the tools returned. Point at an answer to copy it.
 
+### Running the agent without a window
+
+For scripts and CI, the agent also takes a task on the command line:
+
+```bash
+devforge agent --mode edit --commands --goal "npm test" "Fix the failing test"
+```
+
+`devforge` is the program of the installed application (`DevForge.app/Contents/MacOS/devforge` on macOS). It works with your settings, plugins, and sign-ins, and the session appears in the agent’s window afterwards. On Windows, write the output to a file or a pipe to see it.
+
+| Option | What it does |
+|---|---|
+| `--project <folder>` | The project; the current folder otherwise |
+| `--mode ask`, `plan`, or `edit` | `ask`, the default, only reads. `edit` changes files without asking |
+| `--commands` | May also run commands, open web pages where the settings allow it, and use the tools of MCP servers; needs `--mode edit` |
+| `--model <provider/model>` | A model other than the one in the settings, such as `custom/step-5` |
+| `--goal <command>` | What has to succeed before the task is done; needs `--mode edit` |
+| `--session <number>` | Goes on with an earlier session |
+| `--output text`, `json`, or `events` | The answer alone; everything about the run; or each step as a line of JSON |
+
+With `-` as the task, it is read from the input. Nobody can be asked, so a call that is not allowed by these options is declined, and the agent is told. So is one that a command of yours wants you to be asked about, and the run stops at a spending limit. The confinement of commands and your AI policies hold as in the window. The program ends with 0 when the task is done and with 1 when it is not.
+
+On a build server, use `devforge-server agent` from the server package for macOS or Linux. It keeps everything in `~/.devforge/server`, or the folder `--home` names; its settings are in `devforge/settings.json` there. It takes the key of the model’s service from the variable `DEVFORGE_AI_KEY` and keeps it in memory only. For a service whose address you set yourself, name its host in `DEVFORGE_AI_HOST`.
+
 ### Changing an earlier message
 
 Point at one of your messages and choose the pencil to change it and send it again. The answer and everything after it leave the session, so the agent goes on as if they had never been. Files stay as they are unless you tick **Also undo the changes to files made since**; if one of them was changed by hand in the meantime, nothing is undone or removed and you are told which file it is.

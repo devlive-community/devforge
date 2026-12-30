@@ -21,6 +21,7 @@ mod ai_code_fixes;
 mod ai_code_reach;
 mod ai_code_tools;
 mod ai_codex;
+pub mod ai_command;
 mod ai_context;
 mod ai_debug;
 mod ai_edit;

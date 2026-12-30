@@ -314,7 +314,6 @@ impl Tag {
 }
 
 /// The system's preferred languages, most preferred first.
-#[cfg_attr(not(feature = "shell"), allow(dead_code))]
 pub fn system_locales() -> Vec<String> {
     sys_locale::get_locales().collect()
 }

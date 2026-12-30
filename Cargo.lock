@@ -1426,6 +1426,7 @@ dependencies = [
  "devforge-updater",
  "devforge-vfs",
  "devforge-workspace",
+ "dirs",
  "getrandom 0.4.3",
  "objc2",
  "objc2-foundation",
