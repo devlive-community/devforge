@@ -569,6 +569,22 @@ test("an earlier message is changed and sent again", async () => {
     assert.equal(await window.getByText("Answer 1.").count(), 0);
     assert.ok(notices[0]?.includes("The agent is done") && notices[0].includes("Say apples"));
     assert.ok(heard[2]?.includes("Say plums") && !heard[2].includes("apples"));
+
+    // Another session goes on from an answer, and this one stays.
+    await box.fill("Say cherries");
+    await box.press("Enter");
+    await window.getByText("Answer 4.").waitFor({ timeout: 30_000 });
+    await window.getByText("This task:").waitFor();
+    await window.getByText("Answer 3.").hover();
+    if (process.env.CLICK_SHOTS) await page.screenshot({ path: join(process.env.CLICK_SHOTS, "agent-fork.png") });
+    await window.getByRole("button", { name: "Go on from here in a new session" }).first().click();
+    await window.getByText("Answer 4.").waitFor({ state: "detached" });
+    await window.getByText("Answer 3.").waitFor();
+    await box.fill("Say figs");
+    await box.press("Enter");
+    await window.getByText("Answer 5.").waitFor({ timeout: 30_000 });
+    assert.ok(heard[4]?.includes("Say plums") && !heard[4].includes("cherries"));
+    if (process.env.CLICK_SHOTS) await page.screenshot({ path: join(process.env.CLICK_SHOTS, "agent-forked.png") });
   } finally {
     await app.close();
     server.close();

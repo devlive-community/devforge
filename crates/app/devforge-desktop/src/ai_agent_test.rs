@@ -732,6 +732,45 @@ fn an_earlier_message_is_replaced_with_all_that_came_after_it() {
         assert_eq!(wrong.expect_err("wrong").code(), "ai.message-unknown");
     }
 
+    // Another session goes on from an answer; this one stays.
+    let steps = |id: i64| fixture.agents.open(id).expect("open")["steps"].to_string();
+    let before = steps(id);
+    let other = fixture.agents.fork(id, 2).expect("fork");
+    let forked = fixture.agents.open(other).expect("open");
+    assert_eq!(forked["messages"].as_array().expect("messages").len(), 3);
+    assert_eq!(forked["taken"], 3);
+    assert!(steps(other).contains("edit_file") && !steps(other).contains("read_file"));
+    assert_eq!(steps(id), before);
+    let last = fixture.agents.fork(other, 2).expect("fork");
+    let titles: Vec<String> = fixture
+        .agents
+        .list(None)
+        .expect("list")
+        .iter()
+        .map(|s| s.title.clone())
+        .collect();
+    let titled = |end: &str| titles.iter().filter(|title| title.ends_with(end)).count();
+    assert_eq!(
+        (titled(" (2)"), titled(" (3)"), titled(" (2) (2)")),
+        (1, 1, 0)
+    );
+    assert!(
+        fixture
+            .agents
+            .checkpoints(other)
+            .expect("checkpoints")
+            .is_empty()
+    );
+    run(Some(other), "call read_file a.txt", None, false);
+    assert_eq!(steps(id), before);
+    for message in [0, 1, 99] {
+        let wrong = fixture.agents.fork(id, message).expect_err("wrong");
+        assert_eq!(wrong.code(), "ai.message-unknown");
+    }
+    for made in [other, last] {
+        fixture.agents.delete(made).expect("delete");
+    }
+
     // The first one, and the files stay as they are.
     let first = super::Instead {
         message: 0,

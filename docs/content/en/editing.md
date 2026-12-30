@@ -410,6 +410,10 @@ The name of the session at the top of the window opens the list of the project's
 
 Point at one of your messages and choose the pencil to change it and send it again. The answer and everything after it leave the session, so the agent goes on as if they had never been. Files stay as they are unless you tick **Also undo the changes to files made since**; if one of them was changed by hand in the meantime, nothing is undone or removed and you are told which file it is.
 
+### Going on in another session
+
+To try something else without losing where you are, point at an answer and choose **Go on from here in a new session**. The new session holds the conversation up to that answer, and the first one stays as it is. Files are not changed. What the agent changed before that point can be taken back in the first session only.
+
 ### Several tasks at once
 
 A task goes on when you leave its session: choose **Go on in the background** or start a new session. What goes on is listed there, and a note tells you when a task you left is done or waits for your approval; **Open** takes you to it.

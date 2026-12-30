@@ -103,6 +103,12 @@ const MIGRATIONS: &[Migration] = &[
         version: 6,
         sql: crate::ai_spending::TABLE,
     },
+    // How many of its first messages were taken over from another session: what changed then is
+    // that one's to take back.
+    Migration {
+        version: 7,
+        sql: "ALTER TABLE ai_agent_session ADD COLUMN taken INTEGER NOT NULL DEFAULT 0;",
+    },
 ];
 
 pub const DELTA: &str = "aiAgent/delta";
@@ -596,6 +602,69 @@ fn take(left: &mut HashMap<&str, usize>, id: &str) -> bool {
     }
 }
 
+/// The messages of a session kept up to one of them, as it is stored, and those after.
+struct Kept {
+    earlier: Vec<Message>,
+    messages: Vec<Message>,
+    gone: Vec<Message>,
+}
+
+/// Cuts `all` before its message `at`.
+fn up_to(mut all: Vec<Message>, at: usize) -> Kept {
+    let gone = all.split_off(at.min(all.len()));
+    // Results answer the calls of the message before them, which stays.
+    let results: Vec<Block> = gone
+        .iter()
+        .take(1)
+        .flat_map(|message| &message.content)
+        .filter(|block| matches!(block, Block::ToolResult { .. }))
+        .cloned()
+        .collect();
+    if !results.is_empty() {
+        all.push(Message {
+            role: Role::User,
+            content: results,
+        });
+    }
+    // What the last summary left stands before it still.
+    let is_summary = |message: &Message| {
+        message.content.iter().any(|block| {
+            matches!(block, Block::Text { text, .. }
+                if text.starts_with(devforge_ai::compact::SUMMARY_START))
+        })
+    };
+    let from = all.iter().rposition(is_summary).unwrap_or(0);
+    let messages = all.split_off(from);
+    Kept {
+        earlier: all,
+        messages,
+        gone,
+    }
+}
+
+/// How often `messages` have each call's id: services may give one again, and then the last ones
+/// are meant.
+fn calls_of(messages: &[Message]) -> HashMap<&str, usize> {
+    let mut calls: HashMap<&str, usize> = HashMap::new();
+    for block in messages.iter().flat_map(|message| &message.content) {
+        if let Block::ToolUse { id, .. } = block {
+            *calls.entry(id).or_default() += 1;
+        }
+    }
+    calls
+}
+
+/// `number` as the database has it.
+fn count_of(number: usize) -> i64 {
+    i64::try_from(number).unwrap_or(i64::MAX)
+}
+
+/// `messages` as they are stored.
+fn text_of(messages: &[Message]) -> Result<String> {
+    serde_json::to_string(messages)
+        .map_err(|e| Error::new("ai.session-invalid").with("reason", e.to_string()))
+}
+
 impl Agents {
     /// What decides and records what leaves the machine.
     pub fn egress(&self) -> &Arc<Egress> {
@@ -1061,8 +1130,7 @@ impl Agents {
         if lock(&self.live).contains_key(&id) {
             return Err(Error::new("ai.answer-running"));
         }
-        let mut kept = self.earlier(id)?;
-        kept.extend(self.load(id)?.1);
+        let kept = self.whole(id)?;
         let is_task = |message: &Message| {
             let said = |block: &Block| !matches!(block, Block::ToolResult { .. });
             message.role == Role::User && message.content.iter().any(said)
@@ -1070,14 +1138,12 @@ impl Agents {
         if !kept.get(instead.message).is_some_and(is_task) {
             return Err(Error::new("ai.message-unknown"));
         }
-        let gone = kept.split_off(instead.message);
-        // How often each: services may give a call's id again, and then the last ones are meant.
-        let mut calls: HashMap<&str, usize> = HashMap::new();
-        for block in gone.iter().flat_map(|message| &message.content) {
-            if let Block::ToolUse { id, .. } = block {
-                *calls.entry(id).or_default() += 1;
-            }
-        }
+        let Kept {
+            earlier,
+            messages,
+            gone,
+        } = up_to(kept, instead.message);
+        let calls = calls_of(&gone);
         if instead.undo {
             let mut left = calls.clone();
             let first = self
@@ -1095,41 +1161,89 @@ impl Agents {
                 self.rollback(id, first.id)?;
             }
         }
-        // Results answer the calls of the message before them, which stays.
-        let results: Vec<Block> = gone[0]
-            .content
-            .iter()
-            .filter(|block| matches!(block, Block::ToolResult { .. }))
-            .cloned()
-            .collect();
-        if !results.is_empty() {
-            kept.push(Message {
-                role: Role::User,
-                content: results,
-            });
-        }
-        // What the last summary left stands before it still.
-        let is_summary = |message: &Message| {
-            message.content.iter().any(|block| {
-                matches!(block, Block::Text { text, .. }
-                    if text.starts_with(devforge_ai::compact::SUMMARY_START))
-            })
-        };
-        let from = kept.iter().rposition(is_summary).unwrap_or(0);
-        let messages = kept.split_off(from);
-        let text = |messages: &[Message]| {
-            serde_json::to_string(messages)
-                .map_err(|e| Error::new("ai.session-invalid").with("reason", e.to_string()))
-        };
-        let (messages, earlier) = (text(&messages)?, text(&kept)?);
+        let (messages, earlier) = (text_of(&messages)?, text_of(&earlier)?);
         self.store.with(|db| {
             db.execute(
-                "UPDATE ai_agent_session SET messages = ?2, earlier = ?3 WHERE id = ?1",
-                params![id, messages, earlier],
+                "UPDATE ai_agent_session SET messages = ?2, earlier = ?3, taken = min(taken, ?4)
+                 WHERE id = ?1",
+                params![id, messages, earlier, count_of(instead.message)],
             )
             .map_err(|e| sql_error(&e))?;
             Self::forget_steps(db, id, calls, &gone)
         })
+    }
+
+    /// Makes another session of the first `message` messages of session `id`, which stays as it
+    /// is; its id. Files are left alone, and what was changed until then is the first one's to
+    /// take back. Errors: `ai.answer-running`, `ai.message-unknown`, `ai.session-unknown`.
+    pub fn fork(&self, id: i64, message: usize) -> Result<i64> {
+        if lock(&self.live).contains_key(&id) {
+            return Err(Error::new("ai.answer-running"));
+        }
+        let all = self.whole(id)?;
+        // It goes on after an answer of the agent, with what its calls gave.
+        let answered = message
+            .checked_sub(1)
+            .and_then(|last| all.get(last))
+            .is_some_and(|last| last.role == Role::Assistant);
+        if !answered {
+            return Err(Error::new("ai.message-unknown"));
+        }
+        let Kept {
+            earlier,
+            messages,
+            gone,
+        } = up_to(all, message);
+        let taken = count_of(earlier.len() + messages.len());
+        let (messages, earlier) = (text_of(&messages)?, text_of(&earlier)?);
+        let title = self.title_beside(id)?;
+        self.store.with(|db| {
+            db.execute(
+                "INSERT INTO ai_agent_session
+                 (workspace, title, mode, messages, earlier, finish, created, updated, route, taken)
+                 SELECT workspace, ?2, mode, ?3, ?4, 'done', ?5, ?5, route, ?6
+                 FROM ai_agent_session WHERE id = ?1",
+                params![id, title, messages, earlier, now_ms(), taken],
+            )
+            .map_err(|e| sql_error(&e))?;
+            let other = db.last_insert_rowid();
+            db.execute(
+                "INSERT INTO ai_agent_step (session, step, at)
+                 SELECT ?2, step, at FROM ai_agent_step WHERE session = ?1 ORDER BY id",
+                params![id, other],
+            )
+            .map_err(|e| sql_error(&e))?;
+            Self::forget_steps(db, other, calls_of(&gone), &gone)?;
+            Ok(other)
+        })
+    }
+
+    /// The title of session `id` with a number no other session of its project has.
+    fn title_beside(&self, id: i64) -> Result<String> {
+        let sessions = self.list(None)?;
+        let of = sessions.iter().find(|session| session.id == id);
+        let of = of.ok_or_else(|| Error::new("ai.session-unknown").with("id", id))?;
+        let plain = of
+            .title
+            .strip_suffix(')')
+            .and_then(|title| title.rsplit_once(" ("))
+            .filter(|(_, number)| number.parse::<u32>().is_ok())
+            .map_or(of.title.as_str(), |(title, _)| title);
+        let taken: HashSet<&str> = sessions
+            .iter()
+            .filter(|session| session.workspace == of.workspace)
+            .map(|session| session.title.as_str())
+            .collect();
+        let names = (2..).map(|number: u32| format!("{plain} ({number})"));
+        let mut free = names.filter(|name| !taken.contains(name.as_str()));
+        Ok(free.next().unwrap_or_default())
+    }
+
+    /// Every message of session `id`, those summaries took the place of too.
+    fn whole(&self, id: i64) -> Result<Vec<Message>> {
+        let mut all = self.earlier(id)?;
+        all.extend(self.load(id)?.1);
+        Ok(all)
     }
 
     /// Deletes the steps of session `id` that tell of `calls`, the last ones there are, and of
@@ -1455,6 +1569,11 @@ impl Agents {
             })
             .collect()
         })?;
+        let taken: i64 = self.store.with(|db| {
+            let sql = "SELECT taken FROM ai_agent_session WHERE id = ?1";
+            db.query_row(sql, params![id], |row| row.get(0))
+                .map_err(|e| sql_error(&e))
+        })?;
         let waiting: Vec<String> = lock(&self.live)
             .get(&id)
             .map(|live| live.waiting.keys().cloned().collect())
@@ -1466,6 +1585,7 @@ impl Agents {
             "steps": steps,
             "waiting": waiting,
             "running": lock(&self.live).contains_key(&id),
+            "taken": taken,
         }))
     }
 
@@ -2792,6 +2912,13 @@ struct IdParams {
 }
 
 #[derive(Debug, Deserialize)]
+struct ForkParams {
+    session: i64,
+    /// How many of its messages the other one starts with.
+    message: usize,
+}
+
+#[derive(Debug, Deserialize)]
 struct RollbackParams {
     session: i64,
     to: i64,
@@ -2886,6 +3013,11 @@ pub fn serve(agents: &Arc<Agents>, router: &mut Router) -> Result<()> {
     let this = Arc::clone(agents);
     router.request("aiAgent/start", move |params, _context| {
         this.start(from_value(params)?)
+    })?;
+    let this = Arc::clone(agents);
+    router.request("aiAgent/fork", move |params, _context| {
+        let params: ForkParams = from_value(params)?;
+        Ok(json!({ "session": this.fork(params.session, params.message)? }))
     })?;
     let this = Arc::clone(agents);
     router.request("aiAgent/approve", move |params, _context| {

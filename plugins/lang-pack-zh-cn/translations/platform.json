@@ -2724,6 +2724,7 @@
         "total": "整个会话：输入 {input}，输出 {output}",
         "cached": "整个会话的输入中有 {count} token 来自服务的缓存"
       },
+      "fork": "从这里另开会话",
       "edit": {
         "title": "修改消息",
         "text": "修改后的消息",

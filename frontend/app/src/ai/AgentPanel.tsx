@@ -11,6 +11,7 @@ import {
   CircleSlash,
   FileDiff,
   FilePen,
+  GitFork,
   Globe,
   Minimize2,
   Pencil,
@@ -99,6 +100,7 @@ import {
   promptEntries,
   slashEntries,
   exportSession,
+  forkSession,
   startTask,
   type Session,
   takeUnsaid,
@@ -416,8 +418,10 @@ function savedCall(id: string, name: string, input: unknown, outcome: Outcome | 
 function Saved({ messages, calls, editable }: { messages: AgentMessage[]; calls: Map<string, CallState>; editable: boolean }) {
   const { t } = useTranslation();
   const [editing, setEditing] = useState<number | null>(null);
+  const taken = useAgent((s) => s.taken);
+  // What the session took over from another is that one's to take back.
   const changedAfter = (from: number) =>
-    messages.slice(from).some((message) =>
+    messages.slice(Math.max(from, taken)).some((message) =>
       message.content.some((block) => {
         const call = block.type === "toolUse" ? calls.get(block.id) : undefined;
         return call?.call.risk === "edit" && call.outcome && !call.outcome.isError;
@@ -473,7 +477,14 @@ function Saved({ messages, calls, editable }: { messages: AgentMessage[]; calls:
                 <div key={j} className="flex min-w-0 flex-col">
                   <Prose text={block.text} />
                   {/* Below the words it copies, not over what else the message has. */}
-                  {j === said ? <CopyAnswer message={message} /> : null}
+                  {j === said ? (
+                    <div className="mt-0.5 -mb-1 -ml-1 flex opacity-0 group-hover:opacity-100 focus-within:opacity-100">
+                      <CopyAnswer message={message} />
+                      {editable ? (
+                        <IconButton size="sm" label={t("ai.agent.fork")} icon={<GitFork size={12} />} onClick={() => void forkSession(i + 1)} />
+                      ) : null}
+                    </div>
+                  ) : null}
                 </div>
               ) : block.type === "thinking" && block.text ? (
                 <details key={j} className="rounded-md bg-hover px-2 py-1 text-xs text-fg-muted">
@@ -510,7 +521,6 @@ function CopyAnswer({ message }: { message: AgentMessage }) {
       size="sm"
       label={t(copied ? "ai.agent.copied" : "ai.agent.copy")}
       icon={copied ? <Check size={12} /> : <Copy size={12} />}
-      className="mt-0.5 -mb-1 -ml-1 self-start opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
       onClick={() => void navigator.clipboard.writeText(text).then(() => setCopied(true))}
     />
   );

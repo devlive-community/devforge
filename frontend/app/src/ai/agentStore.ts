@@ -75,6 +75,8 @@ interface AgentStore {
   sessions: Session[];
   current: number | null;
   messages: AgentMessage[];
+  /** How many of them were taken over from another session. */
+  taken: number;
   steps: Step[];
   /** The task of the run going on, until the session holds it. */
   task: string | null;
@@ -103,6 +105,7 @@ export const useAgent = create<AgentStore>()(() => ({
   sessions: [],
   current: null,
   messages: [],
+  taken: 0,
   steps: [],
   task: null,
   draft: null,
@@ -301,10 +304,10 @@ function routeAfter({ sessions, route }: AgentStore, id: number): AiRoute | null
 
 export async function openSession(id: number | null): Promise<void> {
   if (id === null) {
-    useAgent.setState({ current: null, messages: [], steps: [], task: null, draft: null, queued: [] });
+    useAgent.setState({ current: null, messages: [], taken: 0, steps: [], task: null, draft: null, queued: [] });
     return;
   }
-  const opened = await attempt<{ messages: AgentMessage[]; steps: Step[]; running: boolean }>("aiAgent/open", { id });
+  const opened = await attempt<{ messages: AgentMessage[]; steps: Step[]; running: boolean; taken: number }>("aiAgent/open", { id });
   if (!opened) return;
   seen.add(id);
   useAgent.setState((state) => ({
@@ -312,6 +315,7 @@ export async function openSession(id: number | null): Promise<void> {
     // One just started is not listed yet: it works with what was chosen.
     route: state.current === id ? state.route : routeAfter(state, id),
     messages: opened.messages,
+    taken: opened.taken,
     steps: opened.steps,
     task: opened.running ? (state.current === id && state.task ? state.task : opened.messages.length === 0 || askedOf.has(id) ? taskOf(id) : null) : null,
     draft: opened.running && state.current === id ? state.draft : null,
@@ -322,6 +326,16 @@ export async function openSession(id: number | null): Promise<void> {
         : [...state.running, id]
       : state.running.filter((r) => r !== id),
   }));
+}
+
+/** Goes on in another session with the first `message` messages of the one shown, which stays. */
+export async function forkSession(message: number): Promise<boolean> {
+  const made = await attempt<{ session: number }>("aiAgent/fork", { session: useAgent.getState().current, message });
+  if (!made) return false;
+  // Listed first, so that its model is known.
+  await refreshSessions();
+  await openSession(made.session);
+  return true;
 }
 
 /** Chooses `mode`; one the settings keep off opens the page that allows it. */

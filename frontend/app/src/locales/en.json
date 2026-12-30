@@ -2724,6 +2724,7 @@
         "total": "Session: {input} in, {output} out",
         "cached": "{count} of the session’s input tokens came from the service’s cache"
       },
+      "fork": "Go on from here in a new session",
       "edit": {
         "title": "Edit message",
         "text": "Changed message",
