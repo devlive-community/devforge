@@ -8,6 +8,7 @@ mod inline_tests;
 mod layer_deps;
 mod plugin_independence;
 mod plugin_texts;
+mod server_told;
 
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -88,6 +89,7 @@ pub fn scan_repository() -> Result<Vec<Violation>, String> {
     violations.extend(forbidden_words::check(&files));
     violations.extend(plugin_independence::check(&files));
     violations.extend(plugin_texts::check(&files));
+    violations.extend(server_told::check(&files));
     violations.extend(layer_deps::check(&root)?);
     Ok(violations)
 }
