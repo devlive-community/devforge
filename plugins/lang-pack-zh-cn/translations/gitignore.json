@@ -15,8 +15,5 @@
   "template.dart": ".gitignore：Dart、Flutter",
   "template.android": ".gitignore：Android",
   "template.terraform": ".gitignore：Terraform",
-  "template.system": ".gitignore：系统与编辑器",
-  "template.edit": "编辑模板…",
-  "settings.templates": "模板",
-  "settings.templates.hint": "显示在项目视图的“新建 > .gitignore”中。可以修改，也可以添加自己的模板。文件已存在时，只会加入其中缺少的行。"
+  "template.system": ".gitignore：系统与编辑器"
 }

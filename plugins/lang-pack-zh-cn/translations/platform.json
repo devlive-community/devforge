@@ -1128,6 +1128,7 @@
     "zoomIn": "放大界面",
     "zoomOut": "缩小界面",
     "zoomReset": "恢复界面大小",
+    "editPluginTemplates": "编辑模板…",
     "editFileTemplates": "编辑文件模板…"
   },
   "appMenu": {
@@ -1376,6 +1377,8 @@
       },
       "files": "自定义文件类型",
       "filesHint": "显示在项目视图的“新建”中。文件名可以包含 $NAME$，新建时会询问；不包含时文件名固定不变。文本中 $NAME$ 是输入的名称，$PACKAGE$ 是包名，$FOLDER$ 是所在文件夹的名称，$DATE$ 是今天的日期，$END$ 是光标位置，$$ 是美元符号。",
+      "ofPlugin": "新建文件的模板",
+      "ofPluginHint": "显示在项目视图的“新建”菜单中。可以修改插件自带的模板，也可以添加自己的。只保存你改动的部分，所以插件以后新增的模板也会出现。",
       "addFile": "新建文件类型",
       "removeFile": "移除文件类型",
       "fileTitle": "菜单中的名称",

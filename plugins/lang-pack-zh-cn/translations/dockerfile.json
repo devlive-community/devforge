@@ -10,6 +10,5 @@
   "template.dockerfile": "Dockerfile",
   "template.compose": "Docker Compose 文件",
   "template.devcontainer": "Dev Container 配置",
-  "template.dockerignore": ".dockerignore",
-  "template.group": "Docker"
+  "template.dockerignore": ".dockerignore"
 }
