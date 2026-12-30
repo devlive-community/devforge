@@ -6,6 +6,7 @@ module DevforgeDebugger
   PORT = ENV['DEVFORGE_RUBY_PORT'].to_i
   FLAG = ENV['DEVFORGE_RUBY_FLAG'].to_s
   MOST = 1000
+  WINDOWS = RUBY_PLATFORM.match?(/mingw|mswin/)
 
   # A method or block of the project's that runs, with its variables.
   Entry = Struct.new(:kind, :name, :path, :line, :binding)
@@ -107,12 +108,21 @@ module DevforgeDebugger
 
     # ---- Files and breakpoints ----
 
-    # By its bytes: without a locale Ruby takes a path with other signs for broken.
+    # By its bytes: without a locale Ruby takes a path with other signs for broken. On Windows
+    # one file has many: with either slash, in any case, and with `\\?\` before it.
     def full(path)
       @names[path] ||= begin
-        whole = File.expand_path(path)
-        (File.exist?(whole) ? File.realpath(whole) : whole).b
+        whole = File.expand_path(WINDOWS ? path.sub(%r{\A[\\/]{2}\?[\\/]}, '') : path)
+        whole = File.realpath(whole) if File.exist?(whole)
+        whole = whole.encode('UTF-8', invalid: :replace, undef: :replace).downcase if WINDOWS
+        whole.b
       end
+    end
+
+    # The path of `file` as the IDE writes it.
+    def written(file)
+      whole = File.expand_path(file)
+      WINDOWS ? whole.tr('/', '\\') : whole
     end
 
     def libraries
@@ -390,7 +400,7 @@ module DevforgeDebugger
             when 'stack'
               frames.each_with_index.map do |frame, at|
                 file = frame.path unless frame.path.start_with?('<', '(') || frame.path == '-e'
-                { id: at + 1, name: frame.name, line: frame.line, column: 1, path: file && File.expand_path(file), source: frame.path }
+                { id: at + 1, name: frame.name, line: frame.line, column: 1, path: file && written(file), source: frame.path }
               end
             when 'scopes' then scopes(frames[said[2].to_i - 1])
             when 'variables' then variables(@references[said[2].to_i - 1])

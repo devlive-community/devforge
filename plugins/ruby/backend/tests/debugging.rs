@@ -3,11 +3,16 @@
 use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::sync::mpsc::{Receiver, channel};
+use std::time::Duration;
 
 use devforge_dap_bridge::wire::{read_message, write_message};
 use serde_json::{Value, json};
 
 const PLUGIN: &str = env!("CARGO_BIN_EXE_devforge-ruby");
+
+/// How long the adapter may say nothing: a test that waits for ever tells nobody why.
+const PATIENCE: Duration = Duration::from_secs(60);
 
 const PROGRAM: &str = r#"class Order
   attr_reader :lines
@@ -44,15 +49,15 @@ struct Session {
     output: BufReader<ChildStdout>,
     adapter: Child,
     input: ChildStdin,
-    hears: BufReader<ChildStdout>,
+    hears: Receiver<Value>,
     asked: u64,
 }
 
 impl Session {
     fn until(&mut self, wanted: impl Fn(&Value) -> bool) -> Value {
         loop {
-            let message = read_message(&mut self.hears).expect("message");
-            let message = message.expect("the adapter ended");
+            let message = self.hears.recv_timeout(PATIENCE);
+            let message = message.expect("the adapter ended or said nothing");
             if wanted(&message) {
                 return message;
             }
@@ -106,6 +111,7 @@ impl Session {
         self.ask("disconnect", json!({}));
         let mut output = String::new();
         self.output.read_to_string(&mut output).expect("output");
+        let output = output.replace("\r\n", "\n");
         assert!(self.program.wait().expect("program").success(), "{output}");
         self.adapter.wait().expect("adapter");
         output
@@ -145,11 +151,20 @@ fn start(ruby: &Path, dir: &Path, file: &Path, init: Option<&str>) -> Session {
         .stdout(Stdio::piped())
         .spawn()
         .expect("adapter");
+    let mut said = BufReader::new(adapter.stdout.take().expect("stdout"));
+    let (tell, hears) = channel();
+    std::thread::spawn(move || {
+        while let Ok(Some(message)) = read_message(&mut said) {
+            if tell.send(message).is_err() {
+                break;
+            }
+        }
+    });
     let mut session = Session {
         output: BufReader::new(program.stdout.take().expect("stdout")),
         program,
         input: adapter.stdin.take().expect("stdin"),
-        hears: BufReader::new(adapter.stdout.take().expect("stdout")),
+        hears,
         adapter,
         asked: 0,
     };
@@ -170,7 +185,7 @@ fn rubies() -> Vec<PathBuf> {
 fn project(dir: &Path) -> PathBuf {
     let folder = dir.join("it's a 100% [ü]");
     std::fs::create_dir_all(&folder).expect("folder");
-    folder.canonicalize().expect("folder")
+    devforge_base::path::canonical(&folder).expect("folder")
 }
 
 #[test]
@@ -279,7 +294,7 @@ fn a_running_program_takes_changes_and_logs() {
         // An option of the user's own still counts.
         let mut s = start(&ruby, &dir, &file, Some("-rset"));
         s.ask("configurationDone", Value::Null);
-        std::thread::sleep(std::time::Duration::from_millis(200));
+        std::thread::sleep(Duration::from_millis(200));
         s.ask("pause", json!({ "threadId": 1 }));
         assert_eq!(s.stopped().0, "pause");
         s.ask("continue", json!({ "threadId": 1 }));
@@ -311,7 +326,7 @@ fn a_program_runs_on_without_the_ide() {
         s.ask("disconnect", json!({}));
         let mut output = String::new();
         s.output.read_to_string(&mut output).expect("output");
-        assert_eq!(output, "2\n");
+        assert_eq!(output.trim_end(), "2");
         assert!(s.program.wait().expect("program").success());
     }
 }
