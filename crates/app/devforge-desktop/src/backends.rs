@@ -261,7 +261,14 @@ impl BackendEvents {
             places.push(at);
         }
         if !open.is_empty() {
-            let answers = consent.ask(plugin, open, &CancellationToken::new())?;
+            let waiting = |names: &str| {
+                if let Some(task) = params["task"].as_str() {
+                    let asking = crate::downloads::ASKING;
+                    self.tasks
+                        .say(plugin, task, asking, &[("name", names.into())]);
+                }
+            };
+            let answers = consent.ask(plugin, open, &CancellationToken::new(), &waiting)?;
             for (at, answer) in places.into_iter().zip(answers) {
                 allowed[at] = answer;
             }

@@ -996,6 +996,8 @@ impl Core {
         });
         let notices = Arc::new(Notices::new(Arc::clone(&windows)));
         notices.set_plugins(Arc::downgrade(&plugins));
+        let asked_shell = Arc::clone(projects.shell());
+        notices.set_projects(move |window| asked_shell.project_of(window));
         let (weak_plugins, kept_notices) = (Arc::downgrade(&plugins), Arc::downgrade(&notices));
         plugins.observe(move || {
             if let (Some(plugins), Some(notices)) = (weak_plugins.upgrade(), kept_notices.upgrade())

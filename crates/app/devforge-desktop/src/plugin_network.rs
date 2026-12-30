@@ -60,6 +60,7 @@ use serde_json::{Value, json};
 
 use crate::download_consent::{Component as Wanted, DownloadConsent};
 use crate::downloads::Downloads;
+use crate::downloads::{ASKING, LOADED, LOADING, megabytes};
 use crate::sessions::lock;
 use crate::settings::SettingsService;
 use crate::tasks::Tasks;
@@ -231,12 +232,21 @@ impl PluginNetwork {
         if let Some(key) = &key {
             lock(&self.running).insert(key.clone(), token.clone());
         }
+        let say = |text: &str, values: &[(&str, String)]| {
+            if let (Some(tasks), Some(task)) = (&self.tasks, &params.task) {
+                tasks.say(plugin, task, text, values);
+            }
+        };
         let agreed = match &self.consent {
             Some(consent) if !params.asked && !there => {
-                consent.require(plugin, wanted(&params), &token)
+                let waiting = |name: &str| say(ASKING, &[("name", name.into())]);
+                consent.require(plugin, wanted(&params), &token, &waiting)
             }
             _ => Ok(()),
         };
+        if agreed.is_ok() && !there {
+            say(LOADING, &[("url", params.url.clone())]);
+        }
         let mut last = Instant::now() - PROGRESS_EVERY;
         let mut progress = |p: devforge_download::Progress| {
             let (Some(tasks), Some(task)) = (&self.tasks, &params.task) else {
@@ -265,6 +275,9 @@ impl PluginNetwork {
             lock(&self.running).remove(key);
         }
         let downloaded = outcome?;
+        if !there {
+            say(LOADED, &[("size", megabytes(downloaded.size))]);
+        }
         Ok(json!({
             "path": downloaded.path,
             "size": downloaded.size,

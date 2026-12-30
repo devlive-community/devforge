@@ -67,7 +67,11 @@ fn platform_tasks_reach_the_pages() {
     assert!(seen.iter().any(
         |(method, params)| method == CHANGED && params["task"]["state"]["state"] == "succeeded"
     ));
-    assert_eq!(tasks.logs(id, 0).len(), 1);
+    let lines = tasks.logs(id, 0);
+    assert_eq!(lines.len(), 2, "its step is told too: {lines:?}");
+    assert_eq!(lines[0].text, "task.step.scan");
+    assert!(lines[0].message.is_some());
+    assert_eq!(done.last.expect("last").text, "12 files");
 
     tasks.clear(None);
     assert!(tasks.list().is_empty());
@@ -101,13 +105,39 @@ fn a_plugin_runs_reports_and_ends_its_task() {
         "task/log",
         json!({ "key": "build", "level": "warn", "text": "deprecated API" }),
     );
-    let progressed = wait_for(&tasks, |task| task.progress == Some(0.25));
+    // A text of another plugin that works for it.
+    tasks.plugin_notification(
+        &me,
+        "task/log",
+        json!({ "key": "build", "message": true, "text": "waiting.choice",
+                "plugin": "org.example.bridge", "params": { "version": 25 } }),
+    );
+    tasks.say(&me, "build", "tasks.line.asking", &[("name", "jq".into())]);
+    let progressed = wait_for(&tasks, |task| task.log_count == 4);
+    assert_eq!(progressed.progress, Some(0.25));
     assert_eq!(progressed.step.as_deref(), Some("task.compile"));
     tasks.plugin_notification(&me, "task/end", json!({ "key": "build", "error": null }));
     let done = wait_for(&tasks, |task| task.state.is_finished());
     assert!(matches!(done.state, TaskState::Succeeded { .. }));
     assert_eq!(tasks.list().len(), 1);
-    assert_eq!(tasks.logs(done.id, 0)[0].text, "deprecated API");
+    let lines = tasks.logs(done.id, 0);
+    let texts: Vec<&str> = lines.iter().map(|line| line.text.as_str()).collect();
+    let expected = [
+        "task.compile",
+        "deprecated API",
+        "waiting.choice",
+        "tasks.line.asking",
+    ];
+    assert_eq!(texts, expected);
+    assert!(lines[1].message.is_none());
+    let message = lines[2].message.clone().expect("message");
+    assert_eq!(
+        message.plugin.expect("plugin").as_str(),
+        "org.example.bridge"
+    );
+    assert_eq!(message.params["version"], 25);
+    let message = lines[3].message.clone().expect("message");
+    assert_eq!(message.plugin, Some(PluginId::platform()));
 
     // A failure carries the plugin's error.
     tasks.plugin_notification(

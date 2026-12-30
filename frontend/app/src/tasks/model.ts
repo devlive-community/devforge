@@ -30,6 +30,8 @@ export interface TaskInfo {
   startedMs: number | null;
   finishedMs: number | null;
   logCount: number;
+  /** The newest line of its log. */
+  last?: LogLine;
   /** Counts its changes. */
   revision?: number;
 }
@@ -39,6 +41,8 @@ export interface LogLine {
   atMs: number;
   level: "debug" | "info" | "warn" | "error";
   text: string;
+  /** Set for a line in the user's language: `text` is then a text key, of `plugin` or the task's own. */
+  message?: { plugin?: string; params: Record<string, unknown> };
 }
 
 export function isActive(task: TaskInfo): boolean {
@@ -49,14 +53,19 @@ export function isActive(task: TaskInfo): boolean {
 export function upsert(tasks: readonly TaskInfo[], task: TaskInfo): TaskInfo[] {
   const known = tasks.find((other) => other.id === task.id);
   if (known && (known.revision ?? 0) > (task.revision ?? 0)) return [...tasks];
-  return [task, ...tasks.filter((other) => other.id !== task.id)].sort((a, b) => b.id - a.id);
+  return [newest(task, known?.last), ...tasks.filter((other) => other.id !== task.id)].sort((a, b) => b.id - a.id);
+}
+
+/** `task` with `line` as its newest, unless it knows a newer one. */
+export function newest(task: TaskInfo, line: LogLine | undefined): TaskInfo {
+  return line && line.seq > (task.last?.seq ?? -1) ? { ...task, last: line } : task;
 }
 
 /** The tasks `listed` by the core, in the newer state where a notice came before the list. */
 export function relist(known: readonly TaskInfo[], listed: readonly TaskInfo[]): TaskInfo[] {
   return listed.map((task) => {
     const other = known.find((one) => one.id === task.id);
-    return other && (other.revision ?? 0) > (task.revision ?? 0) ? other : task;
+    return other && (other.revision ?? 0) > (task.revision ?? 0) ? other : newest(task, other?.last);
   });
 }
 

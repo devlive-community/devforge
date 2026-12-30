@@ -2147,7 +2147,13 @@
     "progress": "进度",
     "step": "当前步骤",
     "log": "日志",
-    "noLog": "暂无日志"
+    "noLog": "没有日志",
+    "noLogYet": "还没有日志",
+    "line": {
+      "asking": "等待你确认：是否允许下载 {name}？",
+      "downloading": "正在下载 {url}",
+      "downloaded": "已下载 {size}"
+    }
   },
   "openWith": {
     "title": "打开 {name}",
@@ -2426,6 +2432,7 @@
   "index": {
     "task": "正在索引 {project}",
     "indexing": "正在索引… {percent}%",
+    "scanned": "找到 {count} 个文件",
     "paused": "索引已暂停",
     "pause": "暂停索引；依赖索引的功能会一直不完整",
     "resume": "继续索引"

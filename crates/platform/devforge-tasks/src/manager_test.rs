@@ -45,8 +45,17 @@ fn runs_work_with_progress_logs_and_events() {
     );
     assert_eq!(info.progress, Some(1.0));
     assert_eq!(info.step.as_deref(), Some("task.step.resolve"));
-    assert_eq!(manager.logs(id, 1).len(), 1);
-    assert_eq!(manager.logs(id, 0)[0].text, "resolved 12 dependencies");
+    let lines = manager.logs(id, 0);
+    let texts: Vec<&str> = lines.iter().map(|line| line.text.as_str()).collect();
+    let expected = [
+        "task.step.resolve",
+        "resolved 12 dependencies",
+        "missing sources for slf4j",
+    ];
+    assert_eq!(texts, expected, "each step is told too");
+    assert!(lines[0].message.is_some() && lines[1].message.is_none());
+    assert_eq!(manager.logs(id, 1).len(), 2);
+    assert_eq!(info.last, lines.last().cloned());
 
     let events = events.lock().expect("lock");
     let states: Vec<_> = events

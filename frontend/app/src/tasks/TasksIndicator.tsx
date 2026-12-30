@@ -24,6 +24,10 @@ function useTicking(on: boolean): number {
 
 const title = (task: TaskInfo) => pluginText(task.spec.plugin, task.spec.title, task.spec.params);
 
+/** A line of `task`'s log as the user reads it. */
+const lineText = (task: TaskInfo, line: LogLine) =>
+  line.message ? pluginText(line.message.plugin ?? task.spec.plugin, line.text, line.message.params) : line.text;
+
 function StateIcon({ task }: { task: TaskInfo }) {
   switch (task.state.state) {
     case "queued":
@@ -90,6 +94,12 @@ function TaskRow({ task, now }: { task: TaskInfo; now: number }) {
       >
         {detail}
       </p>
+      {/* What it does right now, unless the step says it already. */}
+      {active && task.last && lineText(task, task.last) !== detail && (
+        <p className={cn("mt-0.5 truncate pl-5 text-xs", task.last.level === "error" ? "text-danger" : "text-fg-subtle")}>
+          {lineText(task, task.last)}
+        </p>
+      )}
       {active && <Progress value={task.state.state === "running" ? task.progress : null} label={title(task)} className="mt-1.5 ml-5 w-auto" />}
       {log && <TaskDetails task={task} log={log} />}
     </li>
@@ -125,7 +135,7 @@ function TaskDetails({ task, log }: { task: TaskInfo; log: LogLine[] }) {
       </dl>
       <div className="text-xs text-fg-subtle">{t("tasks.log")}</div>
       {log.length === 0 ? (
-        <p className="text-xs text-fg-muted">{t("tasks.noLog")}</p>
+        <p className="text-xs text-fg-muted">{t(isActive(task) ? "tasks.noLogYet" : "tasks.noLog")}</p>
       ) : (
         <pre
           ref={box}
@@ -134,11 +144,11 @@ function TaskDetails({ task, log }: { task: TaskInfo; log: LogLine[] }) {
             following.current = node.scrollHeight - node.scrollTop - node.clientHeight < 8;
           }}
           data-selectable
-          className="max-h-40 overflow-auto rounded-control bg-surface-2 p-2 font-mono text-[11px] leading-relaxed whitespace-pre-wrap text-fg-muted"
+          className="max-h-40 overflow-auto rounded-control bg-surface-2 p-2 font-mono text-[11px] leading-relaxed wrap-anywhere whitespace-pre-wrap text-fg-muted"
         >
           {log.map((line) => (
             <div key={line.seq} className={cn(line.level === "error" && "text-danger", line.level === "warn" && "text-warning")}>
-              {line.text}
+              {lineText(task, line)}
             </div>
           ))}
         </pre>

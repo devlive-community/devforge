@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { appendLog, duration, relist, summary, upsert, type TaskInfo } from "./model.ts";
+import { appendLog, duration, newest, relist, summary, upsert, type TaskInfo } from "./model.ts";
 
 const task = (id: number, state: TaskInfo["state"]["state"], progress: number | null = null): TaskInfo => ({
   id,
@@ -59,4 +59,11 @@ test("news that comes late does not bring a finished task back", () => {
   assert.equal(upsert([done], late)[0]?.state.state, "succeeded");
   assert.equal(relist([done], [late])[0]?.state.state, "succeeded");
   assert.equal(upsert([late], done)[0]?.state.state, "succeeded");
+});
+
+test("keeps the newest line of a task whatever comes first", () => {
+  const line = (seq: number) => ({ seq, atMs: 0, level: "info" as const, text: String(seq) });
+  const running = newest(task(1, "running"), line(4));
+  assert.equal(newest(running, line(3)).last?.seq, 4);
+  assert.equal(upsert([running], { ...task(1, "running", 0.5), revision: 9, last: line(2) })[0]?.last?.seq, 4);
 });

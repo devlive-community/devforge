@@ -166,15 +166,17 @@ impl DownloadConsent {
         }
     }
 
-    /// Fails unless the user lets `plugin` download `component`; waits for their answer.
+    /// Fails unless the user lets `plugin` download `component`; waits for their answer,
+    /// with `waiting` told what is asked about.
     pub fn require(
         &self,
         plugin: &PluginId,
         component: Component,
         cancel: &CancellationToken,
+        waiting: &dyn Fn(&str),
     ) -> Result<()> {
         let name = component.name.clone();
-        if self.ask(plugin, vec![component], cancel)? == [true] {
+        if self.ask(plugin, vec![component], cancel, waiting)? == [true] {
             return Ok(());
         }
         let code = if self.policy() == Policy::Never {
@@ -185,14 +187,17 @@ impl DownloadConsent {
         Err(Error::new(code).with("name", name))
     }
 
-    /// Which of `components` `plugin` may download; waits for the user's answer.
+    /// Which of `components` `plugin` may download; waits for the user's answer, with
+    /// `waiting` told what is asked about.
     pub fn ask(
         &self,
         plugin: &PluginId,
         components: Vec<Component>,
         cancel: &CancellationToken,
+        waiting: &dyn Fn(&str),
     ) -> Result<Vec<bool>> {
         let began = Instant::now();
+        let mut told = false;
         let mut state = lock(&self.state);
         for component in components.iter().filter(|component| component.wanted) {
             for url in &component.urls {
@@ -237,6 +242,10 @@ impl DownloadConsent {
                     }
                 }
                 return stop;
+            }
+            if !std::mem::replace(&mut told, true) {
+                let names: Vec<&str> = components.iter().map(|one| one.name.as_str()).collect();
+                waiting(&names.join(", "));
             }
             if asked.is_none() {
                 // What another question already asks about is answered with it.

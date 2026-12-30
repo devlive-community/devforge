@@ -133,6 +133,22 @@ fn is_http(url: &str) -> bool {
     url.starts_with("https://") || url.starts_with("http://")
 }
 
+/// What the log of a task tells of what is downloaded for it.
+pub(crate) const ASKING: &str = "tasks.line.asking";
+pub(crate) const LOADING: &str = "tasks.line.downloading";
+pub(crate) const LOADED: &str = "tasks.line.downloaded";
+
+/// `bytes` as people read it.
+pub(crate) fn megabytes(bytes: u64) -> String {
+    #[allow(clippy::cast_precision_loss)]
+    let size = bytes as f64;
+    if size < 1_000_000.0 {
+        format!("{:.0} KB", (size / 1_000.0).ceil())
+    } else {
+        format!("{:.1} MB", size / 1_000_000.0)
+    }
+}
+
 #[cfg(test)]
 #[path = "downloads_test.rs"]
 mod tests;

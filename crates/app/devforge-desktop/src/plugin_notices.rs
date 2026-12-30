@@ -5,7 +5,9 @@
 //! (`{window, id, tone?, message, params?, actions?: [{id, label, primary?}]}`); the same `id`
 //! replaces it, and `ui/clearNotice` (`{window, id}`) takes it away. Without `window` the notice
 //! shows in every window, those opened later too, until a button or the close button in any of
-//! them takes it away (or `ui/clearNotice` without `window`). `message` and `label` are
+//! them takes it away (or `ui/clearNotice` without `window`). With `project` in place of
+//! `window` (a project, or anything in it) it shows in the windows of that project, or in all
+//! when no window shows it. `message` and `label` are
 //! keys in the plugin's messages, `params` fill their placeholders. An action with
 //! `settings: <page id>` opens that settings page and leaves the notice where it is.
 //!
@@ -16,7 +18,8 @@
 //! [`DISMISSED_EVENT`] (`{window, id}`). A plugin that stops takes its notices with it.
 
 use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex, Weak};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, OnceLock, Weak};
 
 use devforge_base::{Error, PluginId, Result};
 use devforge_protocol::Router;
@@ -36,6 +39,19 @@ pub const DISMISSED_EVENT: &str = "platform.notice.dismissed";
 pub const MAX_ACTIONS: usize = 3;
 /// Where notices shown in every window are kept.
 const EVERYWHERE: &str = "";
+/// Begins the place where those of a project are kept; no window is called so.
+const PROJECT: &str = "project:";
+
+/// Where a notice is kept: its window, the windows of its project, or all.
+fn place(window: Option<String>, project: Option<&Path>) -> String {
+    match (window, project) {
+        (Some(window), _) => window,
+        (None, Some(project)) => format!("{PROJECT}{}", project.display()),
+        (None, None) => EVERYWHERE.to_string(),
+    }
+}
+
+type ProjectOf = dyn Fn(&str) -> Option<PathBuf> + Send + Sync;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -76,6 +92,9 @@ pub struct Notice {
 struct Shown {
     #[serde(default)]
     window: Option<String>,
+    /// A project, or a folder or file in it.
+    #[serde(default)]
+    project: Option<PathBuf>,
     id: String,
     #[serde(default)]
     tone: Tone,
@@ -90,6 +109,8 @@ struct Shown {
 struct Cleared {
     #[serde(default)]
     window: Option<String>,
+    #[serde(default)]
+    project: Option<PathBuf>,
     id: String,
 }
 
@@ -106,18 +127,28 @@ struct Closed {
     id: String,
 }
 
-#[derive(Debug)]
 pub struct Notices {
     windows: Arc<Windows>,
+    /// The project a window shows.
+    projects: OnceLock<Box<ProjectOf>>,
     /// For telling plugins what the user did; weak, as the plugins hold this.
     plugins: Mutex<Weak<Plugins>>,
     shown: Mutex<BTreeMap<String, Vec<Notice>>>,
+}
+
+impl std::fmt::Debug for Notices {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Notices")
+            .field("shown", &self.shown)
+            .finish_non_exhaustive()
+    }
 }
 
 impl Notices {
     pub fn new(windows: Arc<Windows>) -> Self {
         Self {
             windows,
+            projects: OnceLock::new(),
             plugins: Mutex::new(Weak::new()),
             shown: Mutex::new(BTreeMap::new()),
         }
@@ -127,13 +158,43 @@ impl Notices {
         *lock(&self.plugins) = plugins;
     }
 
+    /// Who tells the project a window shows.
+    pub fn set_projects(&self, projects: impl Fn(&str) -> Option<PathBuf> + Send + Sync + 'static) {
+        let _ = self.projects.set(Box::new(projects));
+    }
+
+    /// Whether `window` shows the project `path` belongs to.
+    fn shows(&self, window: &str, path: &Path) -> bool {
+        let root = self.projects.get().and_then(|of| of(window));
+        root.is_some_and(|root| path.starts_with(root))
+    }
+
+    /// Whether `window` shows what is kept at `place`.
+    fn sees(&self, window: &str, place: &str) -> bool {
+        match place.strip_prefix(PROJECT) {
+            Some(project) => self.shows(window, Path::new(project)),
+            None => place == window || place == EVERYWHERE,
+        }
+    }
+
+    /// `project`, if a window shows it. What belongs to none (a class in a library, say) is
+    /// asked in all: whoever asks waits for an answer. Later, a window of another project that
+    /// is left over does not get the question.
+    fn shown_project(&self, project: Option<PathBuf>) -> Option<PathBuf> {
+        let shown = |path: &PathBuf| self.windows.labels().iter().any(|w| self.shows(w, path));
+        project.filter(shown)
+    }
+
     /// Handles `ui/notice` and `ui/clearNotice` from `plugin`'s code; other methods are not
     /// its business and return false.
     pub fn plugin_notification(&self, plugin: &PluginId, method: &str, params: Value) -> bool {
         let outcome = match method {
             "ui/notice" => self.show(plugin, params),
             "ui/clearNotice" => from_value::<Cleared>(params).map(|c| {
-                self.remove(c.window.as_deref().unwrap_or(EVERYWHERE), plugin, &c.id);
+                if c.window.is_none() && c.project.is_some() {
+                    self.remove(EVERYWHERE, plugin, &c.id);
+                }
+                self.remove(&place(c.window, c.project.as_deref()), plugin, &c.id);
             }),
             _ => return false,
         };
@@ -156,7 +217,7 @@ impl Notices {
             params: shown.params,
             actions: shown.actions,
         };
-        let window = shown.window.unwrap_or_default();
+        let window = place(shown.window, self.shown_project(shown.project).as_deref());
         {
             let mut all = lock(&self.shown);
             let list = all.entry(window.clone()).or_default();
@@ -192,37 +253,43 @@ impl Notices {
     /// The notices of `window`, those shown in every window first, oldest first.
     pub fn list(&self, window: &str) -> Vec<Notice> {
         let all = lock(&self.shown);
-        let mut list = all.get(EVERYWHERE).cloned().unwrap_or_default();
-        if window != EVERYWHERE {
-            list.extend(all.get(window).cloned().unwrap_or_default());
+        // Everywhere is the first in order, then projects.
+        let seen = all.iter().filter(|(place, _)| self.sees(window, place));
+        let mut list: Vec<Notice> = Vec::new();
+        // One asked for several folders of the project is one question.
+        for notice in seen.flat_map(|(_, list)| list) {
+            if !list
+                .iter()
+                .any(|n| n.plugin == notice.plugin && n.id == notice.id)
+            {
+                list.push(notice.clone());
+            }
         }
         list
     }
 
-    /// Where `plugin`'s notice `id` seen in `window` is kept: that window, or everywhere.
-    fn holder(&self, window: &str, plugin: &PluginId, id: &str) -> Option<String> {
+    /// The places where `plugin`'s notice `id` seen in `window` is kept.
+    fn holders(&self, window: &str, plugin: &PluginId, id: &str) -> Vec<String> {
         let all = lock(&self.shown);
-        [window, EVERYWHERE].into_iter().find_map(|holder| {
-            all.get(holder)?
-                .iter()
-                .any(|n| &n.plugin == plugin && n.id == id)
-                .then(|| holder.to_string())
-        })
+        let has = |list: &Vec<Notice>| list.iter().any(|n| &n.plugin == plugin && n.id == id);
+        all.iter()
+            .filter(|(place, list)| self.sees(window, place) && has(list))
+            .map(|(place, _)| place.clone())
+            .collect()
     }
 
     /// The user pressed `action` of a notice in `window`.
     pub fn act(&self, window: &str, plugin: &PluginId, id: &str, action: &str) -> Result<()> {
-        let holder = self.holder(window, plugin, id).filter(|holder| {
-            lock(&self.shown).get(holder).is_some_and(|list| {
-                list.iter().any(|n| {
-                    &n.plugin == plugin && n.id == id && n.actions.iter().any(|a| a.id == action)
-                })
-            })
-        });
-        let Some(holder) = holder else {
+        let offered = self
+            .list(window)
+            .into_iter()
+            .any(|n| &n.plugin == plugin && n.id == id && n.actions.iter().any(|a| a.id == action));
+        if !offered {
             return Err(Error::new("notice.not-found").with("id", id));
-        };
-        self.remove(&holder, plugin, id);
+        }
+        for holder in self.holders(window, plugin, id) {
+            self.remove(&holder, plugin, id);
+        }
         self.tell(
             plugin,
             ACTION_EVENT,
@@ -233,9 +300,8 @@ impl Notices {
 
     /// The user closed a notice in `window`.
     pub fn dismiss(&self, window: &str, plugin: &PluginId, id: &str) {
-        if let Some(holder) = self.holder(window, plugin, id)
-            && self.remove(&holder, plugin, id)
-        {
+        let holders = self.holders(window, plugin, id).into_iter();
+        if holders.filter(|at| self.remove(at, plugin, id)).count() > 0 {
             self.tell(
                 plugin,
                 DISMISSED_EVENT,
@@ -274,7 +340,7 @@ impl Notices {
     }
 
     fn changed(&self, window: &str) {
-        if window == EVERYWHERE {
+        if window == EVERYWHERE || window.starts_with(PROJECT) {
             self.windows.notify_all(CHANGED, Value::Null);
         } else {
             self.windows.notify(window, CHANGED, Value::Null);

@@ -2147,7 +2147,13 @@
     "progress": "Progress",
     "step": "Step",
     "log": "Log",
-    "noLog": "Nothing logged yet"
+    "noLog": "Nothing was logged",
+    "noLogYet": "Nothing logged yet",
+    "line": {
+      "asking": "Waiting for your answer: may {name} be downloaded?",
+      "downloading": "Downloading {url}",
+      "downloaded": "Downloaded {size}"
+    }
   },
   "openWith": {
     "title": "Open {name}",
@@ -2426,6 +2432,7 @@
   "index": {
     "task": "Indexing {project}",
     "indexing": "Indexing… {percent}%",
+    "scanned": "{count, plural, one {Found # file} other {Found # files}}",
     "paused": "Indexing paused",
     "pause": "Pause indexing; features that rely on the index stay incomplete",
     "resume": "Resume indexing"

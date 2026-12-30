@@ -176,8 +176,11 @@ fn downloads_stay_inside_the_plugin_data_folder() {
 
 #[test]
 fn a_granted_file_is_downloaded_and_checked() {
-    let net = network(&[]);
+    let tasks = Arc::new(crate::tasks::Tasks::new());
+    let net = network(&[]).with_tasks(Arc::clone(&tasks));
     let p = plugin();
+    let start = json!({ "key": "get", "title": "task.get" });
+    tasks.plugin_notification(&p, "task/start", start);
     let data = tempfile::tempdir().expect("dir");
     let url = server(r#"{"ok":true}"#);
     let host = url
@@ -194,6 +197,7 @@ fn a_granted_file_is_downloaded_and_checked() {
             json!({
                 "url": format!("{url}/f.json"),
                 "path": "cache/f.json",
+                "task": "get",
                 "checksum": { "algorithm": "sha256", "value": sha },
             }),
         )
@@ -204,6 +208,17 @@ fn a_granted_file_is_downloaded_and_checked() {
         r#"{"ok":true}"#
     );
     assert_eq!(done["size"], json!(11));
+    let began = std::time::Instant::now();
+    let texts = loop {
+        let id = tasks.list()[0].id;
+        let lines = tasks.logs(id, 0).into_iter().map(|line| line.text);
+        let texts: Vec<String> = lines.collect();
+        if texts.len() == 2 || began.elapsed().as_secs() > 5 {
+            break texts;
+        }
+        thread::sleep(std::time::Duration::from_millis(10));
+    };
+    assert_eq!(texts, ["tasks.line.downloading", "tasks.line.downloaded"]);
     let wrong = net
         .download(
             &p,

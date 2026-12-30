@@ -102,6 +102,20 @@ pub struct LogLine {
     pub at_ms: i64,
     pub level: LogLevel,
     pub text: String,
+    /// Set for a line in the user's language: `text` is then a translation key.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<LogMessage>,
+}
+
+/// What a line's translation key is looked up with.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LogMessage {
+    /// Whose text it is, when not that of the task's plugin.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plugin: Option<PluginId>,
+    #[serde(default)]
+    pub params: BTreeMap<String, Value>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -118,6 +132,9 @@ pub struct TaskInfo {
     pub started_ms: Option<i64>,
     pub finished_ms: Option<i64>,
     pub log_count: u64,
+    /// The newest line of its log.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last: Option<LogLine>,
     /// Counts its changes, whose notices may arrive out of order.
     #[serde(default)]
     pub revision: u64,
@@ -207,17 +224,32 @@ impl TaskContext {
         self.token.check()
     }
 
+    /// How far it got, and the step it is at (a translation key), which its log tells too.
     pub fn progress(&self, fraction: Option<f32>, step: Option<&str>) {
         let fraction = fraction.map(|f| f.clamp(0.0, 1.0));
+        let mut new_step = false;
         self.shared.update(self.id, |info| {
             info.progress = fraction;
             if let Some(step) = step {
+                new_step = info.step.as_deref() != Some(step);
                 info.step = Some(step.to_string());
             }
         });
+        if let Some(step) = step.filter(|_| new_step) {
+            self.say(LogLevel::Info, step, LogMessage::default());
+        }
     }
 
     pub fn log(&self, level: LogLevel, text: impl Into<String>) {
+        self.add(level, text.into(), None);
+    }
+
+    /// Logs a line in the user's language.
+    pub fn say(&self, level: LogLevel, key: &str, message: LogMessage) {
+        self.add(level, key.to_string(), Some(message));
+    }
+
+    fn add(&self, level: LogLevel, text: String, message: Option<LogMessage>) {
         let line = {
             let mut state = self.shared.lock();
             let Some(record) = state.tasks.get_mut(&self.id) else {
@@ -227,9 +259,11 @@ impl TaskContext {
                 seq: record.info.log_count,
                 at_ms: now_ms(),
                 level,
-                text: text.into(),
+                text,
+                message,
             };
             record.info.log_count += 1;
+            record.info.last = Some(line.clone());
             if record.logs.len() == LOG_CAPACITY {
                 record.logs.pop_front();
             }
@@ -298,6 +332,7 @@ impl TaskManager {
                         started_ms: None,
                         finished_ms: None,
                         log_count: 0,
+                        last: None,
                         revision: 0,
                     },
                     logs: VecDeque::new(),

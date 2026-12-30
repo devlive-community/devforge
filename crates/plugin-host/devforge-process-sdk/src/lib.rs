@@ -66,6 +66,7 @@ mod indentation;
 mod jsonrpc;
 mod pool;
 pub mod project_files;
+mod ran;
 pub mod roots;
 mod serial;
 mod serve;
@@ -77,6 +78,7 @@ pub use context::Cx;
 pub use framing::{MAX_FRAME_BYTES, read_frame, write_frame};
 pub use indentation::Indentation;
 pub use jsonrpc::{RpcError, RpcId, RpcMessage};
+pub use ran::Ran;
 pub use serial::SerialPlugin;
 pub use serve::{
     AiAsk, AiComplete, Component, ContextFile, Contribution, DOWNLOAD_TIMEOUT, DownloadRequest,

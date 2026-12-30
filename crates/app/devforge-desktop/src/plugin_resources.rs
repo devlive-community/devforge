@@ -35,6 +35,7 @@ use serde_json::{Value, json};
 
 use crate::download_consent::{Component, DownloadConsent};
 use crate::downloads::Downloads;
+use crate::downloads::{ASKING, LOADED, LOADING, megabytes};
 use crate::sessions::lock;
 use crate::settings::SettingsService;
 use crate::tasks::Tasks;
@@ -162,7 +163,15 @@ impl PluginResources {
         };
         let agreed = match &self.consent {
             Some(consent) if !self.store.is_present(decl) => {
-                consent.require(caller, describe(decl, params.component), &token)
+                let waiting = |name: &str| {
+                    self.say(
+                        caller,
+                        params.task.as_deref(),
+                        ASKING,
+                        ("name", name.into()),
+                    );
+                };
+                consent.require(caller, describe(decl, params.component), &token, &waiting)
             }
             _ => Ok(()),
         };
@@ -183,6 +192,12 @@ impl PluginResources {
             .and_then(|()| self.store.collect_garbage());
         if let Err(error) = outcome {
             tracing::warn!(%plugin, %error, "a plugin's resources were not let go");
+        }
+    }
+
+    fn say(&self, plugin: &PluginId, task: Option<&str>, text: &str, value: (&str, String)) {
+        if let (Some(tasks), Some(task)) = (&self.tasks, task) {
+            tasks.say(plugin, task, text, &[value]);
         }
     }
 
@@ -255,11 +270,14 @@ impl Fetcher for DownloadFetcher<'_> {
                 .map(|total| (p.downloaded as f64 / total as f64).min(1.0) as f32);
             self.resources.progress(self.plugin, task, fraction);
         };
+        let say = |text, value| self.resources.say(self.plugin, self.task, text, value);
+        say(LOADING, ("url", url.to_string()));
         let outcome = std::fs::create_dir_all(self.resources.store.root())
             .map_err(|e| Error::new("plugin.resource.io").with("reason", e.to_string()))
             .and_then(|()| self.resources.downloads.downloader())
             .and_then(|downloader| downloader.download(&request, cancel, &mut progress))
             .and_then(|downloaded| {
+                say(LOADED, ("size", megabytes(downloaded.size)));
                 let mut input = File::open(&downloaded.path)
                     .map_err(|e| Error::new("plugin.resource.io").with("reason", e.to_string()))?;
                 io::copy(&mut input, out)

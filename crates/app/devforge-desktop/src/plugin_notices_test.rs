@@ -142,3 +142,53 @@ fn a_notice_without_a_window_shows_in_every_window_until_one_takes_it_away() {
     notices.plugin_notification(&plugin(), "ui/clearNotice", json!({"id": "x"}));
     assert_eq!(ids("w1"), ["jdk"]);
 }
+
+#[test]
+fn a_question_about_a_project_is_only_asked_in_its_windows() {
+    let (notices, page) = fixture();
+    let (_other, core) = in_proc_pair();
+    notices.windows.register("w2", core);
+    notices.set_projects(|window| match window {
+        "w1" | "w3" => Some("/code/shop".into()),
+        "w2" => Some("/code/site".into()),
+        _ => None,
+    });
+    let about = |project: &str| {
+        let mut asked = notice("runtime", "notice.runtime");
+        let fields = asked.as_object_mut().expect("object");
+        fields.remove("window");
+        fields.insert("project".into(), json!(project));
+        asked
+    };
+    let count = |window: &str| notices.list(window).len();
+    notices.plugin_notification(&plugin(), "ui/notice", about("/code/shop/android"));
+    notices.plugin_notification(&plugin(), "ui/notice", about("/code/shop/server"));
+    assert_eq!(changes(&page), 2);
+    assert_eq!(
+        (count("w1"), count("w2")),
+        (1, 0),
+        "once, and not elsewhere"
+    );
+    assert_eq!(count("w3"), 1, "a window opened later sees it too");
+    assert!(notices.act("w2", &plugin(), "runtime", "download").is_err());
+    notices
+        .act("w1", &plugin(), "runtime", "download")
+        .expect("pressed");
+    assert_eq!(count("w1"), 0);
+
+    // With its window gone, the question does not move to another project's.
+    notices.plugin_notification(&plugin(), "ui/notice", about("/code/shop"));
+    notices.windows.remove("w1");
+    notices.window_closed("w1");
+    assert_eq!((count("w2"), count("w1")), (0, 1));
+    let clear = json!({ "id": "runtime", "project": "/code/shop" });
+    notices.plugin_notification(&plugin(), "ui/clearNotice", clear);
+    assert_eq!(count("w1"), 0);
+
+    // A library belongs to no project.
+    notices.plugin_notification(&plugin(), "ui/notice", about("/libs/a.jar"));
+    assert_eq!(count("w2"), 1);
+    let clear = json!({ "id": "runtime", "project": "/libs/a.jar" });
+    notices.plugin_notification(&plugin(), "ui/clearNotice", clear);
+    assert_eq!(count("w2"), 0);
+}

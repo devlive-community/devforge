@@ -56,7 +56,7 @@ impl Fixture {
         let (send, receive) = channel();
         let (consent, cancel) = (Arc::clone(&self.consent), cancel.clone());
         std::thread::spawn(move || {
-            let _ = send.send(consent.ask(&plugin(), components, &cancel));
+            let _ = send.send(consent.ask(&plugin(), components, &cancel, &|_| {}));
         });
         receive
     }
@@ -133,7 +133,7 @@ fn what_was_declined_is_asked_about_again_when_the_user_wants_it() {
     assert_eq!(f.told(), json!([]));
     let refused = f
         .consent
-        .require(&plugin(), component("debugger", false), &never);
+        .require(&plugin(), component("debugger", false), &never, &|_| {});
     let error = refused.expect_err("declined");
     assert_eq!(error.code(), "download.declined");
 
@@ -160,14 +160,18 @@ fn the_setting_answers_for_the_user() {
             .expect("set");
     };
     set("never");
-    let refused = f.consent.require(&plugin(), component("a", true), &never);
+    let refused = f
+        .consent
+        .require(&plugin(), component("a", true), &never, &|_| {});
     assert_eq!(refused.expect_err("never").code(), "download.not-allowed");
     set("ask");
     let asked = f.ask(vec![component("a", true)], &never);
     f.answer(&f.told()[0], &[true], true);
     assert_eq!(answered(&asked).expect("allowed"), [true]);
     assert_eq!(f.settings.settings().get(DOWNLOADS), Some(json!("always")));
-    let other = f.consent.require(&plugin(), component("b", false), &never);
+    let other = f
+        .consent
+        .require(&plugin(), component("b", false), &never, &|_| {});
     other.expect("always");
 }
 
@@ -189,6 +193,7 @@ fn nobody_is_asked_without_a_window() {
     let settings = Arc::new(SettingsService::new(&platform, None).expect("settings"));
     let consent =
         DownloadConsent::new(settings, Arc::default()).without_window(Duration::from_millis(50));
-    let refused = consent.require(&plugin(), component("a", true), &CancellationToken::new());
+    let cancel = CancellationToken::new();
+    let refused = consent.require(&plugin(), component("a", true), &cancel, &|_| {});
     assert_eq!(refused.expect_err("no window").code(), "download.unasked");
 }

@@ -14,6 +14,11 @@
 //! leaves its tasks failed with `task.plugin-stopped`. A task started `retryable` that failed
 //! can be started again (`tasks/retry {id}`): it leaves the panel and the plugin gets the
 //! event `platform.task.retry` (`{key}`), to do the work again under the same key.
+//!
+//! A task never works in silence: each new step is a line of its log, and so is each download
+//! made for it (see plugin_network.rs and plugin_resources.rs). A plugin's line is as it is, or
+//! with `message: true` one of its texts (`text` is the key, `params` its parameters; `plugin`
+//! names another plugin whose text it is).
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -24,7 +29,9 @@ use std::time::Duration;
 use devforge_base::{Error, PluginId, Result};
 use devforge_ext::{MessageBus, Scope};
 use devforge_protocol::{Endpoint, Router};
-use devforge_tasks::{LogLevel, TASK_EVENTS, TaskEvent, TaskId, TaskInfo, TaskManager, TaskSpec};
+use devforge_tasks::{
+    LogLevel, LogMessage, TASK_EVENTS, TaskEvent, TaskId, TaskInfo, TaskManager, TaskSpec,
+};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -56,6 +63,7 @@ enum Remote {
     Log {
         level: LogLevel,
         text: String,
+        message: Option<LogMessage>,
     },
     End(Result<Value>),
 }
@@ -102,6 +110,13 @@ struct LogParams {
     #[serde(default = "info")]
     level: LogLevel,
     text: String,
+    /// Whether `text` is a text key, of `plugin` or the plugin itself.
+    #[serde(default)]
+    message: bool,
+    #[serde(default)]
+    plugin: Option<PluginId>,
+    #[serde(default)]
+    params: Option<BTreeMap<String, Value>>,
 }
 
 fn info() -> LogLevel {
@@ -315,7 +330,14 @@ impl Tasks {
                     Ok(Remote::Progress { fraction, step }) => {
                         context.progress(fraction, step.as_deref());
                     }
-                    Ok(Remote::Log { level, text }) => context.log(level, text),
+                    Ok(Remote::Log {
+                        level,
+                        text,
+                        message,
+                    }) => match message {
+                        Some(message) => context.say(level, &text, message),
+                        None => context.log(level, text),
+                    },
                     Ok(Remote::End(outcome)) => break outcome,
                     Err(RecvTimeoutError::Timeout) if context.token().is_cancelled() => {
                         if let Some(hook) = hook.get() {
@@ -363,6 +385,23 @@ impl Tasks {
         }
     }
 
+    /// Logs the platform's text `text` in `plugin`'s task `key`.
+    pub fn say(&self, plugin: &PluginId, key: &str, text: &str, params: &[(&str, String)]) {
+        let params = params
+            .iter()
+            .map(|(name, value)| ((*name).to_string(), json!(value)))
+            .collect();
+        let line = Remote::Log {
+            level: LogLevel::Info,
+            text: text.to_string(),
+            message: Some(LogMessage {
+                plugin: Some(PluginId::platform()),
+                params,
+            }),
+        };
+        self.tell(plugin, key, line);
+    }
+
     /// Handles a plugin's `task/*` notification; `false` if `method` is not one.
     pub fn plugin_notification(&self, plugin: &PluginId, method: &str, params: Value) -> bool {
         let handled: Result<()> = match method {
@@ -385,6 +424,10 @@ impl Tasks {
                     Remote::Log {
                         level: p.level,
                         text: p.text,
+                        message: p.message.then(|| LogMessage {
+                            plugin: p.plugin,
+                            params: p.params.unwrap_or_default(),
+                        }),
                     },
                 );
             }),

@@ -10,6 +10,6 @@ mod manager;
 
 pub use history::{HistoryEntry, TaskHistory};
 pub use manager::{
-    LogLevel, LogLine, TASK_EVENTS, TaskContext, TaskEvent, TaskId, TaskInfo, TaskManager,
-    TaskSpec, TaskState,
+    LogLevel, LogLine, LogMessage, TASK_EVENTS, TaskContext, TaskEvent, TaskId, TaskInfo,
+    TaskManager, TaskSpec, TaskState,
 };

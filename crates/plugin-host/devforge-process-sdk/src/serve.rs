@@ -16,6 +16,7 @@ use crate::context::{Call, Cx, Handling, Open, current_cancelled};
 use crate::framing::{read_frame, write_frame};
 use crate::jsonrpc::{RpcError, RpcId, RpcMessage};
 use crate::pool::{Blocked, Job, Lanes, Pool};
+use crate::ran::Ran;
 use crate::serial::{Locked, SerialPlugin};
 
 /// Where a call from the plugin's UI comes from.
@@ -1074,6 +1075,69 @@ impl Host {
         self.notify("ui/notice", notice)
     }
 
+    /// [`Host::notice`] in the windows of the project that `project`, or a folder or file in it,
+    /// belongs to; in all when no window shows it.
+    pub fn notice_project(&self, project: &std::path::Path, mut notice: Value) -> Result<()> {
+        if let Some(fields) = notice.as_object_mut() {
+            fields.remove("window");
+            fields.insert("project".into(), json!(project));
+        }
+        self.notify("ui/notice", notice)
+    }
+
+    /// Takes the plugin's notice `id` of [`Host::notice_project`] away.
+    pub fn clear_notice_project(&self, project: &std::path::Path, id: &str) -> Result<()> {
+        self.notify("ui/clearNotice", json!({ "project": project, "id": id }))
+    }
+
+    /// Shows what a service of another plugin tells of a call ([`SERVICE_NOTE`], as the JVM
+    /// Bridge plugin's sidecar does) in this plugin's task of the same key; whether it was such
+    /// a note. `$/log` (`{level?, text}`) and `$/say` (`{text, params?}`, a text of the other
+    /// plugin) are lines of its log, `$/progress` (`{text}` or `{done, total}`) tells how far
+    /// it got.
+    pub fn task_note(&self, event: &Value) -> bool {
+        let note = &event["data"];
+        let (Some(key), Some(method)) = (note["key"].as_str(), note["method"].as_str()) else {
+            return false;
+        };
+        let data = &note["data"];
+        let line = |level: &str, text: &str| {
+            let text = text.trim_end();
+            if text.trim().is_empty() {
+                return Ok(());
+            }
+            self.notify(
+                "task/log",
+                json!({ "key": key, "level": level, "text": text }),
+            )
+        };
+        let told = match method {
+            "$/log" => {
+                let level = data["level"]
+                    .as_str()
+                    .filter(|level| ["debug", "info", "warn", "error"].contains(level));
+                line(level.unwrap_or("info"), data["text"].as_str().unwrap_or(""))
+            }
+            "$/say" => self.notify(
+                "task/log",
+                json!({ "key": key, "message": true, "plugin": event["from"],
+                        "text": data["text"], "params": data["params"] }),
+            ),
+            "$/progress" => match (data["done"].as_f64(), data["total"].as_f64()) {
+                (Some(done), Some(total)) if total > 0.0 => self.notify(
+                    "task/progress",
+                    json!({ "key": key, "fraction": done / total }),
+                ),
+                _ => line("info", data["text"].as_str().unwrap_or("")),
+            },
+            _ => return false,
+        };
+        if let Err(error) = told {
+            eprintln!("the task {key} was not told of its work: {error}");
+        }
+        true
+    }
+
     /// Takes the plugin's notice `id` shown in every window away.
     pub fn clear_notice_everywhere(&self, id: &str) -> Result<()> {
         self.notify("ui/clearNotice", json!({ "id": id }))
@@ -1203,6 +1267,26 @@ impl Task {
             "task/log",
             json!({ "key": self.key, "level": level, "text": text }),
         )
+    }
+
+    /// A line of its log in the user's language: the plugin's text `text` with `params`.
+    pub fn say(&self, text: &str, params: Value) -> Result<()> {
+        self.host.notify(
+            "task/log",
+            json!({ "key": self.key, "message": true, "text": text, "params": params }),
+        )
+    }
+
+    /// Runs `command` as the task's work, with what it prints in the log as it comes. `started`
+    /// gets the running program, which ends early when it is killed.
+    pub fn run(
+        &self,
+        command: &mut std::process::Command,
+        started: impl FnOnce(Arc<Mutex<std::process::Child>>),
+    ) -> std::io::Result<Ran> {
+        crate::ran::run(command, started, &|text| {
+            let _ = self.log("info", text);
+        })
     }
 
     pub fn succeed(mut self) -> Result<()> {

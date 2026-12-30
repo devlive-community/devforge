@@ -19,7 +19,7 @@ use std::time::{Duration, Instant};
 use devforge_base::{Error, PluginId, Result};
 use devforge_index::{FileIndexer, Options, Priority, ProjectIndex, Stamp};
 use devforge_protocol::Router;
-use devforge_tasks::{TaskId, TaskSpec};
+use devforge_tasks::{LogLevel, LogMessage, TaskId, TaskSpec};
 use serde::Serialize;
 use serde_json::{Value, json};
 
@@ -422,6 +422,12 @@ fn work(
         if rescan {
             let open = this.open_paths();
             let files = scan(&project.root, &open);
+            let count = [("count".to_string(), json!(files.len()))].into();
+            let message = LogMessage {
+                plugin: None,
+                params: count,
+            };
+            context.say(LogLevel::Info, "index.scanned", message);
             if let Err(error) = lock(&project.index).sync(files) {
                 break Err(error);
             }

@@ -6,7 +6,7 @@ import { create } from "zustand";
 import { core } from "../dfp.ts";
 import { errorText } from "../errors.ts";
 import { loadNamespaces } from "../i18n.ts";
-import { appendLog, relist, upsert, type LogLine, type TaskInfo } from "./model.ts";
+import { appendLog, newest, relist, upsert, type LogLine, type TaskInfo } from "./model.ts";
 
 interface TasksStore {
   tasks: TaskInfo[];
@@ -30,7 +30,7 @@ async function call<T>(method: string, params: unknown = null): Promise<T | unde
 /** Loads the messages of the plugins running `tasks`, which word their titles and steps. */
 async function loadMessages(tasks: TaskInfo[]): Promise<void> {
   const client = await core();
-  if (client && tasks.length > 0) await loadNamespaces(client, tasks.map((task) => task.spec.plugin));
+  if (client && tasks.length > 0) await loadNamespaces(client, tasks.flatMap((task) => [task.spec.plugin, task.last?.message?.plugin ?? task.spec.plugin]));
 }
 
 let reloads = 0;
@@ -49,6 +49,26 @@ async function reload(): Promise<void> {
   }));
 }
 
+let arrived: { id: number; line: LogLine }[] = [];
+
+async function showArrived(): Promise<void> {
+  const lines = arrived;
+  arrived = [];
+  const client = await core();
+  const plugins = new Set(lines.flatMap(({ line }) => line.message?.plugin ?? []));
+  if (client && plugins.size > 0) await loadNamespaces(client, [...plugins]);
+  useTasks.setState((state) => {
+    const logs = { ...state.logs };
+    const last = new Map<number, LogLine>();
+    for (const { id, line } of lines) {
+      const shown = logs[id];
+      if (shown) logs[id] = appendLog(shown, line);
+      if (line.seq >= (last.get(id)?.seq ?? 0)) last.set(id, line);
+    }
+    return { logs, tasks: state.tasks.map((task) => newest(task, last.get(task.id))) };
+  });
+}
+
 /** Loads the tasks and follows their changes. */
 export async function connectTasks(): Promise<void> {
   const client = await core();
@@ -61,10 +81,9 @@ export async function connectTasks(): Promise<void> {
   });
   client.subscribe("tasks/log", (params) => {
     const { id, line } = params as { id: number; line: LogLine };
-    useTasks.setState((state) => {
-      const shown = state.logs[id];
-      return shown ? { logs: { ...state.logs, [id]: appendLog(shown, line) } } : {};
-    });
+    // A build prints many lines at once: they are shown together.
+    if (arrived.length === 0) setTimeout(() => void showArrived(), 100);
+    arrived.push({ id, line });
   });
   await reload();
 }
@@ -87,6 +106,9 @@ export async function showLog(id: number): Promise<void> {
   useTasks.setState((state) => ({ logs: { ...state.logs, [id]: state.logs[id] ?? [] } }));
   const lines = await call<LogLine[]>("tasks/logs", { id, from: 0 });
   if (!lines) return;
+  const client = await core();
+  const plugins = new Set(lines.flatMap((line) => line.message?.plugin ?? []));
+  if (client && plugins.size > 0) await loadNamespaces(client, [...plugins]);
   useTasks.setState((state) => ({
     logs: { ...state.logs, [id]: lines.reduce(appendLog, state.logs[id] ?? []) },
   }));
