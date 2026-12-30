@@ -115,5 +115,5 @@
   "error.remote-files.deployment": "部署需要填写文件和对方的文件夹",
   "error.remote-files.read-only": "这个连接是只读的",
   "error.remote-files.unknown": "连接已不存在",
-  "error.remote-files.store": "无法保存连接：{reason}"
+  "error.remote-files.store": "无法读取或保存连接：{reason}"
 }

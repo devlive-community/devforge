@@ -101,7 +101,7 @@
   "error.database.script-encoding": "没有运行任何语句：第 {line} 行不是 UTF-8 文本。如果文件来自 mysqldump，请加上 --hex-blob 重新导出，二进制列会写成文本",
   "error.database.script-size": "没有运行任何语句：文件超过 {megabytes} MB",
   "error.database.no-sql": "没有可运行的 SQL",
-  "error.database.store": "无法保存连接：{reason}",
+  "error.database.store": "无法读取或保存连接：{reason}",
   "error.database.unknown": "这个连接已不存在",
   "error.bridge.runtime-undecided": "请先在顶部的提示中选择要使用的 Java，然后重试",
   "error.bridge.sidecar-timeout": "数据库响应超时",
