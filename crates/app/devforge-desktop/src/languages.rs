@@ -10,6 +10,10 @@
 //! escape = "\\"
 //! wordChars = "_$"
 //! tabs = true
+//! product = "Java"
+//! sourceFolders = ["java"]
+//! namedIn = [".java", ".xml"]
+//! importedIn = [".scala"]
 //! ```
 //!
 //! A language names the files that are of it (`extensions`, `filenames`, matched ignoring
@@ -19,7 +23,13 @@
 //! `tabs` is for languages whose lines are indented with tabs whatever the user's editor
 //! settings say, as a makefile's have to be; an editor asks with `language/indentation {path}`
 //! (`{tabs, comments: {line, block}}`: also how comments are written there, or null).
+//!
+//! `product` is shown to the user, as it is. The folders below one called as in `sourceFolders` name
+//! packages. When something of the language with a full name (`a.b.C`) is renamed, the files that
+//! end as in `namedIn` are searched for that name, and those of `importedIn`, which import it, for
+//! the simple one too. `languages/list` answers `{languages: [{id, name, extensions}]}`.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -42,6 +52,27 @@ pub struct LanguageDef {
     pub language: IdLanguage,
     /// Whether its files are indented with tabs.
     pub tabs: bool,
+    /// What the user reads.
+    pub name: String,
+    pub source_folders: Vec<String>,
+    /// The endings of files with full names of it, and of those that import them.
+    pub named_in: Vec<String>,
+    pub imported_in: Vec<String>,
+}
+
+/// The endings of files, without dots, that write full names of any language.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct NameFiles {
+    pub full: BTreeSet<String>,
+    /// Those of `full` that also write the simple name, after an import.
+    pub short: BTreeSet<String>,
+}
+
+/// `id` as a name: with a capital letter.
+fn capital(id: &str) -> String {
+    let mut chars = id.chars();
+    let first = chars.next().map(|c| c.to_uppercase().to_string());
+    first.unwrap_or_default() + chars.as_str()
 }
 
 #[derive(Debug, Deserialize)]
@@ -62,6 +93,13 @@ struct LanguagePayload {
     word_chars: Option<String>,
     #[serde(default)]
     tabs: bool,
+    product: Option<String>,
+    #[serde(default)]
+    source_folders: Vec<String>,
+    #[serde(default)]
+    named_in: Vec<String>,
+    #[serde(default)]
+    imported_in: Vec<String>,
 }
 
 /// The language `plugin` declares in `payload`.
@@ -80,7 +118,8 @@ pub fn language_def(plugin: &PluginId, payload: &Value) -> Result<LanguageDef> {
     if parsed.extensions.is_empty() && parsed.filenames.is_empty() {
         return Err(invalid("no extensions or filenames".into()));
     }
-    if let Some(extension) = parsed.extensions.iter().find(|e| !e.starts_with('.')) {
+    let endings = [&parsed.extensions, &parsed.named_in, &parsed.imported_in];
+    if let Some(extension) = endings.into_iter().flatten().find(|e| !e.starts_with('.')) {
         return Err(invalid(format!(
             "extension {extension} does not start with a dot"
         )));
@@ -115,8 +154,12 @@ pub fn language_def(plugin: &PluginId, payload: &Value) -> Result<LanguageDef> {
     };
     Ok(LanguageDef {
         plugin: plugin.clone(),
+        name: parsed.product.unwrap_or_else(|| capital(&parsed.id)),
         id: parsed.id,
         tabs: parsed.tabs,
+        source_folders: parsed.source_folders,
+        named_in: parsed.named_in,
+        imported_in: parsed.imported_in,
         language: IdLanguage {
             extensions: parsed.extensions,
             filenames: parsed.filenames,
@@ -174,9 +217,60 @@ impl Languages {
     /// The languages, in an order that does not depend on the order plugins started in: by
     /// plugin, then id.
     pub fn languages(&self) -> Vec<IdLanguage> {
+        self.sorted().into_iter().map(|def| def.language).collect()
+    }
+
+    fn sorted(&self) -> Vec<LanguageDef> {
         let mut defs = lock(&self.defs).clone();
         defs.sort_by(|a, b| (a.plugin.as_str(), &a.id).cmp(&(b.plugin.as_str(), &b.id)));
-        defs.into_iter().map(|def| def.language).collect()
+        defs
+    }
+
+    /// The names of folders below which folders name packages.
+    pub fn source_folders(&self) -> BTreeSet<String> {
+        let defs = lock(&self.defs);
+        let folders = defs.iter().flat_map(|def| def.source_folders.iter());
+        folders.cloned().collect()
+    }
+
+    /// The files that write full names.
+    pub fn name_files(&self) -> NameFiles {
+        let ending = |e: &String| e.trim_start_matches('.').to_lowercase();
+        let mut files = NameFiles::default();
+        for def in lock(&self.defs).iter() {
+            files.full.extend(def.named_in.iter().map(ending));
+            files.short.extend(def.imported_in.iter().map(ending));
+        }
+        files.full.extend(files.short.iter().cloned());
+        files
+    }
+
+    /// `text` as a comment of the language of `path`.
+    pub fn comment(&self, path: &Path, text: &str) -> String {
+        match self.comments_at(path) {
+            (Some(line), _) => format!("{line} {text}"),
+            (None, Some((open, close))) => format!("{open} {text} {close}"),
+            (None, None) => format!("// {text}"),
+        }
+    }
+
+    /// Each language once, by name, as `languages/list` answers.
+    fn listed(&self) -> Value {
+        let mut listed: BTreeMap<String, (String, Vec<String>)> = BTreeMap::new();
+        for def in self.sorted() {
+            let (_, extensions) = listed.entry(def.id).or_insert((def.name, Vec::new()));
+            for extension in def.language.extensions {
+                if !extensions.contains(&extension) {
+                    extensions.push(extension);
+                }
+            }
+        }
+        let mut listed: Vec<_> = listed.into_iter().collect();
+        listed.sort_by_key(|(_, (name, _))| name.to_lowercase());
+        let listed = listed.into_iter().map(
+            |(id, (name, extensions))| json!({ "id": id, "name": name, "extensions": extensions }),
+        );
+        json!({ "languages": listed.collect::<Vec<_>>() })
     }
 
     /// Whether the file at `path` is of a language indented with tabs.
@@ -199,13 +293,15 @@ impl Languages {
         (None, None)
     }
 
-    /// Adds `language/indentation` to `router`: what the project's rules say, else the
+    /// Adds `languages/list` and `language/indentation` to `router`: for the latter what the project's rules say, else the
     /// language, else nothing, which leaves it to the user's settings.
     pub fn serve(self: &Arc<Self>, styles: &Arc<FileStyles>, router: &mut Router) -> Result<()> {
         #[derive(Deserialize)]
         struct Args {
             path: PathBuf,
         }
+        let list = Arc::clone(self);
+        router.request("languages/list", move |_params, _context| Ok(list.listed()))?;
         let (this, styles) = (Arc::clone(self), Arc::clone(styles));
         router.request("language/indentation", move |params, _context| {
             let Args { path } = from_value(params)?;

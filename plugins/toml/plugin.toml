@@ -20,6 +20,7 @@ network = ["*.schemastore.org", "raw.githubusercontent.com"]
 
 [[extensions."org.devlive.devforge.platform.language"]]
 id = "toml"
+product = "TOML"
 extensions = [".toml"]
 filenames = ["Cargo.lock", "poetry.lock", "uv.lock", "pdm.lock", "Pipfile"]
 lineComments = ["#"]

@@ -23,6 +23,7 @@ strings = ['"', "'"]
 
 [[extensions."org.devlive.devforge.platform.language"]]
 id = "dotenv"
+product = ".env"
 filenames = [".env", ".env.*"]
 extensions = [".env"]
 lineComments = ["#"]

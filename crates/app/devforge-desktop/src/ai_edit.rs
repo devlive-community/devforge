@@ -17,6 +17,7 @@ use serde_json::{Value, json};
 
 use crate::ai_egress::{Egress, Exchange};
 use crate::ai_paths::kept_home;
+use crate::languages::Languages;
 use crate::sessions::{from_value, lock, to_value};
 
 /// The most an edit's answer may take.
@@ -104,6 +105,7 @@ fn line_of(text: &str, offset: usize) -> u32 {
 pub struct Edits {
     ai: Arc<Ai>,
     egress: Arc<Egress>,
+    languages: Arc<Languages>,
     running: Mutex<HashMap<String, CancellationToken>>,
 }
 
@@ -114,10 +116,11 @@ impl std::fmt::Debug for Edits {
 }
 
 impl Edits {
-    pub fn new(ai: Arc<Ai>, egress: Arc<Egress>) -> Self {
+    pub fn new(ai: Arc<Ai>, egress: Arc<Egress>, languages: Arc<Languages>) -> Self {
         Self {
             ai,
             egress,
+            languages,
             running: Mutex::new(HashMap::new()),
         }
     }
@@ -186,14 +189,14 @@ impl Edits {
                 continue;
             }
             let text: String = text.chars().take(FILL_CONTEXT_CHARS).collect();
-            let mark = comment_mark(&relative);
-            lead.push_str(&format!("{mark} {relative}\n{}\n\n", text.trim_end()));
+            let named = self.languages.comment(&other, &relative);
+            lead.push_str(&format!("{named}\n{}\n\n", text.trim_end()));
             exchange.files.push(relative);
         }
         if !lead.is_empty()
             && let Some(file) = &file
         {
-            lead.push_str(&format!("{} {file}\n", comment_mark(file)));
+            lead.push_str(&format!("{}\n", self.languages.comment(path, file)));
         }
         let request = FimRequest {
             prefix: lead + &prefix,
@@ -437,22 +440,3 @@ mod tests;
 /// The most other files [`Edits::fill`] sends, and the most of each.
 const FILL_CONTEXT_FILES: usize = 8;
 const FILL_CONTEXT_CHARS: usize = 8_000;
-
-/// The line comment of the language of `path`, guessed from its extension, to name a file in
-/// a prompt.
-pub fn comment_mark(path: &str) -> &'static str {
-    let extension = path
-        .rsplit_once('.')
-        .map_or("", |(_, e)| e)
-        .to_ascii_lowercase();
-    match extension.as_str() {
-        "py" | "rb" | "sh" | "bash" | "zsh" | "yaml" | "yml" | "toml" | "properties" | "r"
-        | "pl" | "ps1" | "cmake" | "dockerfile" | "mk" | "conf" | "ini" | "gradle.kts" => "#",
-        "sql" | "lua" | "hs" | "elm" => "--",
-        "html" | "xml" | "vue" | "svelte" | "md" => "<!--",
-        "clj" | "lisp" | "el" | "scm" => ";",
-        "erl" | "tex" => "%",
-        "vim" => "\"",
-        _ => "//",
-    }
-}

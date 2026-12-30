@@ -163,6 +163,11 @@ impl LanguageServers {
         }
         full_names::complete(
             root,
+            &self
+                .declared
+                .get()
+                .map(|all| all.name_files())
+                .unwrap_or_default(),
             set,
             mentions,
             &|path| self.documents.text_of(path),

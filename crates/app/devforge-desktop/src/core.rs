@@ -734,6 +734,7 @@ impl Core {
             Arc::clone(projects.shell()),
         );
         language_servers.follow(&documents);
+        language_servers.set_languages(Arc::clone(&languages));
         let served = Arc::downgrade(&file_systems);
         language_servers.set_scheme_owner(move |scheme| served.upgrade()?.owner(scheme));
         // A plugin routed the problems of its language gives them with its structure.
@@ -1150,6 +1151,7 @@ impl Core {
         let ai_edits = Arc::new(crate::ai_edit::Edits::new(
             Arc::clone(&ai),
             Arc::clone(&ai_egress),
+            Arc::clone(&languages),
         ));
         plugins.set_ai_edits(Arc::clone(&ai_edits));
         let ai_meaning = Arc::new(crate::ai_meaning::Meaning::new(
@@ -1448,6 +1450,7 @@ impl Core {
             Arc::clone(&documents),
             file_templates,
             Arc::clone(&workspaces),
+            Arc::clone(&languages),
         ));
         Ok(Self {
             translations,

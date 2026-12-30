@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 import { Loading } from "../chrome/Loading.tsx";
 import { core } from "../dfp.ts";
 import { errorText } from "../errors.ts";
+import { useDeclaredLanguages } from "../languages.ts";
 import { loadNamespaces, pluginText } from "../i18n.ts";
 import { withChoice } from "./schema.ts";
 
@@ -51,41 +52,6 @@ const CAPABILITY_TITLES = {
   diagnostics: "settings.languages.capability.diagnostics",
 } as const;
 
-/** What languages call themselves; others are shown by their id. */
-const LANGUAGE_NAMES: Record<string, string> = {
-  cpp: "C/C++",
-  csharp: "C#",
-  css: "CSS",
-  dockerfile: "Dockerfile",
-  dotenv: ".env",
-  go: "Go",
-  graphql: "GraphQL",
-  helm: "Helm",
-  html: "HTML",
-  http: "HTTP",
-  java: "Java",
-  javascript: "JavaScript",
-  json: "JSON",
-  kotlin: "Kotlin",
-  lua: "Lua",
-  markdown: "Markdown",
-  nginx: "Nginx",
-  php: "PHP",
-  properties: "Properties",
-  protobuf: "Protobuf",
-  python: "Python",
-  ruby: "Ruby",
-  rust: "Rust",
-  shell: "Shell",
-  sql: "SQL",
-  terraform: "Terraform",
-  toml: "TOML",
-  typescript: "TypeScript",
-  vue: "Vue",
-  xml: "XML",
-  yaml: "YAML",
-};
-
 export function CapabilityRoutes({ value, disabled, onChange }: { value: unknown; disabled: boolean; onChange: (value: unknown) => void }) {
   const { t } = useTranslation();
   const [languages, setLanguages] = useState<Language[] | null>(null);
@@ -93,6 +59,7 @@ export function CapabilityRoutes({ value, disabled, onChange }: { value: unknown
   const [current, setCurrent] = useState("");
   /** Whether languages with a single provider are listed too. */
   const [all, setAll] = useState(false);
+  const declared = useDeclaredLanguages();
 
   useEffect(() => {
     let live = true;
@@ -115,10 +82,10 @@ export function CapabilityRoutes({ value, disabled, onChange }: { value: unknown
   }, []);
 
   if (failure !== null) return <p role="alert" className="w-80 text-xs text-danger">{failure}</p>;
-  if (!languages) return <Loading className="min-w-0 flex-1" />;
+  if (!languages || !declared) return <Loading className="min-w-0 flex-1" />;
   const choices = value as Record<string, Record<string, string>> | null;
   const changed = (language: Language) => Object.values(choices?.[language.id] ?? {}).some((choice) => choice !== "auto");
-  const languageName = (id: string) => (id === "text" ? t("settings.languages.text") : (LANGUAGE_NAMES[id] ?? id));
+  const languageName = (id: string) => (id === "text" ? t("settings.languages.text") : (declared?.find((one) => one.id === id)?.name ?? id.charAt(0).toUpperCase() + id.slice(1)));
   // What nobody provides has nothing to choose.
   const provided = languages
     .map(({ id, capabilities }) => ({ id, capabilities: capabilities.filter(({ providers }) => providers.length > 0) }))

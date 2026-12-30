@@ -22,6 +22,7 @@ impl = "language"
 # How SQL writes strings and comments, for the id index.
 [[extensions."org.devlive.devforge.platform.language"]]
 id = "sql"
+product = "SQL"
 extensions = [".sql", ".ddl", ".dml"]
 lineComments = ["--"]
 blockComments = [["/*", "*/"]]

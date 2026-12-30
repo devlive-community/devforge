@@ -16,6 +16,7 @@ platform = ">=0.1.0, <2.0.0"
 # How YAML writes comments and quoted strings, for the id index.
 [[extensions."org.devlive.devforge.platform.language"]]
 id = "yaml"
+product = "YAML"
 extensions = [".yaml", ".yml"]
 lineComments = ["#"]
 strings = ['"']

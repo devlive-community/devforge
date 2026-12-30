@@ -50,6 +50,15 @@ impl Backend for Scripted {
     }
 }
 
+/// One language, whose comments the prompts of completions follow.
+fn languages() -> Arc<crate::languages::Languages> {
+    let python = json!({ "id": "python", "extensions": [".py"], "lineComments": ["#"] });
+    let plugin = devforge_base::PluginId::parse("com.example.python").expect("id");
+    let languages = crate::languages::Languages::default();
+    languages.add(crate::languages::language_def(&plugin, &python).expect("python"));
+    Arc::new(languages)
+}
+
 fn setup(answer: &str) -> (Edits, Arc<SettingsService>, Arc<Scripted>) {
     let platform = PluginId::parse(crate::i18n::PLATFORM).expect("id");
     let settings = Arc::new(SettingsService::new(&platform, None).expect("settings"));
@@ -98,7 +107,7 @@ fn setup(answer: &str) -> (Edits, Arc<SettingsService>, Arc<Scripted>) {
             json!({ "chat": { "provider": "com.example.ai.p", "model": "m" } }),
         )
         .expect("set");
-    (Edits::new(ai, egress), settings, backend)
+    (Edits::new(ai, egress, languages()), settings, backend)
 }
 
 fn rewrite(text: &str, start: usize, end: usize) -> Rewrite {

@@ -28,6 +28,7 @@ files = ["*.php", "composer.json", ".php-version"]
 
 [[extensions."org.devlive.devforge.platform.language"]]
 id = "php"
+product = "PHP"
 extensions = [".php", ".phtml", ".inc"]
 lineComments = ["//", "#"]
 blockComments = [["/*", "*/"]]

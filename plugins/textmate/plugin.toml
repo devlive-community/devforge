@@ -43,13 +43,13 @@ extensions = [".yaml", ".yml"]
 language = "groovy"
 scopeName = "source.groovy"
 grammar = "grammars/groovy.tmLanguage.json"
-extensions = [".gradle", ".groovy"]
+extensions = [".groovy", ".gradle"]
 
 [[extensions."org.devlive.devforge.platform.textmateGrammar"]]
 language = "kotlin"
 scopeName = "source.kotlin"
 grammar = "grammars/kotlin.tmLanguage.json"
-extensions = [".kts", ".kt"]
+extensions = [".kt", ".kts"]
 
 [[extensions."org.devlive.devforge.platform.textmateGrammar"]]
 language = "javascript"
@@ -73,21 +73,26 @@ extensions = [".tsx"]
 # searches for a name's usages tell names in code from those in comments and strings.
 [[extensions."org.devlive.devforge.platform.language"]]
 id = "groovy"
-extensions = [".gradle", ".groovy"]
+extensions = [".groovy", ".gradle"]
 lineComments = ["//"]
 blockComments = [["/*", "*/"]]
 strings = ["'''", '"""', '"', "'"]
 escape = "\\"
 wordChars = "_$"
+sourceFolders = ["groovy"]
+importedIn = [".groovy", ".gradle"]
 
 [[extensions."org.devlive.devforge.platform.language"]]
 id = "kotlin"
-extensions = [".kts", ".kt"]
+extensions = [".kt", ".kts"]
 lineComments = ["//"]
 blockComments = [["/*", "*/"]]
 strings = ['"""', '"', "'"]
 escape = "\\"
 wordChars = "_"
+# Packages are folders below these, and its files import classes by their full names.
+sourceFolders = ["kotlin"]
+importedIn = [".kt", ".kts"]
 
 [[extensions."org.devlive.devforge.platform.language"]]
 id = "python"
@@ -127,6 +132,7 @@ wordChars = "_"
 
 [[extensions."org.devlive.devforge.platform.language"]]
 id = "cpp"
+product = "C/C++"
 extensions = [".cpp", ".cc", ".cxx", ".c++", ".h", ".hpp", ".hh", ".hxx", ".h++", ".ipp", ".inl"]
 lineComments = ["//"]
 blockComments = [["/*", "*/"]]
@@ -136,6 +142,7 @@ wordChars = "_"
 
 [[extensions."org.devlive.devforge.platform.language"]]
 id = "javascript"
+product = "JavaScript"
 extensions = [".js", ".mjs", ".cjs", ".jsx"]
 lineComments = ["//"]
 blockComments = [["/*", "*/"]]
@@ -145,6 +152,7 @@ wordChars = "_$"
 
 [[extensions."org.devlive.devforge.platform.language"]]
 id = "typescript"
+product = "TypeScript"
 extensions = [".ts", ".mts", ".cts", ".tsx"]
 lineComments = ["//"]
 blockComments = [["/*", "*/"]]
@@ -154,12 +162,24 @@ wordChars = "_$"
 
 # Commented out as marked up text is; what a name in it is, is not known.
 [[extensions."org.devlive.devforge.platform.language"]]
-id = "markup"
-extensions = [".html", ".htm", ".vue", ".md", ".markdown", ".mdown", ".mkd"]
+id = "html"
+product = "HTML"
+extensions = [".html", ".htm"]
+blockComments = [["<!--", "-->"]]
+
+[[extensions."org.devlive.devforge.platform.language"]]
+id = "vue"
+extensions = [".vue"]
+blockComments = [["<!--", "-->"]]
+
+[[extensions."org.devlive.devforge.platform.language"]]
+id = "markdown"
+extensions = [".md", ".markdown", ".mdown", ".mkd"]
 blockComments = [["<!--", "-->"]]
 
 [[extensions."org.devlive.devforge.platform.language"]]
 id = "cmake"
+product = "CMake"
 extensions = [".cmake"]
 filenames = ["CMakeLists.txt"]
 lineComments = ["#"]
@@ -169,6 +189,7 @@ wordChars = "_"
 
 [[extensions."org.devlive.devforge.platform.language"]]
 id = "gomod"
+product = "Go modules"
 filenames = ["go.mod", "go.work"]
 lineComments = ["//"]
 

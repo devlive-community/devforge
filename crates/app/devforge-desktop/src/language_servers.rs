@@ -537,6 +537,8 @@ pub struct LanguageServers {
     shadow_log: OnceLock<Arc<devforge_shadow::Log>>,
     /// The plugin serving a scheme, whose servers take its files; set once.
     scheme_owner: OnceLock<Box<SchemeOwner>>,
+    /// The languages plugins declare; set once.
+    declared: OnceLock<Arc<crate::languages::Languages>>,
     /// Itself, for the threads and server events that outlive a call.
     this: Weak<Self>,
 }
@@ -611,8 +613,14 @@ impl LanguageServers {
             missing: OnceLock::new(),
             shadow_log: OnceLock::new(),
             scheme_owner: OnceLock::new(),
+            declared: OnceLock::new(),
             this: this.clone(),
         })
+    }
+
+    /// Which files write full names is up to the declared `languages`; set once.
+    pub fn set_languages(&self, languages: Arc<crate::languages::Languages>) {
+        let _ = self.declared.set(languages);
     }
 
     /// Which plugin serves a scheme, so that its servers take the files it serves; set once.

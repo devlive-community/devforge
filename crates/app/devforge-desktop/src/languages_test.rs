@@ -131,6 +131,7 @@ fn the_official_plugins_declare_valid_languages() {
             "gomod",
             "graphql",
             "groovy",
+            "html",
             "java",
             "javascript",
             "json",
@@ -138,7 +139,7 @@ fn the_official_plugins_declare_valid_languages() {
             "kotlin",
             "lua",
             "makefile",
-            "markup",
+            "markdown",
             "nginx",
             "npmignore",
             "php",
@@ -153,9 +154,21 @@ fn the_official_plugins_declare_valid_languages() {
             "sql",
             "toml",
             "typescript",
+            "vue",
             "xml",
             "yaml"
         ]
+    );
+    // What the core has no lists of: the plugins say it.
+    let folders: Vec<_> = languages.source_folders().into_iter().collect();
+    assert_eq!(folders, ["groovy", "java", "kotlin", "scala"]);
+    let files = languages.name_files();
+    assert!(files.full.contains("properties") && files.full.contains("kt"));
+    assert!(files.short.contains("kt") && !files.short.contains("java"));
+    let comment = |path: &str| languages.comment(std::path::Path::new(path), "a");
+    assert_eq!(
+        ["a.py", "a.lua", "a.html", "a.unknown"].map(comment),
+        ["# a", "-- a", "<!-- a -->", "// a"]
     );
     let indexer = IdIndexer::new(languages.languages());
     let found = indexer.index(&IndexInput {
@@ -199,4 +212,29 @@ fn a_file_has_the_comments_of_the_first_language_that_says_any() {
     assert_eq!(at("one.x"), (Some("#".into()), None));
     assert_eq!(at("one.y"), (None, Some(("<!--".into(), "-->".into()))));
     assert_eq!(at("one.z"), (None, None));
+}
+
+#[test]
+fn languages_are_listed_by_the_name_users_read() {
+    let languages = Languages::default();
+    let add = |id: &str, payload: serde_json::Value| {
+        languages.add(language_def(&plugin(id), &payload).expect("language"));
+    };
+    add(
+        "com.example.a",
+        json!({ "id": "toy", "extensions": [".toy"], "product": "Toy Script" }),
+    );
+    add(
+        "com.example.b",
+        json!({ "id": "toy", "extensions": [".toy", ".t"] }),
+    );
+    add(
+        "com.example.c",
+        json!({ "id": "ada", "extensions": [".ada"] }),
+    );
+    let wanted = json!({ "languages": [
+        { "id": "ada", "name": "Ada", "extensions": [".ada"] },
+        { "id": "toy", "name": "Toy Script", "extensions": [".toy", ".t"] },
+    ] });
+    assert_eq!(languages.listed(), wanted);
 }

@@ -21,6 +21,7 @@ network = ["*.schemastore.org", "raw.githubusercontent.com"]
 # How JSON writes strings (and comments, in JSON with comments), for the id index.
 [[extensions."org.devlive.devforge.platform.language"]]
 id = "json"
+product = "JSON"
 extensions = [".json", ".jsonc"]
 lineComments = ["//"]
 blockComments = [["/*", "*/"]]

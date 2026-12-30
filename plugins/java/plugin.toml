@@ -54,6 +54,10 @@ blockComments = [["/*", "*/"]]
 strings = ['"""', '"', "'"]
 escape = "\\"
 wordChars = "_$"
+sourceFolders = ["java", "scala"]
+# A class renamed is also named by its full name in these, and imported in those.
+namedIn = [".java", ".xml", ".properties", ".yaml", ".yml", ".json", ".toml", ".conf", ".cfg", ".ini", ".factories", ".imports", ".handlers", ".schemas", ".html", ".ftl", ".ftlh", ".vm", ".jsp", ".jspx", ".tag", ".proto", ".aj", ".feature", ".drl", ".cnf", ".policy"]
+importedIn = [".scala"]
 
 # The structure of Java files for the editor, from their syntax tree: token colors, folds, the
 # brackets that pair up, the outline, the ranges a selection grows through and syntax errors.

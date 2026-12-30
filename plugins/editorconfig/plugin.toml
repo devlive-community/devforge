@@ -21,6 +21,7 @@ sources = [".editorconfig"]
 
 [[extensions."org.devlive.devforge.platform.language"]]
 id = "editorconfig"
+product = ".editorconfig"
 filenames = [".editorconfig"]
 lineComments = ["#"]
 

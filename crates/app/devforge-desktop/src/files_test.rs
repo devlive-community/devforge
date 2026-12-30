@@ -67,11 +67,17 @@ platform = ">=0.1.0"
             &menus,
         )
         .expect("taken");
+    let languages = Arc::new(crate::languages::Languages::default());
+    let java =
+        serde_json::json!({ "id": "java", "extensions": [".java"], "sourceFolders": ["java"] });
+    let plugin = devforge_base::PluginId::parse("com.example.java").expect("id");
+    languages.add(crate::languages::language_def(&plugin, &java).expect("java"));
     let files = Files::new(
         Arc::new(projects(&shell)),
         Arc::clone(&documents),
         templates,
         Arc::new(Workspaces::new(None).expect("workspaces")),
+        languages,
     );
     Fixture {
         _temp: temp,

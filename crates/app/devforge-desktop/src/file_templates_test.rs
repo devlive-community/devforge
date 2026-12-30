@@ -38,12 +38,16 @@ fn templates_fill_their_variables_and_keep_conditional_parts_only_when_set() {
 
 #[test]
 fn a_folder_s_package_comes_from_its_source_root_or_its_layout() {
+    let sources = ["java", "kotlin"].map(String::from).into();
     assert_eq!(
-        package_of(Path::new("/w/app/src/main/java/com/shop"), None),
+        package_of(Path::new("/w/app/src/main/java/com/shop"), None, &sources),
         "com.shop"
     );
-    assert_eq!(package_of(Path::new("/w/app/src/main/kotlin"), None), "");
-    assert_eq!(package_of(Path::new("/w/docs"), None), "");
+    assert_eq!(
+        package_of(Path::new("/w/app/src/main/kotlin"), None, &sources),
+        ""
+    );
+    assert_eq!(package_of(Path::new("/w/docs"), None, &sources), "");
 }
 
 #[test]

@@ -41,6 +41,7 @@ triggers = ["$", "{", "=", "-"]
 # `.dockerignore`: how it looks, and the files and folders there are while a rule is written.
 [[extensions."org.devlive.devforge.platform.language"]]
 id = "dockerignore"
+product = ".dockerignore"
 filenames = [".dockerignore"]
 extensions = [".dockerignore"]
 lineComments = ["#"]

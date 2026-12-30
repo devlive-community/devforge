@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 
 import { openFile } from "../editor/store.ts";
 import { errorText } from "../errors.ts";
+import { useDeclaredLanguages } from "../languages.ts";
 import { FilterPopup } from "../search/FilterPopup.tsx";
 import { closeScratches, createScratch, deleteScratch, useScratches } from "./store.ts";
 import { scratchTypes } from "./types.ts";
@@ -19,7 +20,10 @@ export function ScratchPopup() {
 function NewScratch() {
   const { t } = useTranslation();
   const [query, setQuery] = useState("");
-  const types = scratchTypes(query);
+  const languages = useDeclaredLanguages();
+  // Complete from its first frame.
+  if (!languages) return null;
+  const types = scratchTypes(query, languages);
   return (
     <FilterPopup
       title={t("scratches.new")}

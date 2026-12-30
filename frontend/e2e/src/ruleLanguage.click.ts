@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 import type { Page } from "playwright-core";
 
-import { open } from "./app.ts";
+import { choose, open } from "./app.ts";
 
 const ID = "com.example.toy";
 const TYPE = "org.devlive.devforge.platform.runConfigurationType";
@@ -20,6 +20,7 @@ platform = ">=0.3.0"
 
 [[extensions."org.devlive.devforge.platform.language"]]
 id = "toy"
+product = "Toy Script"
 extensions = [".toy"]
 lineComments = ["#"]
 
@@ -52,6 +53,23 @@ const FILES = {
 const patient = { timeout: 20_000 };
 const shots = process.env.CLICK_SHOTS;
 const row = (page: Page, name: string) => page.getByRole("tree").first().getByText(name, { exact: true });
+
+test("a language is offered for scratch files by the name its plugin gives", async () => {
+  const app = await open(FILES, { own: { [ID]: PLUGIN } });
+  const { page } = app;
+  try {
+    await row(page, "tests").waitFor(patient);
+    await choose(page, "File", "New Scratch File…");
+    await page.locator("[role=dialog] input:focus").waitFor(patient);
+    await page.keyboard.type("toy");
+    await page.getByRole("option", { name: /Toy Script/ }).waitFor(patient);
+    if (shots) await page.screenshot({ path: join(shots, "rule-language-scratch.png") });
+    await page.keyboard.press("Enter");
+    await page.getByRole("tab", { name: /scratch\.toy/ }).waitFor(patient);
+  } finally {
+    await app.close();
+  }
+});
 
 test("tests of a language without code run from a line, a menu and a folder", async () => {
   const app = await open(FILES, { own: { [ID]: PLUGIN } });

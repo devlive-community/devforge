@@ -33,6 +33,7 @@ on = ["workspaceContains:*.csproj", "workspaceContains:**/*.csproj"]
 
 [[extensions."org.devlive.devforge.platform.language"]]
 id = "csharp"
+product = "C#"
 extensions = [".cs", ".csx"]
 lineComments = ["//"]
 blockComments = [["/*", "*/"]]

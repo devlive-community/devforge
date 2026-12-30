@@ -29,6 +29,7 @@ use serde_json::{Value, json};
 
 use crate::documents::{Documents, requested_path};
 use crate::file_templates::{FileTemplates, fill, package_of, today, with_lines};
+use crate::languages::Languages;
 use crate::projects::Projects;
 use crate::sessions::{from_value, to_value};
 use crate::workspace::Workspaces;
@@ -71,6 +72,7 @@ pub struct Files {
     documents: Arc<Documents>,
     templates: Arc<FileTemplates>,
     workspaces: Arc<Workspaces>,
+    languages: Arc<Languages>,
 }
 
 /// A file made from a template, and where its cursor goes: a zero-based line and a UTF-16
@@ -112,12 +114,14 @@ impl Files {
         documents: Arc<Documents>,
         templates: Arc<FileTemplates>,
         workspaces: Arc<Workspaces>,
+        languages: Arc<Languages>,
     ) -> Self {
         Self {
             projects,
             documents,
             templates,
             workspaces,
+            languages,
         }
     }
 
@@ -216,7 +220,14 @@ impl Files {
         let project = self.workspaces.get(&root).map(|info| info.project);
         let variables = BTreeMap::from([
             ("NAME", stem),
-            ("PACKAGE", package_of(&folder, project.as_deref())),
+            (
+                "PACKAGE",
+                package_of(
+                    &folder,
+                    project.as_deref(),
+                    &self.languages.source_folders(),
+                ),
+            ),
             ("DATE", today()),
             ("FOLDER", identifier(&folder)),
         ]);

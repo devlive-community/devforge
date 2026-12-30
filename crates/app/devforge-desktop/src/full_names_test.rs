@@ -111,7 +111,12 @@ fn a_change_set_is_completed_with_the_other_files() {
     };
 
     let mut plain = set.clone();
-    complete(root, &mut plain, false, &|_| None, &read);
+    let ending = |list: &[&str]| list.iter().map(ToString::to_string).collect();
+    let kinds = NameFiles {
+        full: ending(&["java", "xml"]),
+        short: ending(&[]),
+    };
+    complete(root, &kinds, &mut plain, false, &|_| None, &read);
     assert_eq!(
         paths(&plain),
         [
@@ -128,7 +133,7 @@ fn a_change_set_is_completed_with_the_other_files() {
     assert!(to.ends_with("a.b.Purchase"), "{to}");
 
     let mut told = set;
-    complete(root, &mut told, true, &|_| None, &read);
+    complete(root, &kinds, &mut told, true, &|_| None, &read);
     let told = paths(&told);
     assert!(told.iter().any(|(_, path)| *path == readme));
     assert!(!told.iter().any(|(_, path)| *path == output));

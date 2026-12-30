@@ -34,7 +34,7 @@
 //! cursor goes. `#if ($VAR$)…#end` keeps what is between only when the variable is not
 //! empty.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::RwLock;
 
@@ -50,8 +50,6 @@ pub const FILE_TEMPLATE_POINT: &str = "org.devlive.devforge.platform.fileTemplat
 pub const NEW_FROM_TEMPLATE: &str = "platform.files.newFromTemplate";
 /// The command of the entries that lead to the setting with the templates.
 pub const EDIT_TEMPLATES: &str = "platform.files.editTemplates";
-/// Folders after which source folders name packages, when the project has no model.
-const SOURCE_FOLDERS: [&str; 4] = ["java", "kotlin", "scala", "groovy"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileTemplate {
@@ -517,9 +515,9 @@ pub fn fill(body: &str, variables: &BTreeMap<&str, String>) -> Filled {
 }
 
 /// The package of `folder`: from the source roots of `project` (the deepest holding it, with
-/// its package prefix), else the folders after the last `java`, `kotlin`, `scala` or `groovy`
-/// folder; empty when neither applies.
-pub fn package_of(folder: &Path, project: Option<&Project>) -> String {
+/// its package prefix), else the folders after the last called as one of `sources`, which the
+/// languages declare; empty when neither applies.
+pub fn package_of(folder: &Path, project: Option<&Project>, sources: &BTreeSet<String>) -> String {
     let join = |prefix: &str, rest: &Path| {
         let mut segments: Vec<String> = prefix
             .split('.')
@@ -552,7 +550,7 @@ pub fn package_of(folder: &Path, project: Option<&Project>) -> String {
     let components: Vec<_> = folder.components().collect();
     let found = components
         .iter()
-        .rposition(|c| SOURCE_FOLDERS.contains(&c.as_os_str().to_string_lossy().as_ref()));
+        .rposition(|c| sources.contains(c.as_os_str().to_string_lossy().as_ref()));
     match found {
         Some(at) => {
             let rest: PathBuf = components[at + 1..].iter().collect();

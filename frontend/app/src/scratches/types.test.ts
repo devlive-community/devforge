@@ -3,10 +3,16 @@ import { test } from "node:test";
 
 import { scratchTypes } from "./types.ts";
 
-const names = (query: string) => scratchTypes(query).map(({ name }) => name);
+const LANGUAGES = [
+  { id: "gitignore", name: ".gitignore", extensions: [] },
+  { id: "markdown", name: "Markdown", extensions: [".md", ".markdown"] },
+  { id: "sql", name: "SQL", extensions: [".sql", ".ddl"] },
+  { id: "yaml", name: "YAML", extensions: [".yaml", ".yml"] },
+];
+const names = (query: string) => scratchTypes(query, LANGUAGES).map(({ name }) => name);
 
 test("kinds are found by name or ending, and any other ending can be used", () => {
-  assert.equal(names("")[0], "Text");
+  assert.deepEqual(names(""), ["Text", "Markdown", "SQL", "YAML"]);
   assert.deepEqual(names(".sql"), ["SQL"]);
   assert.deepEqual(names("yaml"), ["YAML"]);
   assert.deepEqual(names("toml"), [".toml"]);

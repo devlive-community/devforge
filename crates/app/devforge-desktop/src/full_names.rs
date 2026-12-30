@@ -14,48 +14,12 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use crate::languages::NameFiles;
 use crate::own_files;
 
 /// Larger files are data, not something that names code.
 const MAX_BYTES: u64 = 2 * 1024 * 1024;
 
-/// Files that name code by its full name.
-const CODE: &[&str] = &[
-    "java",
-    "kt",
-    "kts",
-    "groovy",
-    "gradle",
-    "scala",
-    "xml",
-    "properties",
-    "yaml",
-    "yml",
-    "json",
-    "toml",
-    "conf",
-    "cfg",
-    "ini",
-    "factories",
-    "imports",
-    "handlers",
-    "schemas",
-    "html",
-    "ftl",
-    "ftlh",
-    "vm",
-    "jsp",
-    "jspx",
-    "tag",
-    "proto",
-    "aj",
-    "feature",
-    "drl",
-    "cnf",
-    "policy",
-];
-/// Code in which a class is also written by its simple name.
-const SHORT: &[&str] = &["kt", "kts", "groovy", "gradle", "scala"];
 /// Text for people.
 const PROSE: &[&str] = &["md", "markdown", "mdx", "txt", "adoc", "asciidoc", "rst"];
 
@@ -161,9 +125,11 @@ fn in_services(path: &Path) -> bool {
 
 /// Adds to the change set `set` what the names it changes (`names`, taken out of it) mean for
 /// the other files of the project at `root`; text for people too with `mentions`. `open` gives
-/// the text of an open file, `disk` that of any other.
+/// the text of an open file, `disk` that of any other. `kinds` are the files to look in, which the
+/// languages declare.
 pub fn complete(
     root: &Path,
+    kinds: &NameFiles,
     set: &mut Value,
     mentions: bool,
     open: &dyn Fn(&Path) -> Option<String>,
@@ -215,10 +181,10 @@ pub fn complete(
         |path, entry| {
             let ending = path.extension().unwrap_or_default().to_string_lossy();
             let ending = ending.to_lowercase();
-            let code = CODE.contains(&ending.as_str()) || in_services(&path);
+            let code = kinds.full.contains(&ending) || in_services(&path);
             let prose = mentions && PROSE.contains(&ending.as_str());
             if (code || prose) && entry.metadata().is_ok_and(|about| about.len() <= MAX_BYTES) {
-                let short = SHORT.contains(&ending.as_str());
+                let short = kinds.short.contains(&ending);
                 files.insert(path, (prose, short));
             }
             true

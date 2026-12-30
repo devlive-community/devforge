@@ -32,6 +32,7 @@ first = true
 # `.prettierignore`: how it looks, and the files and folders there are while a rule is written.
 [[extensions."org.devlive.devforge.platform.language"]]
 id = "prettierignore"
+product = ".prettierignore"
 filenames = [".prettierignore"]
 lineComments = ["#"]
 

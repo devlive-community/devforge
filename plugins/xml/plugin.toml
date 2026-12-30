@@ -17,6 +17,7 @@ platform = ">=0.1.0, <2.0.0"
 # apostrophe in text would make the rest of its line one.
 [[extensions."org.devlive.devforge.platform.language"]]
 id = "xml"
+product = "XML"
 extensions = [".xml", ".pom", ".xsd", ".xsl", ".xslt", ".wsdl", ".svg", ".fxml", ".jnlp", ".plist", ".iml", ".csproj", ".props", ".targets", ".resx", ".xaml", ".tld"]
 blockComments = [["<!--", "-->"]]
 

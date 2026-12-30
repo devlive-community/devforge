@@ -16,6 +16,7 @@ platform = ">=0.2.0, <2.0.0"
 # How style sheets write comments and strings.
 [[extensions."org.devlive.devforge.platform.language"]]
 id = "css"
+product = "CSS"
 extensions = [".css"]
 blockComments = [["/*", "*/"]]
 strings = ['"', "'"]
@@ -24,6 +25,7 @@ wordChars = "_-"
 
 [[extensions."org.devlive.devforge.platform.language"]]
 id = "scss"
+product = "SCSS"
 extensions = [".scss", ".less"]
 lineComments = ["//"]
 blockComments = [["/*", "*/"]]

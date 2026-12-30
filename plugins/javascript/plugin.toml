@@ -131,6 +131,7 @@ pattern = '\bat (?:.*\()?(?:file://)?(?<link>(?<file>(?:[A-Za-z]:)?[^\s():]+\.[c
 # `.npmignore`: how it looks, and the files and folders there are while a rule is written.
 [[extensions."org.devlive.devforge.platform.language"]]
 id = "npmignore"
+product = ".npmignore"
 filenames = [".npmignore"]
 lineComments = ["#"]
 
