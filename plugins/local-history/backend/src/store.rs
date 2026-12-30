@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use devforge_base::{Error, Result};
+use devforge_store::open_database;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -113,12 +114,9 @@ impl Store {
         let blobs = dir.join("blobs");
         std::fs::create_dir_all(&blobs).map_err(|e| io(&blobs, e))?;
         let file = dir.join("history.db");
-        let connection = Connection::open(&file).map_err(db)?;
-        connection
-            .execute_batch(
-                "PRAGMA journal_mode = WAL;
-                 PRAGMA synchronous = NORMAL;
-                 CREATE TABLE IF NOT EXISTS snapshots (
+        let connection = open_database(&file, |setup| {
+            setup.execute_batch(
+                "CREATE TABLE IF NOT EXISTS snapshots (
                      id INTEGER PRIMARY KEY,
                      path TEXT NOT NULL,
                      time INTEGER NOT NULL,
@@ -135,7 +133,12 @@ impl Store {
                      name TEXT NOT NULL
                  );",
             )
-            .map_err(db)?;
+        })
+        .and_then(|connection| {
+            connection.pragma_update(None, "synchronous", "NORMAL")?;
+            Ok(connection)
+        })
+        .map_err(db)?;
         Ok(Store {
             connection: Mutex::new(connection),
             blobs,

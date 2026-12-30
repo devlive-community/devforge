@@ -2004,6 +2004,7 @@ version = "0.1.0"
 dependencies = [
  "devforge-base",
  "devforge-process-sdk",
+ "devforge-store",
  "flate2",
  "rusqlite",
  "serde",
