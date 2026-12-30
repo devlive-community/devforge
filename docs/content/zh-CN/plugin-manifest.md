@@ -94,6 +94,28 @@ body = "public class $NAME$ {\n    $END$\n}\n"
 
 也可以用 `file` 代替 `extension` 给出完整的文件名：`$NAME$_test.go`，或者 `Dockerfile`，后者新建时不再询问名称。`append = true` 会把缺少的行加到已存在的固定名称文件中。`icon` 是内置图标的名称，`group` 把条目放进你用 `actionGroup` 扩展点声明的菜单组，例如 `ProjectView.Popup.New.Languages` 下的子菜单。`body` 中还会填入 `$PACKAGE$`、`$FOLDER$` 和 `$DATE$`，`#if ($PACKAGE$)…#end` 只在有包名时保留。
 
+如果要让用户修改插件的模板，就把模板放在插件自己的一项设置里，用户在该插件的设置页中编辑：
+
+```toml
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "rules"
+setting = "templates"            # 本插件的一项设置
+edit = "template.edit"           # 分组中的最后一项：打开这项设置
+append = true
+
+[settings]
+[[settings.properties]]
+key = "templates"
+type = "array"
+x-control = "fileTemplates"
+title = "settings.templates"
+
+[[settings.properties.default]]  # 插件自带的每个模板各写一段
+title = "template.rust"          # 插件的文案键，或任意文字
+file = ".gitignore"
+body = "target/\n"
+```
+
 动作、设置和服务有各自的表：
 
 ```toml

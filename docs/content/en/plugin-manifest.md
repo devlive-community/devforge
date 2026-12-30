@@ -94,6 +94,28 @@ body = "public class $NAME$ {\n    $END$\n}\n"
 
 Instead of `extension`, `file` gives the whole name: `$NAME$_test.go`, or `Dockerfile`, which is then made without asking for a name. `append = true` adds the missing lines to a file of a fixed name that exists already. `icon` names a built-in icon, and `group` puts the entry in a menu group you declare with the `actionGroup` point, such as a submenu of `ProjectView.Popup.New.Languages`. In `body`, `$PACKAGE$`, `$FOLDER$` and `$DATE$` are filled in too, and `#if ($PACKAGE$)…#end` stays only when there is a package.
 
+To let users change the templates of your plugin, keep them in one of its settings. They are then edited on the plugin’s own settings page:
+
+```toml
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "rules"
+setting = "templates"            # a setting of this plugin
+edit = "template.edit"           # the last entry of the group: leads to the setting
+append = true
+
+[settings]
+[[settings.properties]]
+key = "templates"
+type = "array"
+x-control = "fileTemplates"
+title = "settings.templates"
+
+[[settings.properties.default]]  # one for each template that comes with the plugin
+title = "template.rust"          # a message of the plugin, or any text
+file = ".gitignore"
+body = "target/\n"
+```
+
 Actions, settings, and services have their own tables:
 
 ```toml
