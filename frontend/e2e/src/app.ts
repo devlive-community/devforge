@@ -137,7 +137,8 @@ export async function open(files: Record<string, string>, { git = false, without
     for (const [path, text] of Object.entries(files)) {
       const file = join(folder, "home/plugins", id, path);
       mkdirSync(dirname(file), { recursive: true });
-      writeFileSync(file, text);
+      // What a plugin runs is in `bin`.
+      writeFileSync(file, text, { mode: path.startsWith("bin/") ? 0o755 : 0o644 });
     }
   }
   if (RESOURCES) cpSync(RESOURCES, join(folder, "home/resources"), { recursive: true, mode: constants.COPYFILE_FICLONE });

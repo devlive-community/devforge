@@ -162,16 +162,11 @@ export default function define(sdk) {
   const report = (/** @type {unknown} */ reason) => ui["toast"]({ title: describe(reason), tone: "danger" });
 
   /**
-   * How a kind is called: the plugin's own text for it, else the product name its providers
-   * give (`Maven`), else the kind in capitals.
+   * How a kind is called: the product name its providers give, else the kind in capitals.
    * @param {string} kind
    * @param {Provider[]} providers
    */
-  const kindName = (kind, providers) => {
-    const key = `kind.${kind}`;
-    const said = t(key);
-    return said === key ? productName(kind, providers) ?? kind.toUpperCase() : said;
-  };
+  const kindName = (kind, providers) => productName(kind, providers) ?? kind.toUpperCase();
 
   /** @param {Source} source */
   const sourceText = (source) => {

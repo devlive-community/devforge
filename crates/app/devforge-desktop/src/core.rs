@@ -891,6 +891,8 @@ impl Core {
         let (reach, source) = (Arc::downgrade(&indexing), Arc::downgrade(&languages));
         languages.on_change(move || {
             if let (Some(indexing), Some(languages)) = (reach.upgrade(), source.upgrade()) {
+                // First, as the indexes leave these folders out.
+                crate::own_files::declare(languages.folders());
                 indexing.replace_indexer(Arc::new(IdIndexer::new(languages.languages())));
             }
         });

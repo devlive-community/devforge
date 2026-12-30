@@ -1,10 +1,10 @@
 //! Full names in files no language service changes: a class or package renamed is also named in
-//! configurations (`a.b.C` in XML, YAML or properties, `META-INF/services`), in strings, and in
+//! configurations (`a.b.C` in XML, YAML or properties, files called by it), in strings, and in
 //! code of other languages. A change set tells which names change (`names`, each `{from, to}`);
 //! this finds them in the project and adds what follows.
 //!
 //! Only names with a dot are looked for, and only whole ones: `a.b` is not found in `a.bc`,
-//! `x.a.b` or `a.b-c`. In build files a name that is an artifact's rather than a package's (a
+//! `x.a.b` or `a.b-c`. Where languages say so a name that is an artifact's rather than a package's (a
 //! Maven `groupId`, `a.b:lib`) stays. Text for people (Markdown and the like) changes only when
 //! mentions are asked for.
 
@@ -109,18 +109,12 @@ fn found(text: &str, names: &[Name], build: bool, short: bool) -> Vec<(usize, us
     all
 }
 
-fn is_build(name: &str) -> bool {
-    name == "pom.xml"
-        || name.ends_with(".gradle")
-        || name.ends_with(".gradle.kts")
-        || name.ends_with(".versions.toml")
-}
-
-fn in_services(path: &Path) -> bool {
-    path.parent().is_some_and(|folder| {
-        folder.ends_with("META-INF/services")
-            || folder.parent().is_some_and(|f| f.ends_with("META-INF"))
-    })
+/// Whether `path` is in a folder whose files are called by full names, or one deeper.
+fn named_by(kinds: &NameFiles, path: &Path) -> bool {
+    let above = path.ancestors().skip(1).take(2);
+    above
+        .filter_map(Path::file_name)
+        .any(|name| kinds.folders.contains(name.to_string_lossy().as_ref()))
 }
 
 /// Adds to the change set `set` what the names it changes (`names`, taken out of it) mean for
@@ -181,7 +175,7 @@ pub fn complete(
         |path, entry| {
             let ending = path.extension().unwrap_or_default().to_string_lossy();
             let ending = ending.to_lowercase();
-            let code = kinds.full.contains(&ending) || in_services(&path);
+            let code = kinds.full.contains(&ending) || named_by(kinds, &path);
             let prose = mentions && PROSE.contains(&ending.as_str());
             if (code || prose) && entry.metadata().is_ok_and(|about| about.len() <= MAX_BYTES) {
                 let short = kinds.short.contains(&ending);
@@ -198,7 +192,7 @@ pub fn complete(
             .unwrap_or_default()
             .to_string_lossy()
             .into_owned();
-        if in_services(&path)
+        if named_by(kinds, &path)
             && !moved.iter().any(|gone| path.starts_with(gone))
             && let Some((0, end, new)) = found(&name, &names, false, false).into_iter().next()
         {
@@ -216,7 +210,7 @@ pub fn complete(
             continue;
         };
         let category = if prose { "text" } else { "code" };
-        let new: Vec<Value> = found(&text, &names, is_build(&name), short)
+        let new: Vec<Value> = found(&text, &names, kinds.artifacts.iter().any(|end| name.to_lowercase().ends_with(end)), short)
             .into_iter()
             .map(|(start, end, new)| {
                 json!({ "start": start, "end": end, "old": &text[start..end], "text": new, "category": category })

@@ -165,6 +165,7 @@ fn the_official_plugins_declare_valid_languages() {
     let files = languages.name_files();
     assert!(files.full.contains("properties") && files.full.contains("kt"));
     assert!(files.short.contains("kt") && !files.short.contains("java"));
+    assert!(files.artifacts.contains("pom.xml") && files.folders.contains("META-INF"));
     let comment = |path: &str| languages.comment(std::path::Path::new(path), "a");
     assert_eq!(
         ["a.py", "a.lua", "a.html", "a.unknown"].map(comment),

@@ -416,13 +416,13 @@
       "build": {
         "failed": "The build failed; its output says why",
         "invalid": "The plugin did not say how to build this module",
-        "nothing": "No build tool of this project is known. Maven and Gradle projects can be built.",
+        "nothing": "No build tool of this project is known. Install or enable the plugin of its build tool.",
         "running": "The project is being built already",
         "no-module": "This file belongs to no module of the project"
       },
       "check": {
         "failed": "A tool could not check the project; its output says why",
-        "nothing": "No code quality tool applies to this project. They check Java sources and can be set up in Settings, under Java Code Quality."
+        "nothing": "No code quality tool applies to this project. The plugins of its languages bring them, each with a page in Settings."
       },
       "launch": {
         "invalid": "The plugin did not say how to run this configuration"
@@ -1486,7 +1486,7 @@
     },
     "network": {
       "proxyMode": "Proxy",
-      "proxyModeHint": "How downloads (JDKs, build tools, plugins) connect to the internet",
+      "proxyModeHint": "How downloads (SDKs, build tools, plugins) connect to the internet",
       "proxy": {
         "none": "No proxy",
         "environment": "From environment variables",

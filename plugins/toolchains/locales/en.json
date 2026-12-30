@@ -33,7 +33,6 @@
   "task.install.verify": "Checking",
   "settings.toolchains": "Toolchains",
   "page.description": "The SDKs, build tools and runtimes on this machine. A project uses the default of each kind unless it asks for another version.",
-  "kind.jdk": "JDK",
   "project.uses": "This project uses",
   "project.automaticNow": "What the project asks for ({name})",
   "project.found": "Found automatically",

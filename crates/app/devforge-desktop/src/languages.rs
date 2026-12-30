@@ -14,6 +14,11 @@
 //! sourceFolders = ["java"]
 //! namedIn = [".java", ".xml"]
 //! importedIn = [".scala"]
+//! artifactsIn = ["pom.xml", ".gradle"]
+//! nameFolders = ["META-INF"]
+//! dependencyFolders = ["deps"]
+//! outputFolders = ["_build"]
+//! generatedFolders = ["generated-sources"]
 //! ```
 //!
 //! A language names the files that are of it (`extensions`, `filenames`, matched ignoring
@@ -27,7 +32,11 @@
 //! `product` is shown to the user, as it is. The folders below one called as in `sourceFolders` name
 //! packages. When something of the language with a full name (`a.b.C`) is renamed, the files that
 //! end as in `namedIn` are searched for that name, and those of `importedIn`, which import it, for
-//! the simple one too. `languages/list` answers `{languages: [{id, name, extensions}]}`.
+//! the simple one too. Files that end as in `artifactsIn` also name published artifacts, which
+//! look the same and stay; files in `nameFolders`, at most one folder deeper, may be called by full
+//! names. What is in `dependencyFolders` is never taken for the project's own files, what is in
+//! `outputFolders` not when Git ignores them, except for `generatedFolders` in them
+//! (see [`crate::own_files`]). `languages/list` answers `{languages: [{id, name, extensions}]}`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -40,6 +49,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::file_styles::FileStyles;
+use crate::own_files::Folders;
 use crate::sessions::{from_value, lock};
 
 pub const LANGUAGE_POINT: &str = "org.devlive.devforge.platform.language";
@@ -58,6 +68,9 @@ pub struct LanguageDef {
     /// The endings of files with full names of it, and of those that import them.
     pub named_in: Vec<String>,
     pub imported_in: Vec<String>,
+    pub artifacts_in: Vec<String>,
+    pub name_folders: Vec<String>,
+    pub folders: Folders,
 }
 
 /// The endings of files, without dots, that write full names of any language.
@@ -66,6 +79,10 @@ pub struct NameFiles {
     pub full: BTreeSet<String>,
     /// Those of `full` that also write the simple name, after an import.
     pub short: BTreeSet<String>,
+    /// How the names of files end, in lower case, that name artifacts too.
+    pub artifacts: BTreeSet<String>,
+    /// Folders whose files are called by full names.
+    pub folders: BTreeSet<String>,
 }
 
 /// `id` as a name: with a capital letter.
@@ -100,6 +117,16 @@ struct LanguagePayload {
     named_in: Vec<String>,
     #[serde(default)]
     imported_in: Vec<String>,
+    #[serde(default)]
+    artifacts_in: Vec<String>,
+    #[serde(default)]
+    name_folders: Vec<String>,
+    #[serde(default)]
+    dependency_folders: BTreeSet<String>,
+    #[serde(default)]
+    output_folders: BTreeSet<String>,
+    #[serde(default)]
+    generated_folders: BTreeSet<String>,
 }
 
 /// The language `plugin` declares in `payload`.
@@ -160,6 +187,13 @@ pub fn language_def(plugin: &PluginId, payload: &Value) -> Result<LanguageDef> {
         source_folders: parsed.source_folders,
         named_in: parsed.named_in,
         imported_in: parsed.imported_in,
+        artifacts_in: parsed.artifacts_in,
+        name_folders: parsed.name_folders,
+        folders: Folders {
+            dependencies: parsed.dependency_folders,
+            output: parsed.output_folders,
+            generated: parsed.generated_folders,
+        },
         language: IdLanguage {
             extensions: parsed.extensions,
             filenames: parsed.filenames,
@@ -240,9 +274,21 @@ impl Languages {
         for def in lock(&self.defs).iter() {
             files.full.extend(def.named_in.iter().map(ending));
             files.short.extend(def.imported_in.iter().map(ending));
+            let lower = def.artifacts_in.iter().map(|end| end.to_lowercase());
+            files.artifacts.extend(lower);
+            files.folders.extend(def.name_folders.iter().cloned());
         }
         files.full.extend(files.short.iter().cloned());
         files
+    }
+
+    /// The folders that hold no files of a project's own.
+    pub fn folders(&self) -> Folders {
+        let mut all = Folders::default();
+        for def in lock(&self.defs).iter() {
+            all.extend(&def.folders);
+        }
+        all
     }
 
     /// `text` as a comment of the language of `path`.

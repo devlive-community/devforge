@@ -3,7 +3,7 @@ use std::path::Path;
 
 use devforge_vfs::{VfsChangeSet, VfsPath};
 
-use super::{is_left_out, touches, walk};
+use super::*;
 
 fn project(files: &[(&str, &str)]) -> tempfile::TempDir {
     let project = tempfile::tempdir().expect("project");
@@ -76,6 +76,25 @@ fn dependencies_and_ignored_build_output_are_left_out() {
     ] {
         assert_eq!(is_left_out(root, &root.join(path)), left_out, "{path}");
     }
+}
+
+#[test]
+fn languages_declare_more_folders() {
+    let set = |names: &[&str]| names.iter().map(ToString::to_string).collect();
+    let mut folders = Folders::default();
+    folders.extend(&Folders {
+        dependencies: set(&["toy_modules"]),
+        output: set(&["_toy"]),
+        generated: set(&["made"]),
+    });
+    let ignored = project(&[(".gitignore", "_toy/\n")]);
+    let ruled = rules_at(ignored.path(), 0, &Rules::new());
+    let left_out = |name: &str, rules: &Rules| folder_left_out(&[name.into()], rules, &folders);
+    assert!(left_out("toy_modules", &Rules::new()));
+    assert!(left_out("_toy", &ruled));
+    assert!(!left_out("_toy", &Rules::new()), "Git does not ignore it");
+    assert!(left_out("node_modules", &Rules::new()), "known anyway");
+    assert!(folders.is_generated("made") && folders.is_generated("generated-sources"));
 }
 
 #[test]

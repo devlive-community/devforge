@@ -115,6 +115,8 @@ fn a_change_set_is_completed_with_the_other_files() {
     let kinds = NameFiles {
         full: ending(&["java", "xml"]),
         short: ending(&[]),
+        artifacts: ending(&["pom.xml"]),
+        folders: ending(&["META-INF"]),
     };
     complete(root, &kinds, &mut plain, false, &|_| None, &read);
     assert_eq!(
