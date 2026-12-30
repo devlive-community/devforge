@@ -312,6 +312,9 @@
       "not-retryable": "This task cannot be started again"
     },
     "download": {
+      "archive-unsupported": "{name} is not an archive that can be unpacked",
+      "archive-invalid": "The archive could not be read ({reason})",
+      "archive-entry": "The archive holds {path}, which would land outside its folder",
       "checksum-invalid": "The {algorithm} checksum {checksum} is not valid",
       "checksum-mismatch": "The downloaded file is damaged or was changed: its {algorithm} checksum does not match",
       "size-mismatch": "The downloaded file has {actual} bytes instead of {expected}",

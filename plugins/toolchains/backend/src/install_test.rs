@@ -182,7 +182,7 @@ fn unsafe_names_and_missing_checksums_stop_before_downloading() {
         ),
         (
             json!({ "url": "u", "filename": "x.pkg", "checksum": SHA }),
-            "toolchain.archive-unsupported",
+            "download.archive-unsupported",
         ),
     ] {
         let mut fake = Fake::new(work.path());
@@ -256,4 +256,15 @@ fn folder_names_keep_to_safe_characters() {
     }))
     .expect("toolchain");
     assert_eq!(folder_name(&toolchain), "my_vendor_x-17.0.1-x64");
+}
+
+#[test]
+fn a_provider_may_name_what_installs_it() {
+    let run = json!({ "run": { "program": "/b/brew", "args": ["install", "lua"] } });
+    let installer = super::installer(&run).expect("read").expect("installer");
+    assert_eq!(installer.program, Path::new("/b/brew"));
+    assert_eq!(installer.args, ["install", "lua"]);
+    let download = json!({ "url": "https://example.org/x.zip", "filename": "x.zip" });
+    assert_eq!(super::installer(&download).expect("read"), None);
+    assert!(super::installer(&json!({ "run": 1 })).is_err());
 }

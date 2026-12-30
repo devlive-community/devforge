@@ -64,7 +64,7 @@ fn formats_come_from_the_file_name() {
     assert_eq!(Format::of("JDK.TGZ").expect("tgz"), Format::TarGz);
     assert_eq!(Format::of("jdk.zip").expect("zip"), Format::Zip);
     let error = Format::of("jdk.msi").expect_err("msi");
-    assert_eq!(error.code(), "toolchain.archive-unsupported");
+    assert_eq!(error.code(), "download.archive-unsupported");
 }
 
 #[test]
@@ -118,7 +118,7 @@ fn entries_leaving_the_folder_are_refused() {
         tar_gz(&archive, items);
         let error =
             unpack(&archive, Format::TarGz, &dir.path().join("out"), &never).expect_err("refused");
-        assert_eq!(error.code(), "toolchain.archive-entry", "case {index}");
+        assert_eq!(error.code(), "download.archive-entry", "case {index}");
     }
 }
 

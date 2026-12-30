@@ -4,6 +4,7 @@
 //! (see [`tools`]).
 
 pub mod interpreter;
+mod releases;
 pub mod run;
 pub mod server;
 pub mod source;
@@ -348,6 +349,9 @@ impl Plugin for PythonPlugin {
             (SETTINGS, "detect") => Ok(detect(&args)),
             (SDK, "detect") => Ok(sdk::answer(KIND, &sdks::all(&variable), &sdks::describe)),
             (SDK, "requirements") => Ok(requirements(host, &args)),
+            (SDK, "remoteOptions" | "listRemote" | "resolve") => releases::PYTHON
+                .answer(host, method, &args)
+                .unwrap_or(Ok(Value::Null)),
             (SDK, "verify") => {
                 let dir = args["dir"].as_str().unwrap_or_default();
                 let sdk =

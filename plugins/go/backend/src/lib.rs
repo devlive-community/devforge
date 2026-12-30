@@ -3,6 +3,7 @@
 //! [`programs`]); one that is missing is installed with `go install` when the user asks.
 
 pub mod programs;
+mod releases;
 pub mod run;
 pub mod runner;
 pub mod source;
@@ -446,6 +447,9 @@ impl Plugin for GoPlugin {
                 &programs::describe,
             )),
             (SDK, "requirements") => Ok(requirements(host, &args)),
+            (SDK, "remoteOptions" | "listRemote" | "resolve") => releases::GO
+                .answer(host, method, &args)
+                .unwrap_or(Ok(Value::Null)),
             (SDK, "verify") => {
                 let dir = args["dir"].as_str().unwrap_or_default();
                 let sdk = chosen(Path::new(dir), &["go"]).and_then(|go| programs::describe(&go));

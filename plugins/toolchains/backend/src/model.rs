@@ -496,6 +496,7 @@ pub struct Toolchain {
     pub vendor: Option<String>,
     pub version: Version,
     pub arch: Arch,
+    /// Its folder; the program itself when it is in one with many others, such as `/usr/bin`.
     pub home: PathBuf,
     pub source: ToolchainSource,
     /// What this build has beyond the plain toolchain, such as `javafx` or `crac` for a JDK.

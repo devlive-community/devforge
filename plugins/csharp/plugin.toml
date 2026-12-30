@@ -25,7 +25,6 @@ kind = "dotnet"
 product = ".NET"
 # Projects with one of these have to do with it; the others are not asked about.
 files = ["*.cs", "*.csproj", "*.sln", "*.slnx", "global.json"]
-downloads = false
 
 # Started with a project that has one, to hear which windows show it: they offer to install the
 # language server.
@@ -255,3 +254,7 @@ url = "https://github.com/Samsung/netcoredbg/releases/download/3.2.0-1092/netcor
 sha256 = "3c410a45fa502415203a94fcb88654af65bf8e3dac158a5527a722e7a6b9274a"
 size = 3524161
 license = "MIT"
+
+# Where its SDK is downloaded from.
+[permissions]
+network = ["builds.dotnet.microsoft.com"]

@@ -10,15 +10,17 @@ pub mod lex;
 pub mod programs;
 pub mod read;
 pub mod run;
+mod server;
 pub mod wanted;
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use devforge_base::{Error, Result};
 use devforge_classes::dynamic::Names;
 use devforge_classes::{File, World, structure};
+use devforge_fetched::{Managed, Servers};
 use devforge_native::chosen::{asked, chosen, detected, on_path};
 use devforge_native::sdk::{self, REGISTRY, REGISTRY_TIMEOUT};
 use devforge_process_sdk::project_files::ProjectFiles;
@@ -42,8 +44,8 @@ const OWN_SERVER: &str = "lua.server";
 struct State {
     files: ProjectFiles<File>,
     builtins: Builtins,
-    /// The projects whose server was asked for.
-    projects: Mutex<BTreeSet<PathBuf>>,
+    /// The language server, got when there is none.
+    servers: Servers,
     /// The Lua each project uses, until something changes.
     used: Mutex<HashMap<PathBuf, PathBuf>>,
 }
@@ -61,7 +63,7 @@ impl Default for LuaPlugin {
         Self(Arc::new(State {
             files: ProjectFiles::new(is_lua, read::read),
             builtins: Builtins::default(),
-            projects: Mutex::default(),
+            servers: Servers::new(SERVER, "missing.server"),
             used: Mutex::default(),
         }))
     }
@@ -162,16 +164,35 @@ fn lua(host: &Host, project: &Path) -> Result<PathBuf> {
 fn detect(args: &Value) -> Value {
     if args["key"] == OWN_SERVER {
         let names: Vec<&str> = programs::SERVERS.iter().map(|(name, _)| *name).collect();
-        return detected(
-            &on_path(&names),
-            asked(args).and_then(|path| chosen(&path, &names)),
-        );
+        let mut found = on_path(&names);
+        found.extend(server::here(&data()));
+        let mut answer = detected(&found, asked(args).and_then(|path| chosen(&path, &names)));
+        // Without one it is got once the user agrees.
+        answer["downloads"] = json!(true);
+        return answer;
     }
     let found: Vec<PathBuf> = programs::all().into_iter().map(|(_, lua)| lua).collect();
     detected(
         &found,
         asked(args).and_then(|path| chosen(&path, programs::LUAS)),
     )
+}
+
+/// The makers of Lua have only its source: the package manager of the system installs it.
+const PACKAGES: Managed = Managed {
+    brew: &["lua", "lua@5.4", "luajit"],
+    // LuaRocks comes with the newest Lua, which would replace the one that is there.
+    brew_with: &[],
+    winget: &[("DEVCOM.Lua", "5.4")],
+    apt: &["lua5.4", "luarocks"],
+    dnf: &["lua", "luarocks"],
+    pacman: &["lua", "luarocks"],
+};
+
+/// The folder the IDE gave the plugin for its files.
+fn data() -> PathBuf {
+    let data = std::env::var_os("DEVFORGE_PLUGIN_DATA").map(PathBuf::from);
+    data.unwrap_or_else(std::env::temp_dir)
 }
 
 impl LuaPlugin {
@@ -196,20 +217,19 @@ impl LuaPlugin {
     }
 
     fn launch_server(&self, host: &Host, project: &Path) -> Result<Value> {
-        lock(&self.0.projects).insert(project.to_path_buf());
-        Ok(match programs::server(&setting(host, OWN_SERVER))? {
-            Some((program, args)) => json!({ "command": program, "args": args }),
-            // The plugin itself answers until there is one.
-            None => json!({ "missing": "missing.server" }),
-        })
-    }
-}
-
-fn restart(host: &Host, projects: BTreeSet<PathBuf>) {
-    for project in projects {
-        let args = json!({ "project": project, "server": SERVER });
-        if let Err(error) = host.request("language/start", args) {
-            eprintln!("devforge-lua: {error}");
+        self.0.servers.used(project);
+        if let Some((program, args)) = programs::server(&setting(host, OWN_SERVER))? {
+            return Ok(json!({ "command": program, "args": args }));
+        }
+        if let Some(program) = server::here(&data()) {
+            return Ok(json!({ "command": program }));
+        }
+        // The plugin itself answers until there is one.
+        match server::package(std::env::consts::OS, std::env::consts::ARCH) {
+            Some(package) => self.0.servers.launch(host, project, move |host, wanted| {
+                package.fetch(host, &data(), wanted).map(drop)
+            }),
+            None => Ok(json!({ "missing": "missing.server" })),
         }
     }
 }
@@ -252,6 +272,9 @@ impl Plugin for LuaPlugin {
             }
             ("settings", "detect") => Ok(detect(&args)),
             ("sdk", "detect") => Ok(sdk::answer(KIND, &programs::all(), &programs::describe)),
+            ("sdk", "remoteOptions" | "listRemote" | "resolve") => {
+                PACKAGES.answer(method, &args).unwrap_or(Ok(Value::Null))
+            }
             ("sdk", "requirements") => Ok(requirements(cx, &args)),
             ("sdk", "verify") => {
                 let dir = args["dir"].as_str().unwrap_or_default();
@@ -312,6 +335,9 @@ impl Plugin for LuaPlugin {
     }
 
     fn event(&self, cx: &Cx, topic: &str, event: Value) {
+        if self.0.servers.event(cx, topic, &event, server::NAME) {
+            return;
+        }
         if topic == SERVICE_NOTE && event["data"]["kind"] == KIND {
             lock(&self.0.used).clear();
         }
@@ -322,8 +348,7 @@ impl Plugin for LuaPlugin {
                 lock(&self.0.used).clear();
             }
             if changed(OWN_SERVER) {
-                let projects = lock(&self.0.projects).clone();
-                restart(cx, projects);
+                self.0.servers.restart(cx);
             }
         }
     }

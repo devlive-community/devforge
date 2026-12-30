@@ -19,7 +19,7 @@ use devforge_base::{Error, Result};
 use serde::{Deserialize, Serialize};
 
 use crate::adoptium::{FEATURE, Release};
-use crate::archive::{self, Format, io_error};
+use devforge_fetched::archive::{self, Format, io_error};
 
 /// The runtime in use.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

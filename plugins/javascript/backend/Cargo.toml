@@ -19,6 +19,7 @@ path = "src/main.rs"
 [dependencies]
 devforge-base.workspace = true
 devforge-ignore.workspace = true
+devforge-fetched.workspace = true
 devforge-native.workspace = true
 devforge-node.workspace = true
 devforge-process-sdk.workspace = true

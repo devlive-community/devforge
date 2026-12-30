@@ -151,7 +151,7 @@ impl Registry {
         let mut entries: Vec<Entry> = toolchains
             .into_iter()
             .map(|toolchain| Entry {
-                missing: !toolchain.home.is_dir(),
+                missing: !toolchain.home.exists(),
                 default: defaults.iter().any(|id| id == toolchain.id.as_str()),
                 toolchain,
             })
@@ -186,7 +186,7 @@ impl Registry {
     /// replaced only when that folder is gone; else the id says the folder, too. A default
     /// or a project's choice of a replaced toolchain moves to the new one.
     pub fn add(&self, mut toolchain: Toolchain) -> Result<Added> {
-        if !toolchain.home.is_dir() {
+        if !toolchain.home.exists() {
             return Err(Error::new("toolchain.home-missing")
                 .with("home", toolchain.home.display().to_string()));
         }
@@ -199,7 +199,7 @@ impl Registry {
         let home = home_key(&toolchain.home);
         let elsewhere = self
             .get(&toolchain.id)?
-            .is_some_and(|other| other.home.is_dir() && home_key(&other.home) != home);
+            .is_some_and(|other| other.home.exists() && home_key(&other.home) != home);
         if elsewhere {
             toolchain.id = toolchain.id.at(&home);
         }
@@ -400,7 +400,7 @@ impl Registry {
         };
         let toolchain = self.get(&ToolchainId::parse(&id)?)?;
         Ok(toolchain
-            .filter(|toolchain| toolchain.home.is_dir())
+            .filter(|toolchain| toolchain.home.exists())
             .map(|toolchain| (toolchain, filed)))
     }
 

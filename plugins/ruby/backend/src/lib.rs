@@ -10,15 +10,17 @@ pub mod lex;
 pub mod programs;
 pub mod read;
 pub mod run;
+mod server;
 pub mod wanted;
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use devforge_base::{Error, Result};
 use devforge_classes::dynamic::Names;
 use devforge_classes::{File, World, structure};
+use devforge_fetched::{Managed, Servers};
 use devforge_native::chosen::{asked, chosen, detected, on_path};
 use devforge_native::sdk::{self, REGISTRY, REGISTRY_TIMEOUT};
 use devforge_process_sdk::project_files::ProjectFiles;
@@ -42,8 +44,8 @@ const DEBUGGER: &str = "debugger";
 struct State {
     files: ProjectFiles<File>,
     builtins: Builtins,
-    /// The projects whose server was asked for.
-    projects: Mutex<BTreeSet<PathBuf>>,
+    /// The language server, got when there is none.
+    servers: Servers,
     /// The Ruby each project uses, until something changes.
     used: Mutex<HashMap<PathBuf, PathBuf>>,
 }
@@ -64,7 +66,7 @@ impl Default for RubyPlugin {
         Self(Arc::new(State {
             files: ProjectFiles::new(is_ruby, read::read),
             builtins: Builtins::default(),
-            projects: Mutex::default(),
+            servers: Servers::new(SERVER, "missing.server"),
             used: Mutex::default(),
         }))
     }
@@ -166,16 +168,37 @@ fn ruby(host: &Host, project: &Path) -> Result<PathBuf> {
 fn detect(args: &Value) -> Value {
     if args["key"] == OWN_SERVER {
         let names: Vec<&str> = programs::SERVERS.iter().map(|(name, _)| *name).collect();
-        return detected(
-            &on_path(&names),
-            asked(args).and_then(|path| chosen(&path, &names)),
-        );
+        let mut found = on_path(&names);
+        found.extend(server::any(&data()));
+        let mut answer = detected(&found, asked(args).and_then(|path| chosen(&path, &names)));
+        // Without one it is got once the user agrees.
+        answer["downloads"] = json!(true);
+        return answer;
     }
     let found: Vec<PathBuf> = programs::all().into_iter().map(|(_, ruby)| ruby).collect();
     detected(
         &found,
         asked(args).and_then(|path| chosen(&path, &[programs::RUBY])),
     )
+}
+
+/// The makers of Ruby have no build to download: the package manager of the system installs it.
+const PACKAGES: Managed = Managed {
+    brew: &["ruby", "ruby@3.4", "ruby@3.3"],
+    brew_with: &[],
+    winget: &[
+        ("RubyInstallerTeam.RubyWithDevKit.3.4", "3.4"),
+        ("RubyInstallerTeam.RubyWithDevKit.3.3", "3.3"),
+    ],
+    apt: &["ruby-full", "build-essential"],
+    dnf: &["ruby", "ruby-devel"],
+    pacman: &["ruby"],
+};
+
+/// The folder the IDE gave the plugin for its files.
+fn data() -> PathBuf {
+    let data = std::env::var_os("DEVFORGE_PLUGIN_DATA").map(PathBuf::from);
+    data.unwrap_or_else(std::env::temp_dir)
 }
 
 impl RubyPlugin {
@@ -200,26 +223,24 @@ impl RubyPlugin {
     }
 
     fn launch_server(&self, host: &Host, project: &Path) -> Result<Value> {
-        lock(&self.0.projects).insert(project.to_path_buf());
-        Ok(
-            match programs::server(
-                &setting(host, OWN_SERVER),
-                ruby(host, project).ok().as_deref(),
-            )? {
-                Some((program, args)) => json!({ "command": program, "args": args }),
-                // The plugin itself answers until there is one.
-                None => json!({ "missing": "missing.server" }),
-            },
-        )
-    }
-}
-
-fn restart(host: &Host, projects: BTreeSet<PathBuf>) {
-    for project in projects {
-        let args = json!({ "project": project, "server": SERVER });
-        if let Err(error) = host.request("language/start", args) {
-            eprintln!("devforge-ruby: {error}");
+        self.0.servers.used(project);
+        let program = ruby(host, project).ok();
+        let own = setting(host, OWN_SERVER);
+        if let Some((server, args)) = programs::server(&own, program.as_deref())? {
+            return Ok(json!({ "command": server, "args": args }));
         }
+        // The plugin itself answers until there is one. The one to download runs on Ruby.
+        let place = |program: &PathBuf| server::folder(&data(), program);
+        let Some((program, folder)) = program.and_then(|p| place(&p).map(|folder| (p, folder)))
+        else {
+            return Ok(json!({ "missing": "missing.ruby" }));
+        };
+        if let Some(launch) = server::launch(&folder, &program) {
+            return Ok(launch);
+        }
+        self.0.servers.launch(host, project, move |host, wanted| {
+            server::install(host, &folder, &program, wanted)
+        })
     }
 }
 
@@ -261,6 +282,9 @@ impl Plugin for RubyPlugin {
             }
             ("settings", "detect") => Ok(detect(&args)),
             ("sdk", "detect") => Ok(sdk::answer(KIND, &programs::all(), &programs::describe)),
+            ("sdk", "remoteOptions" | "listRemote" | "resolve") => {
+                PACKAGES.answer(method, &args).unwrap_or(Ok(Value::Null))
+            }
             ("sdk", "requirements") => Ok(requirements(cx, &args)),
             ("sdk", "verify") => {
                 let dir = args["dir"].as_str().unwrap_or_default();
@@ -322,6 +346,9 @@ impl Plugin for RubyPlugin {
     }
 
     fn event(&self, cx: &Cx, topic: &str, event: Value) {
+        if self.0.servers.event(cx, topic, &event, server::NAME) {
+            return;
+        }
         if topic == SERVICE_NOTE && event["data"]["kind"] == KIND {
             lock(&self.0.used).clear();
         }
@@ -332,8 +359,7 @@ impl Plugin for RubyPlugin {
                 lock(&self.0.used).clear();
             }
             if changed(OWN_SERVER) {
-                let projects = lock(&self.0.projects).clone();
-                restart(cx, projects);
+                self.0.servers.restart(cx);
             }
         }
     }

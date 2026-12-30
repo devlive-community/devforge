@@ -6,6 +6,7 @@ pub mod project;
 pub mod run;
 pub mod runner;
 pub mod sdks;
+mod server;
 pub mod source;
 
 use std::collections::BTreeSet;
@@ -13,6 +14,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use devforge_base::{Error, Result};
+use devforge_fetched::{Managed, Servers};
 use devforge_native::chosen::{asked, chosen, detected};
 use devforge_native::lldb;
 use devforge_native::programs::{self, variable};
@@ -46,9 +48,20 @@ struct State {
     projects: BTreeSet<PathBuf>,
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct CppPlugin {
     state: Arc<Mutex<State>>,
+    /// clangd, got when there is none.
+    servers: Servers,
+}
+
+impl Default for CppPlugin {
+    fn default() -> Self {
+        Self {
+            state: Arc::default(),
+            servers: Servers::new(SERVER, "missing.clangd"),
+        }
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -158,11 +171,33 @@ fn cmake(host: &Host) -> Result<PathBuf> {
 /// What there is for the setting `args` asks about.
 fn detect(args: &Value) -> Value {
     let (name, found) = match args["key"].as_str().unwrap_or_default() {
-        OWN_SERVER => (SERVER, clangds()),
+        OWN_SERVER => (
+            SERVER,
+            clangds().into_iter().chain(server::here(&data())).collect(),
+        ),
         OWN_CMAKE => ("cmake", programs::all("cmake", &cmake_folders(), &variable)),
         _ => ("lldb-dap", lldb::all(&variable)),
     };
-    detected(&found, asked(args).and_then(|path| chosen(&path, &[name])))
+    let mut answer = detected(&found, asked(args).and_then(|path| chosen(&path, &[name])));
+    // Without clangd it is got once the user agrees.
+    answer["downloads"] = json!(name == SERVER);
+    answer
+}
+
+/// Compilers need what the system brings for them: the package manager of the system installs it.
+const PACKAGES: Managed = Managed {
+    brew: &["llvm", "gcc"],
+    brew_with: &["cmake"],
+    winget: &[("LLVM.LLVM", "")],
+    apt: &["clang", "lldb", "cmake", "make"],
+    dnf: &["clang", "lldb", "cmake", "make"],
+    pacman: &["clang", "lldb", "cmake", "make"],
+};
+
+/// The folder the IDE gave the plugin for its files.
+fn data() -> PathBuf {
+    let data = std::env::var_os("DEVFORGE_PLUGIN_DATA").map(PathBuf::from);
+    data.unwrap_or_else(std::env::temp_dir)
 }
 
 impl CppPlugin {
@@ -174,6 +209,7 @@ impl CppPlugin {
     /// `compile_commands.json` in the folder `build` by itself.
     fn launch_server(&self, host: &Host, root: &Path) -> Result<Value> {
         lock(&self.state).projects.insert(root.to_path_buf());
+        self.servers.used(root);
         let own = sdk(host, root);
         if let Some(program) = clangd(host, &own)? {
             // It asks these compilers where their headers are.
@@ -188,7 +224,15 @@ impl CppPlugin {
                 .collect();
             return Ok(json!({ "command": program, "args": args }));
         }
-        Ok(json!({ "missing": "missing.clangd" }))
+        if let Some(program) = server::here(&data()) {
+            return Ok(json!({ "command": program }));
+        }
+        match server::package(std::env::consts::OS, std::env::consts::ARCH) {
+            Some(package) => self.servers.launch(host, root, move |host, wanted| {
+                package.fetch(host, &data(), wanted).map(drop)
+            }),
+            None => Ok(json!({ "missing": "missing.clangd" })),
+        }
     }
 
     /// How to run or debug a program or tests.
@@ -221,11 +265,7 @@ impl CppPlugin {
 
     /// Another clangd is chosen: what uses or waits for it starts.
     fn again(&self, host: &Host) {
-        let projects = lock(&self.state).projects.clone();
-        for project in projects {
-            let args = json!({ "project": project, "server": SERVER });
-            told(host.request("language/start", args).map(drop));
-        }
+        self.servers.restart(host);
     }
 }
 
@@ -266,6 +306,9 @@ impl Plugin for CppPlugin {
             (PROGRAM | TEST, "debug") => Self::start(host, implementation, parse(args)?, true),
             (SETTINGS, "detect") => Ok(detect(&args)),
             (SDK, "detect") => Ok(sdk::answer(KIND, &sdks::all(&variable), &sdks::describe)),
+            (SDK, "remoteOptions" | "listRemote" | "resolve") => {
+                PACKAGES.answer(method, &args).unwrap_or(Ok(Value::Null))
+            }
             (SDK, "requirements") => {
                 // Nothing says which compiler; without a default CMake takes the first.
                 let default = host.call_service(
@@ -313,6 +356,9 @@ impl Plugin for CppPlugin {
     }
 
     fn event(&self, cx: &Cx, topic: &str, event: Value) {
+        if self.servers.event(cx, topic, &event, server::NAME) {
+            return;
+        }
         match topic {
             SERVICE_NOTE => {
                 let project = another_sdk(&event);

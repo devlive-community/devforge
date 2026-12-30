@@ -1352,6 +1352,7 @@ name = "devforge-cpp-backend"
 version = "0.1.0"
 dependencies = [
  "devforge-base",
+ "devforge-fetched",
  "devforge-native",
  "devforge-process-sdk",
  "serde",
@@ -1365,6 +1366,7 @@ version = "0.1.0"
 dependencies = [
  "devforge-base",
  "devforge-classes",
+ "devforge-fetched",
  "devforge-native",
  "devforge-process-sdk",
  "serde",
@@ -1528,6 +1530,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "devforge-fetched"
+version = "0.3.0"
+dependencies = [
+ "devforge-base",
+ "devforge-process-sdk",
+ "flate2",
+ "serde_json",
+ "tar",
+ "tempfile",
+ "zip",
+]
+
+[[package]]
 name = "devforge-format"
 version = "0.3.0"
 
@@ -1559,6 +1574,7 @@ name = "devforge-go-backend"
 version = "0.1.0"
 dependencies = [
  "devforge-base",
+ "devforge-fetched",
  "devforge-native",
  "devforge-process-sdk",
  "serde",
@@ -1848,6 +1864,7 @@ name = "devforge-javascript-backend"
 version = "0.1.0"
 dependencies = [
  "devforge-base",
+ "devforge-fetched",
  "devforge-ignore",
  "devforge-native",
  "devforge-node",
@@ -1959,6 +1976,7 @@ name = "devforge-jvm-bridge-backend"
 version = "0.1.0"
 dependencies = [
  "devforge-base",
+ "devforge-fetched",
  "devforge-native",
  "devforge-process-sdk",
  "flate2",
@@ -1966,7 +1984,6 @@ dependencies = [
  "serde_json",
  "tar",
  "tempfile",
- "zip",
 ]
 
 [[package]]
@@ -1993,6 +2010,7 @@ name = "devforge-kotlin-backend"
 version = "0.1.0"
 dependencies = [
  "devforge-base",
+ "devforge-fetched",
  "devforge-native",
  "devforge-process-sdk",
  "serde",
@@ -2067,6 +2085,7 @@ dependencies = [
  "devforge-base",
  "devforge-classes",
  "devforge-dap-bridge",
+ "devforge-fetched",
  "devforge-native",
  "devforge-process-sdk",
  "serde",
@@ -2151,6 +2170,7 @@ version = "0.1.0"
 dependencies = [
  "devforge-base",
  "devforge-classes",
+ "devforge-fetched",
  "devforge-native",
  "devforge-process-sdk",
  "serde",
@@ -2368,6 +2388,7 @@ name = "devforge-python-backend"
 version = "0.1.0"
 dependencies = [
  "devforge-base",
+ "devforge-fetched",
  "devforge-native",
  "devforge-process-sdk",
  "devforge-pythons",
@@ -2417,6 +2438,7 @@ dependencies = [
  "devforge-base",
  "devforge-classes",
  "devforge-dap-bridge",
+ "devforge-fetched",
  "devforge-native",
  "devforge-process-sdk",
  "serde",
@@ -2429,6 +2451,7 @@ name = "devforge-rust-backend"
 version = "0.1.0"
 dependencies = [
  "devforge-base",
+ "devforge-fetched",
  "devforge-native",
  "devforge-process-sdk",
  "serde",
@@ -2628,6 +2651,7 @@ name = "devforge-toolchains-backend"
 version = "0.1.0"
 dependencies = [
  "devforge-base",
+ "devforge-fetched",
  "devforge-process-sdk",
  "devforge-store",
  "flate2",
@@ -2637,7 +2661,6 @@ dependencies = [
  "tempfile",
  "toml",
  "toml_edit",
- "zip",
 ]
 
 [[package]]

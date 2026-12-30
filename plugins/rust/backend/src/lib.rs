@@ -3,6 +3,7 @@
 //! rustup when it is missing and the user asks.
 
 pub mod package;
+mod releases;
 pub mod run;
 pub mod runner;
 pub mod sdks;
@@ -441,7 +442,11 @@ impl Plugin for RustPlugin {
             (SETTINGS, "detect") => Ok(detect(&args)),
             (SDK, "detect") => Ok(sdk::answer(KIND, &sdks::all(&variable), &sdks::describe)),
             (SDK, "requirements") => Ok(requirements(host, &args)),
+            (SDK, "remoteOptions" | "listRemote" | "resolve") => releases::RUST
+                .answer(host, method, &args)
+                .unwrap_or(Ok(Value::Null)),
             (SDK, "verify") => {
+                releases::assemble(Path::new(args["dir"].as_str().unwrap_or_default()))?;
                 let dir = args["dir"].as_str().unwrap_or_default();
                 let sdk =
                     chosen(Path::new(dir), &["rustc"]).and_then(|rustc| sdks::describe(&rustc));

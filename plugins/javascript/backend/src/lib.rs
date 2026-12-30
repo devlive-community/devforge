@@ -3,6 +3,7 @@
 //! [`testing`]) and how it debugs them (see [`debugging`]).
 
 pub mod debugging;
+mod releases;
 pub mod run;
 pub mod sdks;
 pub mod server;
@@ -291,6 +292,9 @@ impl Plugin for JavaScriptPlugin {
             ("ignore", "completion") => devforge_ignore::answer(args, Reach::Everywhere),
             (SDK, "detect") => Ok(sdk::answer(KIND, &sdks::all(&variable), &sdks::describe)),
             (SDK, "requirements") => Ok(requirements(host, &args)),
+            (SDK, "remoteOptions" | "listRemote" | "resolve") => releases::NODE
+                .answer(host, method, &args)
+                .unwrap_or(Ok(Value::Null)),
             (SDK, "verify") => {
                 let dir = args["dir"].as_str().unwrap_or_default();
                 let sdk = chosen(Path::new(dir), &["node"]).and_then(|node| sdks::describe(&node));

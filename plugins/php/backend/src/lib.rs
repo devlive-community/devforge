@@ -12,15 +12,17 @@ pub mod programs;
 pub mod read;
 pub mod run;
 pub mod runner;
+mod server;
 pub mod wanted;
 pub mod xml;
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use devforge_base::{Error, Result};
 use devforge_classes::{File, World, service, structure};
+use devforge_fetched::{Managed, Servers};
 use devforge_native::chosen::{asked, chosen, detected, on_path};
 use devforge_native::lldb;
 use devforge_native::sdk::{self, REGISTRY, REGISTRY_TIMEOUT};
@@ -46,8 +48,8 @@ const DEBUGGER: &str = "debugger";
 struct State {
     files: ProjectFiles<File>,
     builtins: Builtins,
-    /// The projects whose server was asked for.
-    projects: Mutex<BTreeSet<PathBuf>>,
+    /// The language server, got when there is none.
+    servers: Servers,
     /// The PHP each project uses, until something changes.
     used: Mutex<HashMap<PathBuf, PathBuf>>,
 }
@@ -67,7 +69,7 @@ impl Default for PhpPlugin {
         Self(Arc::new(State {
             files: ProjectFiles::new(is_php, read::read),
             builtins: Builtins::default(),
-            projects: Mutex::default(),
+            servers: Servers::new(SERVER, "missing.server"),
             used: Mutex::default(),
         }))
     }
@@ -168,10 +170,12 @@ fn php(host: &Host, project: &Path) -> Result<PathBuf> {
 fn detect(args: &Value) -> Value {
     if args["key"] == OWN_SERVER {
         let names: Vec<&str> = programs::SERVERS.iter().map(|(name, _)| *name).collect();
-        return detected(
-            &on_path(&names),
-            asked(args).and_then(|path| chosen(&path, &names)),
-        );
+        let mut found = on_path(&names);
+        found.extend(server::here(&data()));
+        let mut answer = detected(&found, asked(args).and_then(|path| chosen(&path, &names)));
+        // Without one it is got once the user agrees.
+        answer["downloads"] = json!(true);
+        return answer;
     }
     let found: Vec<PathBuf> = programs::all().into_iter().map(|(_, php)| php).collect();
     if args["key"] == OWN_XDEBUG {
@@ -185,6 +189,22 @@ fn detect(args: &Value) -> Value {
         &found,
         asked(args).and_then(|path| chosen(&path, &[programs::PHP])),
     )
+}
+
+/// The makers of PHP have no build for macOS and Linux: the package manager of the system installs it.
+const PACKAGES: Managed = Managed {
+    brew: &["php", "php@8.5", "php@8.4", "php@8.3"],
+    brew_with: &["composer"],
+    winget: &[("PHP.PHP.8.4", "8.4"), ("PHP.PHP.8.3", "8.3")],
+    apt: &["php-cli", "php-mbstring", "php-xml", "composer"],
+    dnf: &["php-cli", "php-mbstring", "php-xml", "composer"],
+    pacman: &["php", "composer"],
+};
+
+/// The folder the IDE gave the plugin for its files.
+fn data() -> PathBuf {
+    let data = std::env::var_os("DEVFORGE_PLUGIN_DATA").map(PathBuf::from);
+    data.unwrap_or_else(std::env::temp_dir)
 }
 
 impl PhpPlugin {
@@ -209,21 +229,29 @@ impl PhpPlugin {
     }
 
     fn launch_server(&self, host: &Host, project: &Path) -> Result<Value> {
-        lock(&self.0.projects).insert(project.to_path_buf());
-        Ok(match programs::server(&setting(host, OWN_SERVER))? {
-            Some((program, args)) => json!({ "command": program, "args": args }),
-            // The plugin itself answers until there is one.
-            None => json!({ "missing": "missing.server" }),
-        })
-    }
-}
-
-fn restart(host: &Host, projects: BTreeSet<PathBuf>) {
-    for project in projects {
-        let args = json!({ "project": project, "server": SERVER });
-        if let Err(error) = host.request("language/start", args) {
-            eprintln!("devforge-php: {error}");
+        self.0.servers.used(project);
+        if let Some((program, args)) = programs::server(&setting(host, OWN_SERVER))? {
+            return Ok(json!({ "command": program, "args": args }));
         }
+        // The plugin itself answers until there is one. The one to download runs on PHP.
+        let runs = |php: &PathBuf| {
+            let version = programs::describe(php)
+                .map(|php| php.version)
+                .unwrap_or_default();
+            let mut parts = version
+                .split('.')
+                .map(|part| part.parse::<u32>().unwrap_or(0));
+            (parts.next().unwrap_or(0), parts.next().unwrap_or(0)) >= server::PHP
+        };
+        let Some(php) = php(host, project).ok().filter(runs) else {
+            return Ok(json!({ "missing": "missing.php" }));
+        };
+        if let Some(phar) = server::here(&data()) {
+            return Ok(json!({ "command": php, "args": [phar, "language-server"] }));
+        }
+        self.0.servers.launch(host, project, |host, wanted| {
+            server::package().fetch(host, &data(), wanted).map(drop)
+        })
     }
 }
 
@@ -261,6 +289,9 @@ impl Plugin for PhpPlugin {
             }
             ("settings", "detect") => Ok(detect(&args)),
             ("sdk", "detect") => Ok(sdk::answer(KIND, &programs::all(), &programs::describe)),
+            ("sdk", "remoteOptions" | "listRemote" | "resolve") => {
+                PACKAGES.answer(method, &args).unwrap_or(Ok(Value::Null))
+            }
             ("sdk", "requirements") => Ok(requirements(cx, &args)),
             ("sdk", "verify") => {
                 let dir = args["dir"].as_str().unwrap_or_default();
@@ -324,6 +355,9 @@ impl Plugin for PhpPlugin {
     }
 
     fn event(&self, cx: &Cx, topic: &str, event: Value) {
+        if self.0.servers.event(cx, topic, &event, server::NAME) {
+            return;
+        }
         if topic == SERVICE_NOTE && event["data"]["kind"] == KIND {
             lock(&self.0.used).clear();
         }
@@ -334,8 +368,7 @@ impl Plugin for PhpPlugin {
                 lock(&self.0.used).clear();
             }
             if changed(OWN_SERVER) {
-                let projects = lock(&self.0.projects).clone();
-                restart(cx, projects);
+                self.0.servers.restart(cx);
             }
         }
     }

@@ -15,10 +15,11 @@ entry = "bin/{target}/devforge-kotlin{exe}"
 platform = ">=0.2.0, <2.0.0"
 
 # Their services start main classes and tests: devforge:jvm/launcher@1.0.0 and
-# devforge:java-test/tests@1.0.0.
+# devforge:java-test/tests@1.0.0. Its compilers are listed by the toolchains plugin.
 [dependencies]
 "org.devlive.devforge.jvm" = ">=0.1.0, <1.0.0"
 "org.devlive.devforge.java-test" = ">=0.1.0, <1.0.0"
+"org.devlive.devforge.toolchains" = ">=0.1.0, <1.0.0"
 
 # The user's own language server; without one Kotlin files are only colored.
 [[extensions."org.devlive.devforge.platform.languageServer"]]
@@ -26,6 +27,37 @@ id = "kotlin"
 languageId = "kotlin"
 extensions = [".kt", ".kts"]
 impl = "server"
+
+# The compiler, for a file run by itself; build tools bring their own.
+[[extensions."org.devlive.devforge.toolchains.provider"]]
+id = "kotlin"
+impl = "sdk"
+kind = "kotlin"
+product = "Kotlin"
+# Projects with one of these have to do with it; the others are not asked about.
+files = ["*.kt", "*.kts"]
+
+# A main function in a file no build tool describes.
+[[extensions."org.devlive.devforge.platform.runConfigurationType"]]
+id = "file"
+title = "run.file.title"
+description = "run.file.description"
+icon = "play"
+impl = "file"
+sdk = "kotlin"
+produces = true
+places = [".kt"]
+
+[extensions."org.devlive.devforge.platform.runConfigurationType".schema]
+type = "object"
+required = ["file"]
+
+[extensions."org.devlive.devforge.platform.runConfigurationType".schema.properties]
+file = { type = "string", minLength = 1, "x-choices" = "file", title = "run.file.file", description = "run.file.fileHint", "x-order" = 1 }
+arguments = { type = "array", items = { type = "string" }, default = [], title = "run.application.programArguments", description = "run.application.oneArgumentPerLine", "x-order" = 2 }
+vmOptions = { type = "array", items = { type = "string" }, default = [], title = "run.application.vmOptions", description = "run.application.vmOptionsHint", "x-order" = 3 }
+workingDirectory = { type = "string", default = "", "x-choices" = "directory", title = "run.application.workingDirectory", description = "run.application.workingDirectoryHint", "x-order" = 4 }
+environment = { type = "array", items = { type = "string" }, default = [], title = "run.application.environment", description = "run.application.environmentHint", "x-order" = 5 }
 
 # A main function: of a file, or a static one of an object.
 [[extensions."org.devlive.devforge.platform.runConfigurationType"]]
@@ -162,3 +194,7 @@ text = "template.script"
 extension = "kts"
 icon = "file-code"
 group = "ProjectView.Popup.New.Kotlin"
+
+# Where the language server comes from, once the user agreed.
+[permissions]
+network = ["github.com", "repo1.maven.org", "download.jetbrains.com"] # df-allow: forbidden-words the makers' download host

@@ -3,13 +3,16 @@
 //! say what it is (and where its home is inside), then move it into place in one rename.
 //! Whatever fails, nothing half-made is left in the install folder.
 //!
+//! A provider whose `resolve` answers `{run: {program, args, env}}` has a package manager install it
+//! instead (see [`installer`]); it is found on this machine afterwards.
+//!
 //! The provider's `resolve` answers `{url, filename, checksumType?, checksum?, checksumUrl?,
 //! size?}`; a checksum is required, given or read from `checksumUrl`, SHA-256 unless `checksumType` is `sha512`. Its
 //! `verify {dir}` answers `{toolchain}` for the unpacked folder `dir`, with a `home` inside it.
 //!
 //! Errors: `toolchain.download-invalid` (`reason`), `toolchain.checksum-missing`,
 //! `toolchain.checksum-unsupported` (`algorithm`), `toolchain.verify-invalid` (`reason`),
-//! `toolchain.install-exists` (`path`), those of [`crate::archive`], and the steps' own.
+//! `toolchain.install-exists` (`path`), those of [`devforge_fetched::archive`], and the steps' own.
 
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -18,14 +21,15 @@ use devforge_base::{Error, Result};
 use serde::Deserialize;
 use serde_json::Value;
 
-use crate::archive::{self, Format, io_error};
 use crate::model::{Toolchain, ToolchainKind, ToolchainSource};
+use devforge_fetched::archive::{self, Format, io_error};
 
 /// The text keys of the install's steps, as its task shows them.
 pub const STEP_RESOLVE: &str = "task.install.resolve";
 pub const STEP_DOWNLOAD: &str = "task.install.download";
 pub const STEP_UNPACK: &str = "task.install.unpack";
 pub const STEP_VERIFY: &str = "task.install.verify";
+pub const STEP_RUN: &str = "task.install.run";
 
 /// What the install needs from the IDE and the provider.
 pub trait Steps {
@@ -48,6 +52,27 @@ pub trait Steps {
     fn step(&self, key: &str);
     /// Whether the user cancelled.
     fn cancelled(&self) -> bool;
+}
+
+/// What installs a package that is not a download: a package manager.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Installer {
+    pub program: PathBuf,
+    #[serde(default)]
+    pub args: Vec<String>,
+    #[serde(default)]
+    pub env: std::collections::BTreeMap<String, String>,
+}
+
+/// The installer in the provider's `resolve` answer, if that is what it says.
+pub fn installer(resolved: &Value) -> Result<Option<Installer>> {
+    let run = &resolved["run"];
+    if run.is_null() {
+        return Ok(None);
+    }
+    serde_json::from_value(run.clone())
+        .map(Some)
+        .map_err(|error| download_invalid(error.to_string()))
 }
 
 /// Where the provider downloads a package from.
@@ -206,8 +231,19 @@ pub fn install(
     size: Option<u64>,
 ) -> Result<Toolchain> {
     steps.step(STEP_RESOLVE);
-    let resolved: Resolved = serde_json::from_value(steps.resolve()?)
-        .map_err(|error| download_invalid(error.to_string()))?;
+    install_resolved(steps, steps.resolve()?, kind, root, size)
+}
+
+/// As [`install`], for the package the provider `resolved`.
+pub fn install_resolved(
+    steps: &dyn Steps,
+    resolved: Value,
+    kind: &ToolchainKind,
+    root: &Path,
+    size: Option<u64>,
+) -> Result<Toolchain> {
+    let resolved: Resolved =
+        serde_json::from_value(resolved).map_err(|error| download_invalid(error.to_string()))?;
     let filename = plain_name(&resolved.filename)?;
     let format = Format::of(filename)?;
     let digest = checksum(&resolved, |url| steps.fetch_text(url))?;

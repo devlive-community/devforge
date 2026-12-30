@@ -1,4 +1,9 @@
 {
+  "missing.download": "下载",
+  "download.server": "理解 C 和 C++ 代码：补全、检查、跳转到定义、重命名",
+  "task.prepare": "正在准备 {name}",
+  "task.prepare.download": "正在下载",
+  "task.prepare.unpack": "正在解压",
   "plugin.cpp.name": "C/C++",
   "plugin.cpp.description": "C 和 C++：通过 clangd 提供语言支持，构建、运行、测试和调试",
   "settings.title": "C/C++",
@@ -8,7 +13,7 @@
   "settings.cmake.hint": "要使用的 cmake 程序，3.15 以上版本。留空时在 PATH 和默认安装位置中查找",
   "settings.lldb": "调试器",
   "settings.lldb.hint": "LLDB 的 lldb-dap 程序。留空时在 PATH、Xcode 和 LLVM 的安装位置中查找",
-  "missing.clangd": "没有找到 C/C++ 语言服务器 clangd，它提供代码补全和检查。请安装 Xcode 或 LLVM，或在设置中指定它的程序。",
+  "missing.clangd": "没有找到 C/C++ 语言服务器 clangd。代码补全和检查需要它。可以在这里下载，或在设置中指定你自己的程序。",
   "run.folder": "目录",
   "run.folderHint": "主 CMakeLists.txt 所在的目录。留空时为项目目录",
   "run.buildFolder": "构建目录",

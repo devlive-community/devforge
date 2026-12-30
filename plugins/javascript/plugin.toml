@@ -25,7 +25,6 @@ kind = "node"
 product = "Node.js"
 # Projects with one of these have to do with it; the others are not asked about.
 files = ["package.json", "*.js", "*.mjs", "*.cjs", "*.jsx", "*.ts", "*.mts", "*.cts", "*.tsx", ".nvmrc", ".node-version"]
-downloads = false
 
 # TypeScript's own language server, for JavaScript as well.
 [[extensions."org.devlive.devforge.platform.languageServer"]]
@@ -162,7 +161,7 @@ description = "settings.server.hint"
 
 # TypeScript's language server is downloaded the first time a file needs it.
 [permissions]
-network = ["registry.npmjs.org"]
+network = ["registry.npmjs.org", "nodejs.org"]
 
 # What New in the project view makes.
 [[extensions."org.devlive.devforge.platform.actionGroup"]]

@@ -40,7 +40,7 @@ test("a program runs with the JDK chosen for its project", async (t) => {
     await uses.waitFor(patient);
     await uses.click();
     const offered = await page.getByRole("option").allTextContents();
-    assert.match(offered[0] ?? "", /^What the project asks for/);
+    assert.match(offered[0] ?? "", /^(What the project asks for \(.+\)|Found automatically)$/);
     // The oldest that can build it: not the one taken by itself where there is more than one.
     const fit = offered.slice(1).filter((label) => Number(/ (\d+)/.exec(label)?.[1]) >= 17);
     const chosen = fit[fit.length - 1];

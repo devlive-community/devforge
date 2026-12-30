@@ -25,7 +25,6 @@ kind = "python"
 product = "Python"
 # Projects with one of these have to do with it; the others are not asked about.
 files = ["*.py", "*.pyw", "*.ipynb", "pyproject.toml", "requirements.txt", "setup.cfg", "Pipfile", ".python-version"]
-downloads = false
 
 # Pyright: the user's own, else a downloaded one.
 [[extensions."org.devlive.devforge.platform.languageServer"]]
@@ -130,7 +129,7 @@ description = "settings.server.hint"
 
 # Pyright and debugpy are downloaded the first time they are needed.
 [permissions]
-network = ["registry.npmjs.org", "files.pythonhosted.org"]
+network = ["registry.npmjs.org", "files.pythonhosted.org", "github.com", "raw.githubusercontent.com"]
 
 # What New in the project view makes.
 [[extensions."org.devlive.devforge.platform.actionGroup"]]

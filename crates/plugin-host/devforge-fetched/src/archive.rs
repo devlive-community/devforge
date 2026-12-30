@@ -1,11 +1,11 @@
-//! Unpacking the downloaded runtime archive (`.tar.gz`, `.tgz`, `.zip`) into a folder.
+//! Unpacking downloaded archives (`.tar.gz`, `.tgz`, `.zip`) into a folder.
 //!
 //! Every entry must land inside that folder: absolute paths and `..` are refused, and so are
-//! links that point out of it. A runtime carries relative links (its `legal` files, a macOS
+//! links that point out of it. Programs carry relative links (a JDK's `legal` files, a macOS
 //! bundle's `Contents/MacOS`), so links inside the folder are kept where the system has them.
 //!
-//! Errors: `bridge.archive-unsupported` (`name`), `bridge.archive-invalid` (`reason`),
-//! `bridge.archive-entry` (`path`), `bridge.io` (`path`, `reason`) and
+//! Errors: `download.archive-unsupported` (`name`), `download.archive-invalid` (`reason`),
+//! `download.archive-entry` (`path`), `download.io` (`path`, `reason`) and
 //! `task.cancelled` when `cancelled` says so between entries.
 
 use std::fs::{self, File};
@@ -14,7 +14,7 @@ use std::path::{Component, Path, PathBuf};
 
 use devforge_base::{Error, Result};
 
-/// The kinds of archive runtimes come in.
+/// The kinds of archive programs come in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Format {
     TarGz,
@@ -30,23 +30,24 @@ impl Format {
         } else if lower.ends_with(".zip") {
             Ok(Self::Zip)
         } else {
-            Err(Error::new("bridge.archive-unsupported").with("name", name))
+            Err(Error::new("download.archive-unsupported").with("name", name))
         }
     }
 }
 
-pub(crate) fn io_error(path: &Path, error: &io::Error) -> Error {
-    Error::new("bridge.io")
+/// What went wrong with the file at `path`.
+pub fn io_error(path: &Path, error: &io::Error) -> Error {
+    Error::new("download.io")
         .with("path", path.display().to_string())
         .with("reason", error.to_string())
 }
 
 fn invalid(reason: impl ToString) -> Error {
-    Error::new("bridge.archive-invalid").with("reason", reason.to_string())
+    Error::new("download.archive-invalid").with("reason", reason.to_string())
 }
 
 fn bad_entry(name: &str) -> Error {
-    Error::new("bridge.archive-entry").with("path", name)
+    Error::new("download.archive-entry").with("path", name)
 }
 
 /// `name` as a path inside the folder: relative, plain parts only (`.` dropped).

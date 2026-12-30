@@ -29,7 +29,8 @@
 //! `settings` answer the server's `workspace/configuration` (by section) and are sent with
 //! `workspace/didChangeConfiguration` once it runs. A plugin whose server the user has to install
 //! answers `{missing: <text key>}` instead of `waiting`: the windows of the project are told that
-//! text, with a button to the plugin's settings, until the server starts.
+//! text, with a button to the plugin's settings, until the server starts. `action` (`{id,
+//! label}`) adds a button, such as one that downloads it after all.
 //! The plugin's own process may change the settings
 //! with `language/configure` (`{project, server, settings}`), and, after answering `waiting`,
 //! has the server started with `language/start` (`{project, server}`), which also starts again
@@ -103,7 +104,7 @@ pub const LAUNCH: &str = "launch";
 /// Sent to every session when what a document's servers can do changes: `{id}`.
 pub const CHANGED: &str = "language/changed";
 /// Told of a server, the project and the text that says what is missing; none when nothing is.
-type Missing = dyn Fn(&ServerDef, &Path, Option<&str>) + Send + Sync;
+type Missing = dyn Fn(&ServerDef, &Path, Option<&Lack>) + Send + Sync;
 /// Told to the windows of a project when one of its servers did not start.
 pub const FAILED: &str = "language/failed";
 /// What the user looks for by name and may find nothing of, with what a server offers for it.
@@ -630,7 +631,7 @@ impl LanguageServers {
     /// Who tells the user of servers that have to be installed; set once.
     pub fn set_missing(
         &self,
-        missing: impl Fn(&ServerDef, &Path, Option<&str>) + Send + Sync + 'static,
+        missing: impl Fn(&ServerDef, &Path, Option<&Lack>) + Send + Sync + 'static,
     ) {
         let _ = self.missing.set(Box::new(missing));
     }
@@ -858,7 +859,7 @@ impl LanguageServers {
         let start = self.command(&def, &key.0);
         if let Some(tell) = self.missing.get() {
             let text = match &start {
-                Ok(Start::Missing(text)) => Some(text.as_str()),
+                Ok(Start::Missing(lack)) => Some(lack),
                 _ => None,
             };
             tell(&def, &key.0, text);
@@ -3287,8 +3288,17 @@ enum Start {
     Now(Launched),
     /// The plugin sees to it: it asks, downloads or offers what is needed.
     Later,
-    /// The user has to install it, as the text of this key says.
-    Missing(String),
+    /// It is not there and the plugin does not get it by itself.
+    Missing(Lack),
+}
+
+/// What a plugin says about its missing server.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Lack {
+    /// The key of the text that says what is missing.
+    pub message: String,
+    /// A button beside it, whose press the plugin hears of.
+    pub action: Option<crate::plugin_notices::NoticeAction>,
 }
 
 /// The start of `def` its plugin's code answered.
@@ -3309,7 +3319,12 @@ fn launch_answer(def: &ServerDef, root: &Path, answer: &Value) -> Result<Start> 
         settings: Value,
     }
     if let Some(text) = answer["missing"].as_str() {
-        return Ok(Start::Missing(text.to_string()));
+        let action = &answer["action"];
+        let action = (!action.is_null()).then(|| from_value(action.clone()));
+        return Ok(Start::Missing(Lack {
+            message: text.to_string(),
+            action: action.transpose()?,
+        }));
     }
     if answer["waiting"] == json!(true) {
         return Ok(Start::Later);

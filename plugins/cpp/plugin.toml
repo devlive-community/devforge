@@ -26,7 +26,6 @@ kind = "cpp"
 product = "C/C++"
 # Projects with one of these have to do with it; the others are not asked about.
 files = ["CMakeLists.txt", "*.c", "*.cc", "*.cpp", "*.cxx", "*.hpp"]
-downloads = false
 
 # Started with a project that has C or C++, to hear which windows show it: they are told when clangd is
 # missing.
@@ -184,3 +183,7 @@ file = "CMakeLists.txt"
 icon = "file-cog"
 group = "ProjectView.Popup.New.Cpp"
 body = "cmake_minimum_required(VERSION 3.20)\nproject($FOLDER$)\n\nset(CMAKE_CXX_STANDARD 20)\nset(CMAKE_CXX_STANDARD_REQUIRED ON)\n\nadd_executable($FOLDER$ $END$main.cpp)\n"
+
+# Where the language server comes from, once the user agreed.
+[permissions]
+network = ["github.com"]

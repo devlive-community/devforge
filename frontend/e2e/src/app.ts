@@ -59,6 +59,8 @@ interface Options {
   settings?: Record<string, unknown>;
   /** A folder whose programs are found before all others. */
   programs?: string;
+  /** Where Homebrew is for the IDE. None unless given: no test may install on this computer. */
+  homebrew?: string;
   /** Finds Node.js and what the system brings, and nothing the user installed. */
   bare?: boolean;
   /** Runs the core in a `devforge-server`, as for a project on another computer. */
@@ -90,9 +92,12 @@ async function removed(folder: string) {
 
 /** Nobody answers the question before a download, unless a test is about it. */
 const UNASKED = { "network.downloads": "always" };
+/** Files whose language server is large or comes from where a test must not go: those are declined. */
+const SERVED = /\.(lua|php|rb|kt|kts|c|cc|cpp|h|hpp)$/;
+const SERVERS = /kotlin-server|clangd|lua-language-server|phpactor|ruby-lsp/;
 
 /** Opens a project of `files` (path to text). */
-export async function open(files: Record<string, string>, { git = false, without = [], own = {}, settings: chosen = {}, programs, bare = false, remote = false, market, welcome = false, project: existing, before }: Options = {}): Promise<App> {
+export async function open(files: Record<string, string>, { git = false, without = [], own = {}, settings: chosen = {}, programs, homebrew, bare = false, remote = false, market, welcome = false, project: existing, before }: Options = {}): Promise<App> {
   for (const [what, how] of [
     [HOST, "cargo build -p devforge-desktop --features headless --example page_host"],
     [join(PAGE, "index.html"), "pnpm --filter @devforge/app build"],
@@ -101,7 +106,8 @@ export async function open(files: Record<string, string>, { git = false, without
   ] as const) {
     if (!existsSync(what)) throw new Error(`${what} is missing: run ${how}`);
   }
-  const settings = { ...UNASKED, ...chosen };
+  const declines = !("network.downloads" in chosen) && Object.keys(files).some((path) => SERVED.test(path));
+  const settings = { ...UNASKED, ...(declines ? { "network.downloads": "ask" } : {}), ...chosen };
   const folder = realpathSync(mkdtempSync(join(tmpdir(), "devforge-click-")));
   const project = existing ?? join(folder, "demo");
   for (const [path, text] of Object.entries(files)) {
@@ -159,6 +165,7 @@ export async function open(files: Record<string, string>, { git = false, without
       ...process.env,
       // Else a program run by the IDE takes itself for one of these tests.
       NODE_TEST_CONTEXT: undefined,
+      HOMEBREW_PREFIX: homebrew ?? join(folder, "no-homebrew"),
       CLICK_SETTINGS: JSON.stringify(settings),
       CLICK_SERVER: remote ? SERVER : undefined,
       CLICK_MARKET: market ? JSON.stringify(market) : undefined,
@@ -190,6 +197,13 @@ export async function open(files: Record<string, string>, { git = false, without
     });
     const ready = () => (welcome ? page.getByRole("dialog") : page.getByRole("menubar")).waitFor();
     if (before) await page.addInitScript(before);
+    if (declines) {
+      const question = page.getByRole("dialog", { name: "Download a component?" });
+      await page.addLocatorHandler(question, async () => {
+        const server = SERVERS.test((await question.textContent()) ?? "");
+        await question.getByRole("button", { name: server ? "Not Now" : "Download", exact: true }).click();
+      });
+    }
     await page.goto(url);
     await ready();
     return {

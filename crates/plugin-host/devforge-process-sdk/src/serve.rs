@@ -966,6 +966,15 @@ impl Host {
             .map_err(|e| Error::new("process.rpc.invalid-result").with("reason", e.to_string()))
     }
 
+    /// Asks the user which of `components` may be downloaded, all in one question. What was
+    /// answered already is not asked again, but for a `wanted` one that was declined.
+    pub fn allow(&self, components: &[Component]) -> Result<Vec<bool>> {
+        let params = json!({ "components": components });
+        let answer = self.request_within(DOWNLOAD_TIMEOUT, "net/allow", params)?;
+        serde_json::from_value(answer["allowed"].clone())
+            .map_err(|e| Error::new("process.rpc.invalid-result").with("reason", e.to_string()))
+    }
+
     /// Downloads a file into the plugin's data folder, as the user set the network up, waiting
     /// at most [`DOWNLOAD_TIMEOUT`]. The host must be granted as for [`Host::fetch`]; errors are
     /// the IDE's (`net.path-outside`, `task.cancelled`, `download.*`…). The user is asked first:

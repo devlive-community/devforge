@@ -17,7 +17,6 @@
 //! [`service`]).
 
 pub mod adoptium;
-pub mod archive;
 pub mod choice;
 pub mod local;
 pub mod runtime;

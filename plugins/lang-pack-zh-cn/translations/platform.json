@@ -312,6 +312,9 @@
       "not-retryable": "这个任务不能重试"
     },
     "download": {
+      "archive-unsupported": "{name} 不是可解压的压缩包",
+      "archive-invalid": "无法读取压缩包（{reason}）",
+      "archive-entry": "压缩包中的 {path} 会被解压到目标文件夹之外",
       "checksum-invalid": "{algorithm} 校验值 {checksum} 无效",
       "checksum-mismatch": "下载的文件已损坏或被修改：{algorithm} 校验值不匹配",
       "size-mismatch": "下载的文件大小为 {actual} 字节，应为 {expected} 字节",

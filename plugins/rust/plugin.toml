@@ -26,7 +26,6 @@ kind = "rust"
 product = "Rust"
 # Projects with one of these have to do with it; the others are not asked about.
 files = ["Cargo.toml", "*.rs", "rust-toolchain", "rust-toolchain.toml"]
-downloads = false
 
 # Started with a project that has packages, to hear which windows show it: they offer to install
 # what is missing.
@@ -137,3 +136,7 @@ id = "file"
 text = "template.file"
 extension = "rs"
 icon = "file-code"
+
+# Where its SDK is downloaded from.
+[permissions]
+network = ["static.rust-lang.org"]

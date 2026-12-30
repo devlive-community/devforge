@@ -5,7 +5,7 @@ use devforge_base::PluginId;
 use devforge_protocol::{Endpoint, Frame, Message, decode, in_proc_pair};
 use serde_json::{Value, json};
 
-use super::{CHANGED, Notices, Tone};
+use super::{CHANGED, Lack, Notices, Tone};
 use crate::sessions::Windows;
 
 fn plugin() -> PluginId {
@@ -198,7 +198,16 @@ fn a_missing_server_is_told_until_it_is_there_or_the_user_has_heard() {
     let (notices, _page) = fixture();
     notices.set_projects(|window| Some(std::path::PathBuf::from("/work").join(window)));
     let tell = |project: &str, text: Option<&str>| {
-        notices.missing_server(&plugin(), "toy", std::path::Path::new(project), text);
+        let lack = text.map(|text| Lack {
+            message: text.into(),
+            action: None,
+        });
+        notices.missing_server(
+            &plugin(),
+            "toy",
+            std::path::Path::new(project),
+            lack.as_ref(),
+        );
     };
     tell("/work/w1", Some("missing.server"));
     let shown = notices.list("w1");

@@ -49,6 +49,8 @@ const PASSED_THROUGH: &[&str] = &[
     "APPDATA",
     "LOCALAPPDATA",
     "ProgramData",
+    // Where Homebrew is, when it is not in its usual folder.
+    "HOMEBREW_PREFIX",
 ];
 
 /// Everything needed to start one process plugin.

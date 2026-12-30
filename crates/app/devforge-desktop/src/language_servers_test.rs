@@ -384,7 +384,10 @@ fn what_plugin_code_answers_is_checked() {
     let missing = launch_answer(&def(), root, &json!({"missing": "missing.server"}));
     assert_eq!(
         missing.expect("missing"),
-        Start::Missing("missing.server".into())
+        Start::Missing(Lack {
+            message: "missing.server".into(),
+            action: None,
+        })
     );
     let relative =
         launch_answer(&def(), root, &json!({"command": "server"})).expect_err("relative");
@@ -424,7 +427,7 @@ fn a_plugin_starts_and_configures_its_server_when_it_can() {
         heard
             .lock()
             .expect("told")
-            .push(text.map(ToString::to_string));
+            .push(text.map(|lack| lack.message.clone()));
     });
     let file = f.dir.path().join("a.txt");
     std::fs::write(&file, "x").expect("write");

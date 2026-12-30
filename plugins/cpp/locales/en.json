@@ -1,4 +1,9 @@
 {
+  "missing.download": "Download",
+  "download.server": "Understands C and C++ code: completion, checks, going to definitions, renaming",
+  "task.prepare": "Preparing {name}",
+  "task.prepare.download": "Downloading",
+  "task.prepare.unpack": "Unpacking",
   "plugin.cpp.name": "C/C++",
   "plugin.cpp.description": "C and C++: language support through clangd, builds, runs, tests and debugging",
   "settings.title": "C/C++",
@@ -8,7 +13,7 @@
   "settings.cmake.hint": "The cmake program to use, version 3.15 or later. When empty, DevForge looks on the PATH and where its installer puts it",
   "settings.lldb": "Debugger",
   "settings.lldb.hint": "The lldb-dap program of LLDB. When empty, DevForge looks on the PATH, in Xcode, and where LLVM is installed",
-  "missing.clangd": "clangd, the C and C++ language server, was not found. It completes and checks C and C++ code. Install it with Xcode or LLVM, or choose its program in the settings.",
+  "missing.clangd": "clangd, the C and C++ language server, was not found. It completes and checks C and C++ code. Download it here, or choose your own in the settings.",
   "run.folder": "Folder",
   "run.folderHint": "The folder of the main CMakeLists.txt. The project folder when empty",
   "run.buildFolder": "Build folder",

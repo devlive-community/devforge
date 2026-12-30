@@ -362,3 +362,18 @@ fn what_a_project_no_longer_asks_for_is_not_kept() {
     assert!(bound("go").is_none());
     assert!(bound("jdk").is_some());
 }
+
+#[test]
+fn a_program_among_others_is_a_toolchain_of_its_own() {
+    let f = fixture();
+    let bin = f.home("bin");
+    let [one, two] = ["lua5.4", "lua5.1"].map(|name| bin.join(name));
+    for (program, version) in [(&one, "5.4.9"), (&two, "5.1.5")] {
+        std::fs::write(program, "").expect("program");
+        let lua = toolchain("lua", None, version, Arch::Any, program);
+        f.registry.add(lua).expect("added");
+    }
+    let listed = f.registry.list(None).expect("list");
+    assert_eq!(listed.len(), 2);
+    assert!(listed.iter().all(|entry| !entry.missing));
+}

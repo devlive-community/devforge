@@ -9,7 +9,8 @@
 // What a provider offers for download is the provider's to define; the dialog understands the
 // common shape: options `{vendors?: [{id, name}], versions?: [{major, support, earlyAccess}]}`,
 // the query `{vendors?: [id], version?}`, and packages `{id, vendor, vendorName?, version, arch,
-// size?, support?, features?, freeForProduction?, provider}`.
+// size?, support?, features?, freeForProduction?, system?, provider}`; `system` names the package
+// manager that installs one that is not a download.
 
 /** @typedef {import("@devforge/plugin-ui").PluginUiSdk} PluginUiSdk */
 /**
@@ -20,9 +21,9 @@
  * @typedef {{ project: string | null, choices: Record<string, { chosen: string | null, used: string | null }>,
  *   kinds: string[] }} Choices
  * @typedef {{ id: string, name: string }} Vendor
- * @typedef {{ major: number, support?: string, earlyAccess?: boolean }} Major
+ * @typedef {{ major: number | string, support?: string, earlyAccess?: boolean }} Major
  * @typedef {{ id: string, vendor: string, vendorName?: string, version: string, arch: string, size?: number,
- *   support?: string, features?: string[], freeForProduction?: boolean, earlyAccess?: boolean,
+ *   support?: string, features?: string[], freeForProduction?: boolean, earlyAccess?: boolean, system?: string,
  *   provider: { plugin: string, id: string | null } }} Package
  * @typedef {{ plugin: string, id: string | null, error: { code: string, params?: Record<string, unknown> } }} Problem
  */
@@ -44,7 +45,7 @@ const text = {
 export function mergeOptions(providers) {
   /** @type {Map<string, Vendor>} */
   const vendors = new Map();
-  /** @type {Map<number, Major>} */
+  /** @type {Map<number | string, Major>} */
   const versions = new Map();
   for (const { options } of providers) {
     for (const vendor of options?.vendors ?? []) if (!vendors.has(vendor.id)) vendors.set(vendor.id, vendor);
@@ -52,7 +53,7 @@ export function mergeOptions(providers) {
   }
   return {
     vendors: [...vendors.values()].sort((a, b) => a.name.localeCompare(b.name)),
-    versions: [...versions.values()].sort((a, b) => b.major - a.major),
+    versions: [...versions.values()].sort((a, b) => String(b.major).localeCompare(String(a.major), undefined, { numeric: true })),
   };
 }
 
@@ -357,7 +358,7 @@ export default function define(sdk) {
         footer: h(
           React.Fragment,
           null,
-          h("span", { style: { ...text.muted, flex: 1, alignSelf: "center" } }, pick?.freeForProduction === false ? t("download.notFreeNotice") : t("download.where")),
+          h("span", { style: { ...text.muted, flex: 1, alignSelf: "center" } }, pick?.freeForProduction === false ? t("download.notFreeNotice") : pick?.system ? t("download.whereSystem", { name: pick.system }) : t("download.where")),
           h(ui["Button"], { variant: "secondary", onClick: onClose, disabled: starting }, t("common.cancel")),
           h(ui["Button"], { variant: "primary", onClick: start, disabled: !pick, loading: starting }, t("download.start")),
         ),
@@ -570,7 +571,7 @@ export default function define(sdk) {
                           value: own.choices[kind]?.chosen ?? AUTOMATIC,
                           onValueChange: (/** @type {string} */ id) => choose(kind, id),
                           options: projectOptions(list, own.choices[kind], (name) =>
-                            !downloadable(kind, providers) ? t("project.found") : name ? t("project.automaticNow", { name }) : t("project.automatic"),
+                            name ? t("project.automaticNow", { name }) : t("project.found"),
                           ),
                           "aria-label": t("project.uses"),
                         }),

@@ -25,7 +25,6 @@ kind = "ruby"
 product = "Ruby"
 # Projects with one of these have to do with it; the others are not asked about.
 files = ["*.rb", "*.gemspec", "Gemfile", "Rakefile", ".ruby-version"]
-downloads = false
 
 [[extensions."org.devlive.devforge.platform.language"]]
 id = "ruby"
@@ -177,3 +176,7 @@ file = "Gemfile"
 icon = "file-cog"
 group = "ProjectView.Popup.New.Ruby"
 body = "# frozen_string_literal: true\n\nsource \"https://rubygems.org\"\n\n$END$"
+
+# Where the language server comes from, once the user agreed.
+[permissions]
+network = ["rubygems.org"]

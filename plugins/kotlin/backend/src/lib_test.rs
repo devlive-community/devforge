@@ -42,16 +42,15 @@ fn the_users_server_comes_first() {
     let own = dir.path().join("kotlin-lsp.sh");
     std::fs::write(&own, "").expect("file");
     let found = || Some(PathBuf::from("/bin/kotlin-lsp"));
-    let chosen = server(&format!(" {} ", own.display()), found()).expect("own");
+    let chosen = start_server(&format!(" {} ", own.display()), found())
+        .expect("own")
+        .expect("one");
     assert_eq!(chosen["command"], json!(own));
     assert_eq!(
-        server("", found()).expect("found")["command"],
+        start_server("", found()).expect("found").expect("one")["command"],
         "/bin/kotlin-lsp"
     );
-    assert_eq!(
-        server("", None).expect("none"),
-        json!({ "missing": "missing.server" })
-    );
-    let missing = server("/none", found()).expect_err("missing");
+    assert_eq!(start_server("", None).expect("none"), None);
+    let missing = start_server("/none", found()).expect_err("missing");
     assert_eq!(missing.code(), "kotlin.server-missing");
 }

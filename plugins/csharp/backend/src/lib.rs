@@ -10,6 +10,7 @@ pub mod metadata;
 pub mod programs;
 pub mod project;
 pub mod read;
+mod releases;
 pub mod run;
 pub mod runner;
 pub mod wanted;
@@ -534,6 +535,9 @@ impl Plugin for CsharpPlugin {
             ("settings", "detect") => Ok(detect(&args)),
             ("sdk", "detect") => Ok(sdk::answer(KIND, &programs::all(), &programs::describe)),
             ("sdk", "requirements") => Ok(requirements(cx, &args)),
+            ("sdk", "remoteOptions" | "listRemote" | "resolve") => releases::DOTNET
+                .answer(cx, method, &args)
+                .unwrap_or(Ok(Value::Null)),
             ("sdk", "verify") => {
                 let dir = args["dir"].as_str().unwrap_or_default();
                 let sdk = chosen(Path::new(dir), &[DOTNET])

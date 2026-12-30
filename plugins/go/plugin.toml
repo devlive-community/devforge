@@ -26,7 +26,6 @@ kind = "go"
 product = "Go"
 # Projects with one of these have to do with it; the others are not asked about.
 files = ["go.mod", "go.work", "*.go", ".go-version"]
-downloads = false
 
 # Started with a project that has modules, to hear which windows show it: they offer to install
 # what is missing.
@@ -160,3 +159,7 @@ file = "$NAME$_test.go"
 icon = "file-code"
 group = "ProjectView.Popup.New.Go"
 body = "package $FOLDER$\n\nimport \"testing\"\n\nfunc Test$END$(t *testing.T) {\n}\n"
+
+# Where its SDK is downloaded from.
+[permissions]
+network = ["go.dev"]

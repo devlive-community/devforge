@@ -63,6 +63,7 @@ devforge-dap-bridge = { path = "crates/lang/devforge-dap-bridge" }
 devforge-classes = { path = "crates/lang/devforge-classes" }
 devforge-ignore = { path = "crates/lang/devforge-ignore" }
 devforge-native = { path = "crates/lang/devforge-native" }
+devforge-fetched = { path = "crates/plugin-host/devforge-fetched" }
 devforge-node = { path = "crates/plugin-host/devforge-node" }
 devforge-pythons = { path = "crates/lang/devforge-pythons" }
 devforge-json-schema = { path = "crates/lang/devforge-json-schema" }

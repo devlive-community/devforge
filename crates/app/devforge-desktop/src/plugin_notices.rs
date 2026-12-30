@@ -30,6 +30,7 @@ use devforge_protocol::Router;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
+use crate::language_servers::Lack;
 use crate::plugins::Plugins;
 use crate::sessions::{Windows, from_value};
 
@@ -249,20 +250,21 @@ impl Notices {
     }
 
     /// Tells the windows of `project` that `plugin`'s language server `server` has to be
-    /// installed, as the text `message` says; without one it is there now.
+    /// installed, as `lack` says; without one it is there now.
     pub fn missing_server(
         &self,
         plugin: &PluginId,
         server: &str,
         project: &Path,
-        message: Option<&str>,
+        lack: Option<&Lack>,
     ) {
         let id = format!("{SERVER}{server}");
-        let outcome = match message {
+        let outcome = match lack {
             Some(_) if lock(&self.refused).contains(&(plugin.clone(), id.clone())) => Ok(()),
-            Some(message) => self.show(
+            Some(lack) => self.show(
                 plugin,
-                json!({ "project": project, "id": id, "message": message, "ownSettings": true }),
+                json!({ "project": project, "id": id, "message": lack.message,
+                    "actions": lack.action.iter().collect::<Vec<_>>(), "ownSettings": true }),
             ),
             None => {
                 self.remove(EVERYWHERE, plugin, &id);

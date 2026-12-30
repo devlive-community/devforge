@@ -57,7 +57,8 @@
 //! (`requirements`) and the version it gets without that (`own`),
 //! `remoteOptions`, `listRemote` (with the query) with `{packages}`, `resolve` (`{id}`), and
 //! `verify` (`{dir}`) with `{toolchain}` for a folder it was unpacked to.
-//! What their options, queries and packages hold is theirs to define.
+//! What their options, queries and packages hold is theirs to define. A `resolve` that answers
+//! `{run: {program, args, env}}` has a package manager install the package.
 //!
 //! Every change is announced to the plugin's UI modules in all windows as
 //! [`CHANGED`] (`{kind}`). Errors: those of [`model`] and [`registry`], and
@@ -66,7 +67,6 @@
 //! shows no project, `toolchains.project-file-invalid` (`file`, `reason`) for a team file that
 //! does not read.
 
-pub mod archive;
 pub mod install;
 pub mod model;
 pub mod project;
@@ -77,8 +77,8 @@ pub mod watch;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, PoisonError};
 use std::time::Duration;
 
 use devforge_base::{Error, Result};
@@ -275,6 +275,74 @@ impl install::Steps for HostSteps {
 }
 
 impl HostSteps {
+    /// Installs the package and records it.
+    fn install(
+        &self,
+        registry: &Registry,
+        kind: &ToolchainKind,
+        root: &Path,
+        size: Option<u64>,
+    ) -> Result<()> {
+        use install::Steps as _;
+        self.step(install::STEP_RESOLVE);
+        let resolved = self.resolve()?;
+        if let Some(installer) = install::installer(&resolved)? {
+            self.run(&installer)?;
+            self.step(install::STEP_VERIFY);
+            let found = detect_into(&self.host, registry, Some(kind))?;
+            // It said it did, but there is nothing new to use.
+            return if found.added > 0 {
+                Ok(())
+            } else {
+                Err(Error::new("toolchain.not-found-after")
+                    .with("program", installer.program.display().to_string()))
+            };
+        }
+        let toolchain = install::install_resolved(self, resolved, kind, root, size)?;
+        registry.add(toolchain).map(drop)
+    }
+
+    /// Runs what installs the package, which ends when the user cancels.
+    fn run(&self, installer: &install::Installer) -> Result<()> {
+        use install::Steps as _;
+        self.step(install::STEP_RUN);
+        let failed = |reason: String| {
+            Error::new("toolchain.run-failed")
+                .with("program", installer.program.display().to_string())
+                .with("reason", reason)
+        };
+        let mut command = std::process::Command::new(&installer.program);
+        command
+            .args(&installer.args)
+            .envs(&installer.env)
+            .current_dir(std::env::temp_dir());
+        let cancelled = Arc::clone(&self.cancelled);
+        let ran = self.task.run(&mut command, move |child| {
+            std::thread::spawn(move || {
+                loop {
+                    std::thread::sleep(std::time::Duration::from_millis(200));
+                    let mut child = child.lock().unwrap_or_else(PoisonError::into_inner);
+                    if !matches!(child.try_wait(), Ok(None)) {
+                        return;
+                    }
+                    if cancelled.load(Ordering::SeqCst) {
+                        let _ = child.kill();
+                        return;
+                    }
+                }
+            });
+        });
+        let ran = ran.map_err(|error| failed(error.to_string()))?;
+        if self.cancelled() {
+            return Err(Error::new("task.cancelled"));
+        }
+        if ran.status.success() {
+            Ok(())
+        } else {
+            Err(failed(ran.status.to_string()))
+        }
+    }
+
     fn call(&self, method: &str, args: Value) -> Result<Value> {
         self.host.call_extension(
             PROVIDER_POINT,
@@ -397,9 +465,8 @@ impl ToolchainsPlugin {
             .name("toolchain-install".into())
             .spawn(move || {
                 let outcome = std::fs::create_dir_all(&root)
-                    .map_err(|e| archive::io_error(&root, &e))
-                    .and_then(|()| install::install(&steps, &kind, &root, params.size))
-                    .and_then(|toolchain| registry.add(toolchain));
+                    .map_err(|e| devforge_fetched::archive::io_error(&root, &e))
+                    .and_then(|()| steps.install(&registry, &kind, &root, params.size));
                 installs.lock().remove(&running);
                 let HostSteps { host, task, .. } = steps;
                 match outcome {
