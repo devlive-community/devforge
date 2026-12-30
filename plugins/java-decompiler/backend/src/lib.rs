@@ -238,6 +238,7 @@ fn decompile(host: &Host, path: &str, classes: &[(String, Vec<u8>)]) -> Result<S
         "params": request(classes),
         "timeoutMs": u64::try_from(TIMEOUT.as_millis()).unwrap_or(u64::MAX),
         "key": format!("decompile:{path}"),
+        "project": path,
     });
     let answer = host.call_service(INTERFACE, "call", args, TIMEOUT)?;
     answer["text"].as_str().map(str::to_string).ok_or_else(|| {

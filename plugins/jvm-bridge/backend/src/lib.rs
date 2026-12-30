@@ -5,7 +5,7 @@
 //! user's choice, kept in the plugin's settings (see [`choice`]).
 //!
 //! [`JvmBridgePlugin::prepare`] answers the runtime in use; or asks the user, with a notice in
-//! every window whose project has Java in it, whether to use the Java found on this machine or download one; or starts
+//! the windows of the project that needs one, whether to use the Java found on this machine or download one; or starts
 //! downloading in the background as the cancellable task `runtime` (steps resolve, download,
 //! unpack, verify). [`JvmBridgePlugin::wait`] waits for the answer or the download.
 //!
@@ -32,10 +32,9 @@ use std::time::Duration;
 
 use devforge_base::{Error, Result};
 use devforge_native::chosen::asked;
-use devforge_process_sdk::contents::matching;
 use devforge_process_sdk::{
-    Cx, DownloadRequest, Host, NOTICE_ACTION, NOTICE_DISMISSED, PROJECT_OPENED, Plugin, Reply,
-    SETTINGS_CHANGED, ServiceCall, TASK_CANCELLED, TASK_RETRY, Task,
+    Cx, DownloadRequest, Host, NOTICE_ACTION, NOTICE_DISMISSED, Plugin, Reply, SETTINGS_CHANGED,
+    ServiceCall, TASK_CANCELLED, TASK_RETRY, Task,
 };
 use serde_json::{Value, json};
 
@@ -73,8 +72,9 @@ struct Shared {
     state: Mutex<State>,
     ended: Condvar,
     cancelled: AtomicBool,
-    /// The windows whose project has Java in it: the others are not asked about it.
-    concerned: Mutex<BTreeSet<String>>,
+    /// The projects the question is asked for, none for one that needs a runtime without any:
+    /// the windows of others are not asked.
+    asked: Mutex<BTreeSet<Option<PathBuf>>>,
     /// The runtime decided on, until the settings change.
     in_use: Mutex<Option<Runtime>>,
 }
@@ -104,18 +104,41 @@ pub struct JvmBridgePlugin {
     cancels: Cancels,
 }
 
-/// The event running plugins get when a window closed (`{window}`).
-const WINDOW_CLOSED: &str = "platform.window.closed";
-/// What a project with Java, or another language of its virtual machine, has.
-const JAVA_FILES: &[&str] = &[
-    "pom.xml",
-    "build.gradle",
-    "build.gradle.kts",
-    "*.java",
-    "*.kt",
-    "*.scala",
-    "*.groovy",
-];
+/// How often who waits for a runtime looks whether that was cancelled.
+const LOOK_EVERY: Duration = Duration::from_millis(200);
+/// What the caller's task says while it waits.
+const WAITING_CHOICE: &str = "waiting.choice";
+const WAITING_RUNTIME: &str = "waiting.runtime";
+const STARTING: &str = "sidecar.starting";
+
+/// Tells a text and its parameters.
+pub type Say<'a> = dyn Fn(&str, Value) + 'a;
+
+/// Who needs a runtime: whom the user is asked for, and who hears of the wait.
+#[derive(Default)]
+pub struct Need<'a> {
+    /// The project it is for, or a file in it.
+    pub project: Option<PathBuf>,
+    /// Tells a text of this plugin.
+    pub say: Option<&'a Say<'a>>,
+    pub cancelled: Option<&'a dyn Fn() -> bool>,
+}
+
+impl std::fmt::Debug for Need<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Need")
+            .field("project", &self.project)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Need<'_> {
+    fn tell(&self, text: &str, params: Value) {
+        if let Some(say) = self.say {
+            say(text, params);
+        }
+    }
+}
 
 /// Whether to use `java`, of this machine, or download a runtime.
 fn question(java: &LocalJava) -> Value {
@@ -283,62 +306,38 @@ impl JvmBridgePlugin {
         choice::decide(choice, own, chosen, &found)
     }
 
-    /// Asks which runtime to use, `java` of this machine or a download, in the windows whose
-    /// project has Java in it; in all of them when none is known to have.
-    fn ask(&self, host: &Host, java: &LocalJava) -> Result<()> {
-        let windows = lock(&self.shared.concerned).clone();
-        if windows.is_empty() {
-            return host.notice_everywhere(question(java));
+    /// Asks which runtime to use, `java` of this machine or a download, in the windows of
+    /// `project`; in all of them for what belongs to none.
+    fn ask(&self, host: &Host, java: &LocalJava, project: Option<&Path>) -> Result<()> {
+        if !lock(&self.shared.asked).insert(project.map(Path::to_path_buf)) {
+            return Ok(());
         }
-        let mut windows = windows.iter();
-        windows.try_for_each(|window| host.notice(window, question(java)))
+        match project {
+            Some(project) => host.notice_project(project, question(java)),
+            None => host.notice_everywhere(question(java)),
+        }
     }
 
     /// Takes the question away wherever it is asked.
     fn answered(&self, host: &Host) {
-        let _ = host.clear_notice_everywhere(NOTICE);
-        for window in lock(&self.shared.concerned).iter() {
-            let _ = host.clear_notice(window, NOTICE);
-        }
-    }
-
-    /// `window` shows `project`, or nothing any more.
-    fn shows(&self, host: &Host, window: &str, project: Option<&Path>) {
-        let files: Vec<String> = JAVA_FILES.iter().map(|file| (*file).to_string()).collect();
-        let has = project.is_some_and(|project| matching(project, &[files])[0].is_some());
-        // As long as the question changes hands nothing else asks or answers it.
-        let state = self.shared.state.lock().unwrap_or_else(|p| p.into_inner());
-        let mut concerned = lock(&self.shared.concerned);
-        let first = concerned.is_empty();
-        let changed = if has {
-            concerned.insert(window.to_string())
-        } else {
-            concerned.remove(window)
-        };
-        drop(concerned);
-        let State::Asking(java) = &*state else {
-            return;
-        };
-        let outcome = match (changed, has) {
-            (false, _) => Ok(()),
-            (true, true) if first => host
-                .clear_notice_everywhere(NOTICE)
-                .and_then(|()| host.notice(window, question(java))),
-            (true, true) => host.notice(window, question(java)),
-            (true, false) => host.clear_notice(window, NOTICE),
-        };
-        if let Err(error) = outcome {
-            eprintln!("devforge-jvm-bridge: {}: {error}", error.code());
+        for project in std::mem::take(&mut *lock(&self.shared.asked)) {
+            let _ = match project {
+                Some(project) => host.clear_notice_project(&project, NOTICE),
+                None => host.clear_notice_everywhere(NOTICE),
+            };
         }
     }
 
     /// The runtime in use; or the user asked which to use; or the key of the task installing
     /// one (started now unless running).
-    pub fn prepare(&self, host: &Host) -> Result<Prepared> {
+    pub fn prepare(&self, host: &Host, project: Option<&Path>) -> Result<Prepared> {
         let mut state = self.shared.state.lock().unwrap_or_else(|p| p.into_inner());
         match &*state {
             State::Running => return Ok(Prepared::Installing(TASK.into())),
-            State::Asking(_) => return Ok(Prepared::Asking),
+            State::Asking(java) => {
+                self.ask(host, java, project)?;
+                return Ok(Prepared::Asking);
+            }
             _ => {}
         }
         if let Some(runtime) = lock(&self.shared.in_use).clone() {
@@ -353,7 +352,7 @@ impl JvmBridgePlugin {
                 return Ok(Prepared::Ready(runtime));
             }
             Decision::Ask(java) => {
-                self.ask(host, &java)?;
+                self.ask(host, &java, project)?;
                 *state = State::Asking(java);
                 return Ok(Prepared::Asking);
             }
@@ -398,14 +397,22 @@ impl JvmBridgePlugin {
     /// Waits for the user's choice and a running installation to end: the runtime, or why
     /// there is none. Not on the plugin's worker (it would hold up the IDE's other calls), only
     /// on a thread of its own.
-    pub fn wait(&self) -> Result<Runtime> {
+    pub fn wait(&self, need: &Need<'_>) -> Result<Runtime> {
         let mut state = self.shared.state.lock().unwrap_or_else(|p| p.into_inner());
         while matches!(*state, State::Running | State::Asking(_)) {
+            if need.cancelled.is_some_and(|cancelled| cancelled()) {
+                return Err(Error::cancelled());
+            }
+            let asking = matches!(*state, State::Asking(_));
             state = self
                 .shared
                 .ended
-                .wait(state)
-                .unwrap_or_else(|p| p.into_inner());
+                .wait_timeout(state, LOOK_EVERY)
+                .unwrap_or_else(|p| p.into_inner())
+                .0;
+            if asking && matches!(*state, State::Running) {
+                need.tell(WAITING_RUNTIME, json!({ "version": FEATURE }));
+            }
         }
         match &*state {
             State::Ended(outcome) => outcome.clone(),
@@ -424,11 +431,14 @@ impl JvmBridgePlugin {
 
     /// The runtime in use, installed first (as the task [`TASK`]) when there is none. Waits:
     /// only on a thread of its own.
-    pub fn ensure_runtime(&self, host: &Host) -> Result<Runtime> {
-        match self.prepare(host)? {
-            Prepared::Ready(runtime) => Ok(runtime),
-            Prepared::Installing(_) | Prepared::Asking => self.wait(),
-        }
+    pub fn ensure_runtime(&self, host: &Host, need: &Need<'_>) -> Result<Runtime> {
+        let text = match self.prepare(host, need.project.as_deref())? {
+            Prepared::Ready(runtime) => return Ok(runtime),
+            Prepared::Installing(_) => WAITING_RUNTIME,
+            Prepared::Asking => WAITING_CHOICE,
+        };
+        need.tell(text, json!({ "version": FEATURE }));
+        self.wait(need)
     }
 
     /// The user answered the notice with `mode`: remembered in the settings, whose change
@@ -464,7 +474,7 @@ impl JvmBridgePlugin {
         self.answered(host);
         *state = State::Idle;
         drop(state);
-        if let Err(error) = self.prepare(host) {
+        if let Err(error) = self.prepare(host, None) {
             self.end(Err(error));
         }
     }
@@ -480,7 +490,20 @@ impl JvmBridgePlugin {
     fn serve(&self, host: &Host, call: &ServiceCall) -> Result<Value> {
         if call.implementation == service::RUNTIME_IMPLEMENTATION {
             return match call.method.as_str() {
-                "get" => Ok(json!(self.ensure_runtime(host)?)),
+                "get" => {
+                    let args: service::GetArgs = service::parse(call.args.clone())?;
+                    let say = |text: &str, params: Value| {
+                        if let Some(key) = &args.key {
+                            told(host, &call.caller.plugin, key, text, &params);
+                        }
+                    };
+                    let need = Need {
+                        project: args.project.clone(),
+                        say: Some(&say),
+                        cancelled: None,
+                    };
+                    Ok(json!(self.ensure_runtime(host, &need)?))
+                }
                 other => Err(Error::new("bridge.service-method").with("method", other)),
             };
         }
@@ -498,10 +521,22 @@ impl JvmBridgePlugin {
                     self.cancels_lock()
                         .insert(entry.clone(), Arc::clone(&cancelled));
                 }
-                let outcome = self.ensure_runtime(host).and_then(|runtime| {
-                    if cancelled.load(Ordering::SeqCst) {
+                let say = |text: &str, params: Value| {
+                    if let Some(key) = &args.key {
+                        told(host, &call.caller.plugin, key, text, &params);
+                    }
+                };
+                let stopped = || cancelled.load(Ordering::SeqCst);
+                let need = Need {
+                    project: args.project.clone(),
+                    say: Some(&say),
+                    cancelled: Some(&stopped),
+                };
+                let outcome = self.ensure_runtime(host, &need).and_then(|runtime| {
+                    if stopped() {
                         return Err(Error::cancelled());
                     }
+                    say(STARTING, json!({ "java": runtime.home }));
                     let purpose = service::purpose_of(&call.caller.plugin, &args.purpose);
                     let sidecar = self.sidecar(&runtime, &purpose, &classpath, &exports)?;
                     // What the service tells about a call with a key (its log among it) goes
@@ -544,6 +579,15 @@ impl JvmBridgePlugin {
         &self,
     ) -> std::sync::MutexGuard<'_, HashMap<(String, String), Arc<AtomicBool>>> {
         self.cancels.lock().unwrap_or_else(|p| p.into_inner())
+    }
+}
+
+/// Has the task `key` of `caller` say this plugin's `text`.
+fn told(host: &Host, caller: &str, key: &str, text: &str, params: &Value) {
+    let data = json!({ "text": text, "params": params });
+    let note = json!({ "key": key, "method": "$/say", "data": data });
+    if let Err(error) = host.note_caller(caller, note) {
+        eprintln!("devforge-jvm-bridge: {}: {error}", error.code());
     }
 }
 
@@ -665,14 +709,6 @@ impl Plugin for JvmBridgePlugin {
                 }
                 return;
             }
-            PROJECT_OPENED => {
-                self.shows(host, text("window"), Some(Path::new(text("project"))));
-                return;
-            }
-            WINDOW_CLOSED => {
-                self.shows(host, text("window"), None);
-                return;
-            }
             SETTINGS_CHANGED => {
                 self.settings_changed(host);
                 return;
@@ -686,7 +722,7 @@ impl Plugin for JvmBridgePlugin {
             self.shared.cancelled.store(true, Ordering::SeqCst);
         } else if topic == TASK_RETRY {
             // Installs again on a thread of its own; those waiting for it hear the outcome.
-            if let Err(error) = self.prepare(host) {
+            if let Err(error) = self.prepare(host, None) {
                 eprintln!("devforge-jvm-bridge: {}: {error}", error.code());
             }
         }

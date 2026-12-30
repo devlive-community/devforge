@@ -138,7 +138,12 @@ impl QualityPlugin {
         }
         let mut classpath = vec![self.runner()?];
         classpath.extend(self.jars(host, tool)?);
-        let runtime = host.call_service(RUNTIME, "get", json!({}), RUNTIME_TIMEOUT)?;
+        let runtime = host.call_service(
+            RUNTIME,
+            "get",
+            json!({ "project": project }),
+            RUNTIME_TIMEOUT,
+        )?;
         let java = runtime["java"]
             .as_str()
             .ok_or_else(|| Error::new("quality.incomplete"))?;
@@ -196,6 +201,7 @@ impl QualityPlugin {
                     "rules": [rules],
                     "source": [path],
                 },
+                "project": project,
                 "timeoutMs": u64::try_from(FILE_TIMEOUT.as_millis()).unwrap_or(u64::MAX),
             });
             let answer = host.call_service(SIDECAR, "call", call, FILE_TIMEOUT)?;

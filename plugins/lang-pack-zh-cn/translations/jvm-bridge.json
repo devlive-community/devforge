@@ -2,6 +2,9 @@
   "plugin.jvm-bridge.name": "JVM 桥接",
   "plugin.jvm-bridge.description": "运行其他插件的 Java 部分",
   "task.runtime": "正在准备构建工具使用的 Java 运行时",
+  "waiting.choice": "等待选择 Java 运行环境，请在编辑器顶部的提示中选择",
+  "waiting.runtime": "等待 Java {version} 下载完成",
+  "sidecar.starting": "正在使用 {java} 中的 Java",
   "task.runtime.resolve": "查找下载地址",
   "task.runtime.download": "下载",
   "task.runtime.unpack": "解压",
@@ -35,7 +38,7 @@
   "settings.runtime.download": "下载 Eclipse Temurin",
   "settings.javaHome": "本机 Java 路径",
   "settings.javaHome.hint": "选择“本机已安装的 Java”时使用：Java 25 及以上的安装目录。留空则使用找到的最新版本。",
-  "notice.runtime": "构建工具和 Java 语言服务需要 Java {version} 及以上。发现本机已安装 {name}（{home}）。",
+  "notice.runtime": "构建工具、Java 语言服务、数据库连接等基于 Java 的功能需要 Java {version} 及以上。发现本机已安装 {name}（{home}）。",
   "notice.runtime.local": "使用 {name}",
   "notice.runtime.download": "下载 Temurin {version}",
   "error.bridge.runtime-undecided": "还没有为构建工具选择 Java 运行时，下次需要时会再次询问"

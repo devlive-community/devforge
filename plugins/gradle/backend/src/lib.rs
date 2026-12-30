@@ -646,13 +646,8 @@ impl Plugin for GradlePlugin {
             return;
         }
         if topic == SERVICE_NOTE {
-            // Gradle's output while it imports, for the import task's log.
-            if let Some((key, level, text)) = full::log_line(&event) {
-                let _ = host.notify(
-                    "task/log",
-                    json!({ "key": key, "level": level, "text": text }),
-                );
-            }
+            // Gradle's output while it imports, and what it waits for, for the import's task.
+            host.task_note(&event);
             return;
         }
         let Some(key) = event.get("key").and_then(Value::as_str) else {
@@ -743,6 +738,7 @@ fn run_job(host: &Host, imports: &Imports, job: &Job) {
         "params": job.params,
         "timeoutMs": u64::try_from(full::TIMEOUT.as_millis()).unwrap_or(u64::MAX),
         "key": key,
+        "project": job.build,
     });
     let answer = match host
         .call_service(full::INTERFACE, "call", args, full::TIMEOUT)

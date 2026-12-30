@@ -59,8 +59,8 @@ use std::sync::Arc;
 use devforge_base::{Error, Result};
 use devforge_process_sdk::roots::Nested;
 use devforge_process_sdk::{
-    Cx, Host, Plugin, PluginMutex, Reply, SETTINGS_CHANGED, Serial, ServiceCall, TASK_CANCELLED,
-    Turn, UiCaller,
+    Cx, Host, Plugin, PluginMutex, Reply, SERVICE_NOTE, SETTINGS_CHANGED, Serial, ServiceCall,
+    TASK_CANCELLED, Turn, UiCaller,
 };
 use serde_json::{Value, json};
 
@@ -805,6 +805,10 @@ impl Plugin for MavenPlugin {
             }
             return;
         }
+        if topic == SERVICE_NOTE {
+            cx.task_note(&event);
+            return;
+        }
         let Some(key) = event.get("key").and_then(Value::as_str) else {
             return;
         };
@@ -883,6 +887,7 @@ fn run_job(host: &Host, imports: &FullImports, job: &Job) {
         "params": job.params,
         "timeoutMs": u64::try_from(full::TIMEOUT.as_millis()).unwrap_or(u64::MAX),
         "key": key,
+        "project": job.project,
     });
     let answer = match host
         .call_service(full::INTERFACE, "call", args, full::TIMEOUT)

@@ -2,21 +2,24 @@
 //! `sidecar`. A plugin that depends on this one runs its own Java code (a `BridgeService` in its
 //! own jars, see the sidecar) on the plugin's Java runtime:
 //!
-//! - `call` (`{purpose, classpath, exports?, method, params?, timeoutMs?, key?}`): calls `method` of a
+//! - `call` (`{purpose, classpath, exports?, method, params?, timeoutMs?, key?, project?}`): calls `method` of a
 //!   sidecar for the caller's `purpose`, started with the caller's jars (`classpath`, paths
 //!   relative to the caller's install folder) and kept for later calls. `exports` names the
 //!   JDK's own packages the jars use, as `module/package`. The runtime is
 //!   installed first when there is none (as the task `runtime`). `timeoutMs` bounds the call
 //!   ([`DEFAULT_TIMEOUT`] when not given); `key` names it for `cancel`. While a call with a key
 //!   runs, what the service tells about it (`$/log {level, text}` lines among it) reaches the
-//!   caller as the event `platform.service.note` with `{key, method, data}`.
+//!   caller as the event `platform.service.note` with `{key, method, data}`; so does what the call
+//!   waits for before, as `$/say {text, params}` (texts of this plugin). A caller whose task has
+//!   the same key shows all of it there with `Host::task_note`. `project` (the project it is
+//!   for, or a file in it) says in which windows the user is asked which runtime to use.
 //! - `cancel` (`{key}`): stops the caller's call `key`, which then fails with `task.cancelled`.
 //!
 //!
 //! And `devforge:jvm-bridge/runtime@1.0.0`, implementation `runtime`, for plugins that start
 //! Java programs of their own on the same runtime:
 //!
-//! - `get` (`{}`): the runtime (`{name, version, home, java}`), installed first when there is
+//! - `get` (`{key?, project?}`, as for `call`): the runtime (`{name, version, home, java}`), installed first when there is
 //!   none (as the task `runtime`).
 //!
 //! Errors: `bridge.classpath-invalid` (`path`) for a jar outside the caller's folder or not
@@ -53,6 +56,16 @@ pub struct CallArgs {
     pub timeout_ms: Option<u64>,
     #[serde(default)]
     pub key: Option<String>,
+    #[serde(default)]
+    pub project: Option<PathBuf>,
+}
+
+/// What `get` is asked.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct GetArgs {
+    pub key: Option<String>,
+    pub project: Option<PathBuf>,
 }
 
 impl CallArgs {

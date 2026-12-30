@@ -234,7 +234,7 @@ impl JdtPlugin {
     fn prepare(&self, host: &Host) {
         let outcome = host
             .start_retryable_task(TASK, "task.prepare", json!({}), true)
-            .and_then(|task| match Self::fetch(host, &task) {
+            .and_then(|task| match self.fetch(host, &task) {
                 Ok(prepared) => {
                     let _ = task.succeed();
                     Ok(prepared)
@@ -269,7 +269,7 @@ impl JdtPlugin {
         }
     }
 
-    fn fetch(host: &Host, task: &devforge_process_sdk::Task) -> Result<Prepared> {
+    fn fetch(&self, host: &Host, task: &devforge_process_sdk::Task) -> Result<Prepared> {
         task.progress(None, Some("task.prepare.server"))?;
         // The server and what other plugins add to it are asked about together.
         let mut components = vec![json!({
@@ -283,7 +283,7 @@ impl JdtPlugin {
         host.request_within(
             PREPARE_TIMEOUT,
             "net/allow",
-            json!({ "components": components }),
+            json!({ "components": components, "task": TASK }),
         )?;
         let resource = host.request_within(
             PREPARE_TIMEOUT,
@@ -297,7 +297,9 @@ impl JdtPlugin {
         launch::launcher(&server)?;
         let version = resource["version"].as_str().unwrap_or_default().to_string();
         task.progress(None, Some("task.prepare.runtime"))?;
-        let runtime = host.call_service(RUNTIME, "get", json!({}), PREPARE_TIMEOUT)?;
+        let project = self.lock().waiting.iter().next().cloned();
+        let asked = json!({ "key": TASK, "project": project });
+        let runtime = host.call_service(RUNTIME, "get", asked, PREPARE_TIMEOUT)?;
         let java = runtime["java"]
             .as_str()
             .map(PathBuf::from)
@@ -477,6 +479,8 @@ impl Plugin for JdtPlugin {
             && let Some(project) = event["project"].as_str()
         {
             self.workspace_changed(host, PathBuf::from(project));
+        } else if topic == devforge_process_sdk::SERVICE_NOTE && host.task_note(&event) {
+            // What the runtime waits for, in the task's log.
         } else if topic == devforge_process_sdk::SERVICE_NOTE
             && event["data"]["kind"] == "jdk"
             && let Some(project) = event["data"]["project"].as_str()

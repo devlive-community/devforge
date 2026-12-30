@@ -96,6 +96,7 @@ impl Plugin for GoogleFormatPlugin {
             "exports": exports(),
             "method": "google-format/format",
             "params": params,
+            "project": args["path"],
             "timeoutMs": u64::try_from(TIMEOUT.as_millis()).unwrap_or(u64::MAX),
         });
         answer(&host.call_service(INTERFACE, "call", call, TIMEOUT)?)

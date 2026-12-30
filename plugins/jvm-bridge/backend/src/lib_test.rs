@@ -1,9 +1,10 @@
+use std::io::Write as _;
 use std::path::PathBuf;
 
-use devforge_process_sdk::{PROJECT_OPENED, RpcMessage, read_frame, serve_on, write_frame};
+use devforge_process_sdk::{RpcMessage, read_frame, serve_on, write_frame};
 use serde_json::json;
 
-use super::{JvmBridgePlugin, State};
+use super::{JvmBridgePlugin, NOTICE, Need, State};
 use crate::local::LocalJava;
 use crate::runtime::{JAVA, Runtime};
 
@@ -12,7 +13,7 @@ fn without_a_data_folder_there_is_no_runtime() {
     let plugin = JvmBridgePlugin::with_data(None);
     assert_eq!(plugin.installed(), None);
     assert_eq!(
-        plugin.wait().expect_err("nothing").code(),
+        plugin.wait(&Need::default()).expect_err("nothing").code(),
         "bridge.runtime-invalid"
     );
 }
@@ -38,7 +39,7 @@ fn the_recorded_runtime_is_the_one_in_use() {
     .expect("write");
     let plugin = JvmBridgePlugin::with_data(Some(PathBuf::from(temp.path())));
     assert_eq!(plugin.installed(), Some(runtime.clone()));
-    assert_eq!(plugin.wait().expect("in use"), runtime);
+    assert_eq!(plugin.wait(&Need::default()).expect("in use"), runtime);
 }
 
 #[test]
@@ -58,13 +59,7 @@ fn a_sidecar_needs_the_jar() {
 }
 
 #[test]
-fn only_windows_with_java_are_asked_which_runtime_to_use() {
-    let temp = tempfile::tempdir().expect("temp");
-    for file in ["java/src/Main.java", "python/main.py"] {
-        let file = temp.path().join(file);
-        std::fs::create_dir_all(file.parent().expect("parent")).expect("dir");
-        std::fs::write(file, "").expect("write");
-    }
+fn only_the_projects_that_need_a_runtime_are_asked_about_it() {
     let plugin = JvmBridgePlugin::with_dirs(None, None);
     let java = LocalJava {
         home: "/jdk".into(),
@@ -74,29 +69,51 @@ fn only_windows_with_java_are_asked_which_runtime_to_use() {
         product: "Ours".into(),
     };
     *plugin.shared.state.lock().expect("state") = State::Asking(java);
-
+    let caller = json!({ "plugin": "gradle", "dir": "/gradle" });
     let mut input = Vec::new();
-    let mut tell = |topic: &str, event: serde_json::Value| {
-        let params = json!({ "topic": topic, "event": event });
-        let message = RpcMessage::notification("plugin/handleEvent", params);
+    for (id, project) in [(1, "/shop/android"), (2, "/shop/android"), (3, "/shop/web")] {
+        let params = json!({ "implementation": "runtime", "method": "get", "caller": caller,
+            "args": { "key": "import", "project": project } });
+        let message = RpcMessage::request(id, "plugin/callService", params);
         write_frame(&mut input, &message.encode()).expect("frame");
-    };
-    let shows = |window: &str, project: &str| json!({ "window": window, "project": temp.path().join(project) });
-    tell(PROJECT_OPENED, shows("one", "python"));
-    tell(PROJECT_OPENED, shows("two", "java"));
-    tell(PROJECT_OPENED, shows("two", "python"));
+    }
+    let dismissed = json!({ "topic": "platform.notice.dismissed", "event": { "id": NOTICE } });
     let (rest, output) = std::io::pipe().expect("pipe");
-    serve_on(std::io::Cursor::new(input), output, plugin).expect("served");
+    let (mut say, hear) = std::io::pipe().map(|(from, to)| (to, from)).expect("pipe");
+    say.write_all(&input).expect("asked");
+    let served =
+        std::thread::spawn(move || serve_on(std::io::BufReader::new(hear), output, plugin));
 
     let mut rest = std::io::BufReader::new(rest);
-    let mut said = Vec::new();
+    let (mut asked, mut waiting, mut refused) = (Vec::new(), 0, 0);
+    let mut cleared = Vec::new();
     while let Some(frame) = read_frame(&mut rest).expect("read") {
         let message = RpcMessage::decode(&frame).expect("message").to_json();
-        if let Some(method) = message["method"].as_str() {
-            let window = message["params"]["window"].as_str().unwrap_or("all");
-            said.push(format!("{method} {window}"));
+        let params = &message["params"];
+        let project = params["project"].as_str().unwrap_or("all").to_string();
+        match message["method"].as_str() {
+            Some("ui/notice") => asked.push(project),
+            Some("ui/clearNotice") => cleared.push(project),
+            Some("services/note") => {
+                assert_eq!(params["data"]["data"]["text"], "waiting.choice");
+                waiting += 1;
+                if waiting == 3 {
+                    let event = RpcMessage::notification("plugin/handleEvent", dismissed.clone());
+                    write_frame(&mut say, &event.encode()).expect("frame");
+                }
+            }
+            _ if message["error"].is_object() => {
+                refused += 1;
+                if refused == 3 {
+                    break;
+                }
+            }
+            _ => {}
         }
     }
-    let expected = ["ui/clearNotice all", "ui/notice two", "ui/clearNotice two"];
-    assert_eq!(said, expected);
+    drop(say);
+    asked.sort();
+    assert_eq!(asked, ["/shop/android", "/shop/web"]);
+    assert_eq!(cleared, asked);
+    served.join().expect("thread").expect("served");
 }

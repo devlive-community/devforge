@@ -2,6 +2,9 @@
   "plugin.jvm-bridge.name": "JVM Bridge",
   "plugin.jvm-bridge.description": "Runs the Java parts of other plugins",
   "task.runtime": "Preparing the Java runtime for build tools",
+  "waiting.choice": "Waiting for you to choose the Java runtime: answer at the top of the editor",
+  "waiting.runtime": "Waiting for Java {version} to be downloaded",
+  "sidecar.starting": "Working on the Java runtime in {java}",
   "task.runtime.resolve": "Finding the download",
   "task.runtime.download": "Downloading",
   "task.runtime.unpack": "Unpacking",
@@ -35,7 +38,7 @@
   "settings.runtime.download": "Download Eclipse Temurin",
   "settings.javaHome": "Java home on this machine",
   "settings.javaHome.hint": "For “Java on this machine”: the folder of a Java 25 or later installation. Leave empty to use the newest one found.",
-  "notice.runtime": "Build tools and the Java language server need Java {version} or later. {name} is installed on this machine ({home}).",
+  "notice.runtime": "Build tools, the Java language server, database connections, and other features that run on Java need Java {version} or later. {name} is installed on this machine ({home}).",
   "notice.runtime.local": "Use {name}",
   "notice.runtime.download": "Download Temurin {version}",
   "error.bridge.runtime-undecided": "No Java runtime was chosen for build tools; it is asked again the next time one is needed"
