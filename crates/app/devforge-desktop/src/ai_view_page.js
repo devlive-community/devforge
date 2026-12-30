@@ -38,12 +38,14 @@
     if (element.matches("select")) return "select";
     if (element.matches("input[type=checkbox],input[type=radio]")) return element.type;
     if (element.matches("button,summary") || isButton(element)) return "button";
+    if (element.matches("input[type=file]")) return "file";
     if (element.matches("input,textarea") || element.isContentEditable) return "textbox";
     return "element";
   };
   const state = (element) => {
     if (element.disabled) return " (disabled)";
     if (element.matches("input[type=checkbox],input[type=radio]")) return element.checked ? " (checked)" : "";
+    if (element.matches("input[type=file]")) return element.files.length > 0 ? ` = ${JSON.stringify([...element.files].map((file) => file.name))}` : "";
     if (element.matches("input[type=password]")) return element.value ? " (filled)" : "";
     if (element.matches("select")) return ` = ${JSON.stringify(plain(element.selectedOptions[0]?.textContent))}`;
     if (element.matches("input,textarea") && !isButton(element) && element.value) return ` = ${JSON.stringify(element.value.slice(0, 80))}`;
@@ -84,6 +86,19 @@
       if (hit && hit !== element && !element.contains(hit) && !hit.contains(element) && !labels.some((label) => label.contains(hit)))
         return { problem: "covered", by: plain(hit.innerText).slice(0, 60) || hit.tagName.toLowerCase() };
       return { x, y };
+    },
+    /** The field of `target` that takes files; pages hide it behind a button of their own. */
+    files(target) {
+      const field = "input[type=file]";
+      const css = target.startsWith("css=") ? [...all(document, target.slice(4))][0] : undefined;
+      const element = css ?? find(target).element;
+      const near = element && (element.matches(field) ? element : (element.control ?? element.querySelector(field) ?? element.closest("label")?.control));
+      if (near?.matches(field)) return near;
+      const every = [...all(document, field)];
+      const wanted = plain(target).toLowerCase();
+      const by = every.filter((input) => named(input).toLowerCase().includes(wanted));
+      if (by.length === 1) return by[0];
+      return element && every.length === 1 ? every[0] : null;
     },
     /** Makes `target` ready to be typed into; what it holds is selected. */
     enter(target) {

@@ -1,11 +1,12 @@
 //! The agent's look at a web page being worked on: a page this computer serves is opened in the
 //! installed browser, without a window and with a profile of its own, and drawn as a picture.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::io::ErrorKind;
 use std::net::{TcpStream, ToSocketAddrs};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use devforge_ai::Sandbox;
@@ -17,6 +18,7 @@ use serde_json::{Value, json};
 use tungstenite::protocol::WebSocketConfig;
 use tungstenite::{Message, WebSocket};
 
+use crate::ai_paths::{Place, kept_home, place};
 use crate::ai_tools::{AgentTool, ToolAnswer, ToolCx};
 use crate::ai_view_steps::{Action, Step, asking, key, problem, schema};
 
@@ -145,6 +147,8 @@ struct Seen {
     /// The requests under way.
     asked: HashSet<String>,
     console: Vec<String>,
+    /// What the page has begun to drag, for the browser to be told where it goes.
+    dragged: Option<Value>,
 }
 
 impl Seen {
@@ -152,6 +156,7 @@ impl Seen {
         let text = |value: &Value| value.as_str().unwrap_or_default().to_string();
         match method {
             "Page.loadEventFired" => self.loaded = true,
+            "Input.dragIntercepted" => self.dragged = Some(params["data"].clone()),
             "Network.requestWillBeSent" => {
                 self.asked.insert(text(&params["requestId"]));
             }
@@ -287,12 +292,14 @@ impl Browser {
         }
     }
 
-    /// Opens `url` in a window of `size` and waits until it is quiet, or `wait` is over.
+    /// Opens `url` in a window of `size`, with what was `kept` of an earlier look, and waits
+    /// until it is quiet, or `wait` is over.
     fn open(
         &mut self,
         url: &str,
         (width, height): (u32, u32),
         wait: Duration,
+        kept: Option<&Kept>,
         watch: &Watch<'_>,
     ) -> Result<()> {
         let page = self.ask(
@@ -310,6 +317,12 @@ impl Browser {
             "width": width, "height": height, "deviceScaleFactor": 1, "mobile": false
         });
         self.ask("Emulation.setDeviceMetricsOverride", &window, watch)?;
+        if let Some(kept) = kept {
+            let cookies = json!({ "cookies": kept.cookies });
+            self.ask("Network.setCookies", &cookies, watch)?;
+            let source = json!({ "source": kept.script() });
+            self.ask("Page.addScriptToEvaluateOnNewDocument", &source, watch)?;
+        }
         self.seen = Seen::default();
         // It is answered when the page begins to come, which may be long after.
         self.send("Page.navigate", &json!({ "url": url }))?;
@@ -346,16 +359,102 @@ impl Browser {
         Ok(answer["result"]["value"].take())
     }
 
+    /// What the page keeps of a user that signed in, added to what was `kept` before.
+    fn keep(&mut self, kept: &mut Kept, watch: &Watch<'_>) -> Result<()> {
+        let all = self.ask("Network.getAllCookies", &json!({}), watch)?;
+        let cookies = all["cookies"].as_array().into_iter().flatten();
+        kept.cookies = cookies.filter_map(cookie).collect();
+        let origin = self.evaluate("location.origin", watch)?;
+        let items = self.evaluate(STORED, watch)?;
+        if let (Some(origin), Some(items)) = (origin.as_str(), items.as_str())
+            && local(origin).is_ok()
+        {
+            kept.stored.insert(origin.into(), items.into());
+        }
+        Ok(())
+    }
+
+    fn mouse(&mut self, kind: &str, at: &Value, held: bool, watch: &Watch<'_>) -> Result<()> {
+        let moved = kind == "mouseMoved";
+        let event = json!({
+            "type": kind, "x": at["x"], "y": at["y"],
+            "button": if moved && !held { "none" } else { "left" },
+            "buttons": u8::from(held), "clickCount": u8::from(!moved)
+        });
+        self.ask("Input.dispatchMouseEvent", &event, watch)?;
+        Ok(())
+    }
+
+    /// Drags what is at `from` onto `target`, both for pages that follow the mouse and for those
+    /// that use the browser's own dragging; what kept it from being done, in words.
+    fn drag(&mut self, from: &Value, target: &str, watch: &Watch<'_>) -> Result<Option<String>> {
+        self.ask(
+            "Input.setInterceptDrags",
+            &json!({ "enabled": true }),
+            watch,
+        )?;
+        self.seen.dragged = None;
+        self.mouse("mouseMoved", from, false, watch)?;
+        self.mouse("mousePressed", from, true, watch)?;
+        let to = self.page("place", &[target], watch)?;
+        if let Some((said, _)) = problem(&to) {
+            self.mouse("mouseReleased", from, false, watch)?;
+            return Ok(Some(format!("where to drop it: {said}")));
+        }
+        let between = |part: f64| {
+            let along = |key: &str| {
+                let (a, b) = (from[key].as_f64(), to[key].as_f64());
+                let (a, b) = (a.unwrap_or_default(), b.unwrap_or_default());
+                a + (b - a) * part
+            };
+            json!({ "x": along("x"), "y": along("y") })
+        };
+        // Not in one leap: a page takes a small move for a click that trembled.
+        for part in [0.1, 0.3, 0.6, 0.9, 1.0] {
+            if self.seen.dragged.is_none() {
+                self.mouse("mouseMoved", &between(part), true, watch)?;
+                self.settle(TICK, TICK * 2, watch)?;
+            }
+        }
+        if let Some(data) = self.seen.dragged.take() {
+            for kind in ["dragEnter", "dragOver", "drop"] {
+                let event = json!({ "type": kind, "x": to["x"], "y": to["y"], "data": data });
+                self.ask("Input.dispatchDragEvent", &event, watch)?;
+            }
+        }
+        self.mouse("mouseReleased", &to, false, watch)?;
+        Ok(None)
+    }
+
+    /// Puts `file` in the field of `target` that takes files.
+    fn upload(&mut self, target: &str, file: &Path, watch: &Watch<'_>) -> Result<Option<String>> {
+        let asked = json!({ "expression": asking("files", &[target]) });
+        let field = self.ask("Runtime.evaluate", &asked, watch)?;
+        let Some(field) = field["result"]["objectId"].as_str() else {
+            return Ok(Some(
+                "nothing of that name takes files; name the input with css=".into(),
+            ));
+        };
+        let files = json!({ "files": [file.display().to_string()], "objectId": field });
+        self.ask("DOM.setFileInputFiles", &files, watch)?;
+        Ok(None)
+    }
+
     /// Does `step`; what kept it from being done, in words.
-    fn step(&mut self, step: &Step, watch: &Watch<'_>) -> Result<Option<String>> {
+    fn step(
+        &mut self,
+        step: &Step,
+        file: Option<&Path>,
+        watch: &Watch<'_>,
+    ) -> Result<Option<String>> {
         let (target, text) = (step.target.trim(), step.text.as_str());
         let began = Instant::now();
         let answer = loop {
             let answer = match step.action {
-                Action::Click => self.page("place", &[target], watch)?,
+                Action::Click | Action::Drag => self.page("place", &[target], watch)?,
                 Action::Fill => self.page("enter", &[target], watch)?,
                 Action::Select => self.page("choose", &[target, text], watch)?,
-                Action::Press => json!({}),
+                Action::Press | Action::Upload => json!({}),
             };
             match problem(&answer) {
                 None => break answer,
@@ -368,13 +467,21 @@ impl Browser {
         };
         match step.action {
             Action::Click => {
-                for (kind, held) in [("mouseMoved", 0), ("mousePressed", 1), ("mouseReleased", 0)] {
-                    let button = if kind == "mouseMoved" { "none" } else { "left" };
-                    let event = json!({
-                        "type": kind, "x": answer["x"], "y": answer["y"], "button": button,
-                        "buttons": held, "clickCount": u8::from(kind != "mouseMoved")
-                    });
-                    self.ask("Input.dispatchMouseEvent", &event, watch)?;
+                self.mouse("mouseMoved", &answer, false, watch)?;
+                self.mouse("mousePressed", &answer, true, watch)?;
+                self.mouse("mouseReleased", &answer, false, watch)?;
+            }
+            Action::Drag => {
+                if let Some(said) = self.drag(&answer, text.trim(), watch)? {
+                    return Ok(Some(said));
+                }
+            }
+            Action::Upload => {
+                let Some(file) = file else {
+                    return Ok(Some("there is no such file".into()));
+                };
+                if let Some(said) = self.upload(target, file, watch)? {
+                    return Ok(Some(said));
                 }
             }
             Action::Fill if answer["typed"] == false => {
@@ -413,10 +520,10 @@ impl Browser {
 
     /// Does `steps` one after the other, as long as the page is one of this computer; what
     /// happened, in words.
-    fn act(&mut self, steps: &[Step], watch: &Watch<'_>) -> Result<Vec<String>> {
+    fn act(&mut self, steps: &[Doing<'_>], watch: &Watch<'_>) -> Result<Vec<String>> {
         let mut told = Vec::new();
-        for (at, step) in steps.iter().enumerate() {
-            let problem = self.step(step, watch)?;
+        for (at, (step, file)) in steps.iter().enumerate() {
+            let problem = self.step(step, file.as_deref(), watch)?;
             let done = problem.is_none();
             let how = problem.map_or("done".into(), |said| format!("not done: {said}"));
             told.push(format!("{}. {}: {how}", at + 1, step.told()));
@@ -449,6 +556,69 @@ impl Browser {
             None => Err(failed("the browser drew nothing")),
         }
     }
+}
+
+/// A step with the file it uploads.
+type Doing<'a> = (&'a Step, Option<PathBuf>);
+
+/// What a page of this computer keeps of who is signed in: only as long as the program runs, and
+/// for one project each.
+#[derive(Debug, Clone, Default, PartialEq)]
+struct Kept {
+    cookies: Vec<Value>,
+    /// The local storage of each origin, as JSON.
+    stored: BTreeMap<String, String>,
+}
+
+static KEPT: Mutex<BTreeMap<PathBuf, Kept>> = Mutex::new(BTreeMap::new());
+
+/// What the page's origin has stored, as JSON; some pages may store nothing.
+const STORED: &str =
+    "(() => { try { return JSON.stringify(localStorage); } catch { return null; } })()";
+
+/// `told` by the browser as it takes it again; none when it is of another computer.
+fn cookie(told: &Value) -> Option<Value> {
+    let domain = told["domain"].as_str()?.trim_start_matches('.');
+    local(&format!("http://{domain}")).ok()?;
+    let mut cookie = json!({});
+    for key in [
+        "name", "value", "domain", "path", "secure", "httpOnly", "sameSite",
+    ] {
+        if !told[key].is_null() {
+            cookie[key] = told[key].clone();
+        }
+    }
+    // One of a session has none, or a negative one.
+    if told["session"] != true && told["expires"].as_f64().is_some_and(|at| at > 0.0) {
+        cookie["expires"] = told["expires"].clone();
+    }
+    Some(cookie)
+}
+
+impl Kept {
+    /// What puts the stored items back before the page's own scripts run.
+    fn script(&self) -> String {
+        format!(
+            "(() => {{ try {{ const kept = {}[location.origin]; if (kept && localStorage.length \
+             === 0) for (const [key, value] of Object.entries(JSON.parse(kept))) \
+             localStorage.setItem(key, value); }} catch {{}} }})()",
+            json!(self.stored)
+        )
+    }
+}
+
+/// The file at `path` of the project, for a page to be given: one that may be read.
+/// Errors: `ai.tool-not-found` (`path`).
+fn given(cx: &ToolCx<'_>, path: &str) -> Result<PathBuf> {
+    let unknown = || Error::new("ai.tool-not-found").with("path", path);
+    let Place::Inside(relative) = place(cx.root, &cx.root.join(path)) else {
+        return Err(unknown());
+    };
+    let file = cx.root.join(&relative);
+    if kept_home(cx.ignore, cx.root, &relative) || !file.is_file() {
+        return Err(unknown());
+    }
+    std::fs::canonicalize(file).map_err(|_| unknown())
 }
 
 /// When to give up.
@@ -485,6 +655,8 @@ struct Input {
     wait_seconds: Option<u64>,
     #[serde(default)]
     steps: Vec<Step>,
+    #[serde(default)]
+    keep_signed_in: bool,
 }
 
 /// Whether the page's text is garbled: it is UTF-8, as its bytes tell when they are read again,
@@ -545,11 +717,14 @@ impl AgentTool for ViewPage {
                               wrote to the browser's console. Start its server first. width and \
                               height are the window's, in pixels: use them to see how it looks \
                               on a phone. It is drawn once nothing more loads, at the latest after \
-                              waitSeconds. It is opened anew each time, signed in nowhere. With \
+                              waitSeconds. It is opened anew each time, signed in nowhere; with \
+                              keepSignedIn, what a page stored to know its user is carried over \
+                              to the next look that has it too, so sign in once. With \
                               steps you use it as a user would, to check that it works: click, \
                               fill (replaces what the field holds), select an option, press a \
-                              key; target is the name users see (a button's text, a field's \
-                              label) or css= and a selector. You get the picture after the last \
+                              key, drag onto what text names, upload the project's file that \
+                              text names; target is the name users see (a button's text, a \
+                              field's label) or css= and a selector. You get the picture after the last \
                               step and what can be acted on then. They stop at the first that \
                               cannot be done, and when they lead to another computer's page."
                     .into(),
@@ -560,7 +735,8 @@ impl AgentTool for ViewPage {
                         "width": { "type": "integer", "minimum": 320, "maximum": SIDE },
                         "height": { "type": "integer", "minimum": 200, "maximum": SIDE },
                         "waitSeconds": { "type": "integer", "minimum": 1, "maximum": MOST_SECONDS },
-                        "steps": { "type": "array", "items": schema(), "maxItems": STEPS }
+                        "steps": { "type": "array", "items": schema(), "maxItems": STEPS },
+                        "keepSignedIn": { "type": "boolean" }
                     },
                     "required": ["url"],
                     "additionalProperties": false
@@ -582,6 +758,15 @@ impl AgentTool for ViewPage {
             return Err(Error::new("ai.tool-input-invalid").with("reason", reason));
         }
         input.steps.iter().try_for_each(Step::check)?;
+        let steps = input
+            .steps
+            .iter()
+            .map(|step| {
+                let upload = step.action == Action::Upload;
+                let file = upload.then(|| given(cx, step.text.trim()));
+                Ok((step, file.transpose()?))
+            })
+            .collect::<Result<Vec<Doing<'_>>>>()?;
         let url = input.url.trim();
         let (host, port) = local(url)?;
         let browser = browser().ok_or_else(|| Error::new("ai.tool-no-browser"))?;
@@ -592,7 +777,15 @@ impl AgentTool for ViewPage {
         let height = input.height.unwrap_or(SIZE.1).clamp(200, SIDE);
         let wait =
             Duration::from_secs(input.wait_seconds.unwrap_or(SECONDS).clamp(1, MOST_SECONDS));
-        let look = draw(cx, &browser, url, (width, height), wait, &input.steps)?;
+        let look = draw(
+            cx,
+            &browser,
+            url,
+            (width, height),
+            wait,
+            &steps,
+            input.keep_signed_in,
+        )?;
         let (picture, said) = (look.picture, look.console);
         let address = Some(look.address).filter(|address| !address.is_empty());
         let address = address.unwrap_or_else(|| url.to_string());
@@ -644,8 +837,11 @@ fn draw(
     url: &str,
     size: (u32, u32),
     wait: Duration,
-    steps: &[Step],
+    steps: &[Doing<'_>],
+    keep: bool,
 ) -> Result<Look> {
+    let kept = || KEPT.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut before = keep.then(|| kept().get(cx.root).cloned().unwrap_or_default());
     let folder = tempfile::tempdir().map_err(|e| failed(e.to_string()))?;
     let mut command = Command::new(browser);
     command
@@ -696,8 +892,12 @@ fn draw(
             }
             std::thread::sleep(TICK);
         };
-        browser.open(url, size, wait, &watch)?;
+        browser.open(url, size, wait, before.as_ref(), &watch)?;
         let told = browser.act(steps, &watch)?;
+        if let Some(before) = &mut before {
+            browser.keep(before, &watch)?;
+            kept().insert(cx.root.to_path_buf(), before.clone());
+        }
         let address = browser.evaluate("location.href", &watch)?;
         let garbled = browser.evaluate(GARBLED, &watch)?;
         Ok(Look {

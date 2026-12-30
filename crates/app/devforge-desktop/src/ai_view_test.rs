@@ -68,3 +68,49 @@ fn a_garbled_page_is_told_with_its_cause() {
     let told = garbled(&found).expect("told");
     assert!(told.contains("<meta charset"), "{told}");
 }
+
+#[test]
+fn only_this_computer_s_cookies_are_kept() {
+    let told = |domain: &str, session: bool| {
+        json!({
+            "name": "sid", "value": "1", "domain": domain, "path": "/", "expires": 9.5,
+            "size": 4, "httpOnly": true, "secure": false, "session": session
+        })
+    };
+    assert_eq!(cookie(&told("example.com", false)), None);
+    assert_eq!(cookie(&told(".example.com", false)), None);
+    let kept = cookie(&told("localhost", false)).expect("kept");
+    assert_eq!(
+        (&kept["expires"], &kept["size"]),
+        (&json!(9.5), &Value::Null)
+    );
+    let session = cookie(&told("127.0.0.1", true)).expect("kept");
+    assert_eq!(session["expires"], Value::Null);
+}
+
+#[test]
+fn a_page_is_given_only_files_of_the_project_that_may_be_read() {
+    let temp = tempfile::tempdir().expect("temp");
+    let root = std::fs::canonicalize(temp.path())
+        .expect("real")
+        .join("project");
+    std::fs::create_dir(&root).expect("project");
+    for file in ["project/a.png", "project/.env", "outside.txt"] {
+        std::fs::write(temp.path().join(file), "x").expect("file");
+    }
+    let ignore = devforge_ai::Ignore::new([".env"]);
+    let token = CancellationToken::new();
+    let cx = ToolCx {
+        root: &root,
+        ignore: &ignore,
+        token: &token,
+        open_text: &|_| None,
+        tell: &|_| {},
+        sandbox: devforge_ai::Confinement::default(),
+    };
+    assert_eq!(given(&cx, "a.png").expect("file"), root.join("a.png"));
+    for path in ["none.png", ".env", "../outside.txt", "."] {
+        let refused = given(&cx, path).expect_err(path);
+        assert_eq!(refused.code(), "ai.tool-not-found");
+    }
+}

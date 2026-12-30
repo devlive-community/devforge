@@ -16,7 +16,8 @@ pub struct Step {
     /// What it is done to: its name for users, or `css=` and a selector.
     #[serde(default)]
     pub target: String,
-    /// What is filled in, the option chosen or the key pressed.
+    /// What is filled in, the option chosen, the key pressed, where it is dragged to or the
+    /// project's file that is uploaded.
     #[serde(default)]
     pub text: String,
 }
@@ -28,6 +29,8 @@ pub enum Action {
     Fill,
     Select,
     Press,
+    Drag,
+    Upload,
 }
 
 /// The schema of a step, for the model.
@@ -35,7 +38,7 @@ pub fn schema() -> Value {
     json!({
         "type": "object",
         "properties": {
-            "action": { "type": "string", "enum": ["click", "fill", "select", "press"] },
+            "action": { "type": "string", "enum": ["click", "fill", "select", "press", "drag", "upload"] },
             "target": { "type": "string" },
             "text": { "type": "string" }
         },
@@ -66,6 +69,12 @@ impl Step {
             ),
             Action::Press => Ok(()),
             _ if self.target.trim().is_empty() => wrong("the step needs a target"),
+            Action::Drag if self.text.trim().is_empty() => {
+                wrong("drag takes text: what to drop it on, named as a target")
+            }
+            Action::Upload if self.text.trim().is_empty() => {
+                wrong("upload takes text: the path of a file in the project")
+            }
             _ => Ok(()),
         }
     }
@@ -77,6 +86,8 @@ impl Step {
             Action::Fill => format!("fill {:?}", self.target),
             Action::Select => format!("select {:?} in {:?}", self.text, self.target),
             Action::Press => format!("press {}", self.text),
+            Action::Drag => format!("drag {:?} onto {:?}", self.target, self.text),
+            Action::Upload => format!("upload {} to {:?}", self.text, self.target),
         }
     }
 }
