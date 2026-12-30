@@ -8,7 +8,7 @@ import {
   type Placement,
   type VirtualElement,
 } from "@floating-ui/react";
-import { Check, ChevronRight, Search } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Search } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import { cn } from "../cn.ts";
@@ -125,6 +125,18 @@ function MenuList({ entries: all, anchor, placement, onClose, onChoose, onLeft, 
   const list = useRef<HTMLDivElement | null>(null);
   // The portal puts the list in the page after the first render, so focus waits for it.
   const [shown, setShown] = useState(false);
+  // Whether some items are below what is seen, as on a low window.
+  const [more, setMore] = useState(false);
+  const look = useCallback(() => {
+    const at = list.current;
+    setMore(at !== null && at.scrollHeight - at.scrollTop - at.clientHeight > 4);
+  }, []);
+  useEffect(() => {
+    if (!shown) return;
+    look();
+    window.addEventListener("resize", look);
+    return () => window.removeEventListener("resize", look);
+  }, [shown, entries, look]);
   const [openSub, setOpenSub] = useState<{ id: string; element: HTMLElement; keyboard: boolean } | null>(null);
 
   useEffect(() => {
@@ -198,6 +210,7 @@ function MenuList({ entries: all, anchor, placement, onClose, onChoose, onLeft, 
         {...{ [MENU_ATTRIBUTE]: "" }}
         style={floatingStyles}
         onKeyDown={onKeyDown}
+        onScroll={look}
         className={cn(popupPanel, "max-h-[calc(100vh-12px)] min-w-52 overflow-y-auto outline-none")}
       >
         {search && (
@@ -272,6 +285,11 @@ function MenuList({ entries: all, anchor, placement, onClose, onChoose, onLeft, 
             </button>
           );
         })}
+        {more && (
+          <div data-more="" aria-hidden className="pointer-events-none sticky -bottom-1 -mt-6 flex h-6 shrink-0 items-end justify-center bg-gradient-to-t from-elevated via-elevated to-transparent text-fg-muted">
+            <ChevronDown size={14} />
+          </div>
+        )}
       </div>
       {openSub &&
         (() => {
