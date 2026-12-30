@@ -1,5 +1,5 @@
 import { Button, ConfirmDialog, IconButton, Input, Modal, Select, Tooltip, toast } from "@devforge/ui";
-import { FolderInput, PencilLine, PencilOff, Plus, Trash2 } from "lucide-react";
+import { FolderInput, PencilLine, PencilOff, Plus, Power, PowerOff, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -17,17 +17,20 @@ type Kind = (typeof KINDS)[number];
 
 /**
  * What the agent is given besides its tools: the skills, agents, commands, rules and memory it
- * finds in the open project and in the user's own folder, to open, make, take over or remove.
+ * finds in the open project and in the user's own folder, to open, make, take over, turn off or
+ * remove.
  * The list keeps its height whatever it holds.
  */
 export function AgentExtras({
   disabled,
   onFolder,
   onChanging,
+  onOff,
 }: {
   disabled: boolean;
   onFolder: (folder: string) => void;
   onChanging: (files: string[]) => void;
+  onOff: (files: string[]) => void;
 }) {
   const { t } = useTranslation();
   const root = workspace();
@@ -80,11 +83,13 @@ export function AgentExtras({
     );
     // Another one made in its place starts without it.
     if (gone && changing.includes(item.path)) onChanging(changing.filter((path) => path !== item.path));
+    if (gone && off.includes(item.path)) onOff(off.filter((path) => path !== item.path));
     setAsked(null);
     await load();
   };
 
   const changing = extras?.changing ?? [];
+  const off = extras?.off ?? [];
   const items = extras?.items ?? [];
   const other = extras?.elsewhere[0];
   const folder = extras?.folder ?? "";
@@ -119,7 +124,7 @@ export function AgentExtras({
             <span className="w-14 shrink-0 text-fg-muted">{t(`settings.ai.extra.part.${item.part}`)}</span>
             <Tooltip content={item.path}>
               <button type="button" aria-label={item.name} className="flex min-w-0 flex-1 items-baseline gap-2 text-left hover:underline" onClick={() => show(item.path)}>
-                <span className="shrink-0 text-fg">{item.name}</span>
+                <span className={`shrink-0 ${off.includes(item.path) ? "text-fg-muted line-through" : "text-fg"}`}>{item.name}</span>
                 <span className="min-w-0 truncate text-fg-muted">{item.description}</span>
               </button>
             </Tooltip>
@@ -134,6 +139,17 @@ export function AgentExtras({
                 onClick={() => onChanging(changing.includes(item.path) ? changing.filter((path) => path !== item.path) : [...changing, item.path])}
               />
             ) : null}
+            {item.part === "rules" || item.part === "memory" ? null : (
+              <IconButton
+                size="sm"
+                active={!off.includes(item.path)}
+                aria-pressed={!off.includes(item.path)}
+                label={t(off.includes(item.path) ? "settings.ai.extra.isOff" : "settings.ai.extra.isOn", { name: item.name })}
+                icon={off.includes(item.path) ? <PowerOff size={13} /> : <Power size={13} />}
+                disabled={disabled}
+                onClick={() => onOff(off.includes(item.path) ? off.filter((path) => path !== item.path) : [...off, item.path])}
+              />
+            )}
             <IconButton size="sm" label={t("settings.ai.extra.remove", { name: item.name })} icon={<Trash2 size={13} />} disabled={disabled} onClick={() => setAsked(item)} />
           </li>
         ))}

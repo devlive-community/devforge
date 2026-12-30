@@ -364,7 +364,16 @@ impl Egress {
 
     /// The files of the agents the user lets change files.
     pub fn changing_agents(&self) -> Vec<PathBuf> {
-        let setting = self.setting(crate::ai_subagents::CHANGING);
+        self.files_of(crate::ai_subagents::CHANGING)
+    }
+
+    /// The files of the skills, commands and agents the user turned off.
+    pub fn extras_off(&self) -> Vec<PathBuf> {
+        self.files_of(crate::ai_skills::OFF)
+    }
+
+    fn files_of(&self, setting: &str) -> Vec<PathBuf> {
+        let setting = self.setting(setting);
         let files = setting.as_ref().and_then(Value::as_array);
         let paths = files.into_iter().flatten().filter_map(Value::as_str);
         paths.map(PathBuf::from).collect()

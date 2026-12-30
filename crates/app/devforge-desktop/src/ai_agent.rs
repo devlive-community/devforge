@@ -1967,9 +1967,14 @@ impl Agents {
             Some(Decision::Deny) => Vec::new(),
             _ => self.egress.changing_agents(),
         };
-        let listed = |kind, changing: &[PathBuf]| {
-            crate::ai_skills::listed(kind, &workspace, &ignore, &folders, mine, changing)
+        let site = crate::ai_skills::Site {
+            root: &workspace,
+            ignore: &ignore,
+            folders: &folders,
+            personal: mine,
+            off: &self.egress.extras_off(),
         };
+        let listed = |kind, changing: &[PathBuf]| crate::ai_skills::listed(kind, &site, changing);
         let skills = listed(crate::ai_skills::Kind::Skill, &[]);
         let agents = listed(crate::ai_skills::Kind::Agent, &changing);
         let (memory, index) = crate::ai_folder::memory(&workspace, &ignore, &folders[0]);
@@ -2142,12 +2147,13 @@ impl Agents {
 
     /// What can be called with a slash in `workspace`.
     pub fn commands(&self, workspace: &Path) -> Vec<crate::ai_skills::Entry> {
-        crate::ai_skills::all(
-            workspace,
-            &self.egress.agent_ignore(workspace),
-            &self.egress.agent_folders(),
-            self.egress.personal().as_ref(),
-        )
+        crate::ai_skills::all(&crate::ai_skills::Site {
+            root: workspace,
+            ignore: &self.egress.agent_ignore(workspace),
+            folders: &self.egress.agent_folders(),
+            personal: self.egress.personal().as_ref(),
+            off: &self.egress.extras_off(),
+        })
     }
 
     /// What `task` says to the model, with the files that go along.
@@ -2169,13 +2175,15 @@ impl Agents {
             .filter_map(|item| item.origin.as_ref().map(devforge_ai::Origin::label))
             .collect();
         let ignore = self.egress.agent_ignore(&task.workspace);
-        if let Some((file, told)) = crate::ai_skills::called(
-            &task.workspace,
-            &ignore,
-            &self.egress.agent_folders(),
-            self.egress.personal().as_ref(),
-            text,
-        ) {
+        let mine = self.egress.personal();
+        let site = crate::ai_skills::Site {
+            root: &task.workspace,
+            ignore: &ignore,
+            folders: &self.egress.agent_folders(),
+            personal: mine.as_ref(),
+            off: &self.egress.extras_off(),
+        };
+        if let Some((file, told)) = crate::ai_skills::called(&site, text) {
             files.insert(file);
             content.push(Block::text(told));
         } else if let Some(servers) = self.mcp.get()

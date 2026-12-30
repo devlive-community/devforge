@@ -77,8 +77,17 @@ fn what_the_user_has_counts_after_the_project() {
 
     let (ignore, folders) = (Ignore::default(), crate::ai_folder::folders(None));
     let file = |typed: &str| {
-        crate::ai_skills::called(project.path(), &ignore, &folders, Some(&personal), typed)
-            .map(|(file, _)| file)
+        crate::ai_skills::called(
+            &crate::ai_skills::Site {
+                root: project.path(),
+                ignore: &ignore,
+                folders: &folders,
+                personal: Some(&personal),
+                off: &[],
+            },
+            typed,
+        )
+        .map(|(file, _)| file)
     };
     assert_eq!(file("/tidy").as_deref(), Some("personal:commands/tidy.md"));
     assert_eq!(file("/fix").as_deref(), Some(".devforge/commands/fix.md"));

@@ -38,4 +38,6 @@ export interface Extras {
   elsewhere: { folder: string; count: number }[];
   /** The files of the agents that may change files, of every project. */
   changing: string[];
+  /** The files of those that are turned off, of every project. */
+  off: string[];
 }

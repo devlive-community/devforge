@@ -292,6 +292,7 @@ pub fn serve(egress: &Arc<Egress>, shell: &Arc<dyn Shell>, router: &mut Router) 
             "items": whose.items(&this),
             "elsewhere": others.unwrap_or_default(),
             "changing": this.changing_agents(),
+            "off": this.extras_off(),
         }))
     })?;
     let this = Arc::clone(egress);

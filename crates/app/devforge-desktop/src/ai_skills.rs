@@ -31,6 +31,9 @@ use crate::ai_paths::{Place, kept_home, place};
 use crate::ai_personal::{PREFIX, Personal};
 use crate::ai_tools::{AgentTool, ToolAnswer, ToolCx};
 
+/// The user's setting: the files of the skills, commands and agents that are turned off.
+pub const OFF: &str = "ai.extrasOff";
+
 /// The most of one kind that is looked at, and the longest text of one.
 const MOST: usize = 50;
 const CHARS: usize = 30_000;
@@ -171,15 +174,19 @@ pub fn parted(text: &str) -> (String, &str) {
     )
 }
 
-/// The file and the text of `name`, from the first of `folders` that has it.
-fn read(
-    root: &Path,
-    ignore: &Ignore,
-    folders: &[String],
-    personal: Option<&Personal>,
-    kind: Kind,
-    name: &str,
-) -> Option<(String, String)> {
+/// Where to look: `folders` of the project at `root`, then the user's own.
+#[derive(Debug, Clone, Copy)]
+pub struct Site<'a> {
+    pub root: &'a Path,
+    pub ignore: &'a Ignore,
+    pub folders: &'a [String],
+    pub personal: Option<&'a Personal>,
+    /// The files the user turned off, which are passed over ([`OFF`]).
+    pub off: &'a [PathBuf],
+}
+
+/// The file and the text of `name`, from the first folder of `site` that has it.
+fn read(site: &Site<'_>, kind: Kind, name: &str) -> Option<(String, String)> {
     if kind == Kind::Builtin {
         let own = BUILTIN.iter().find(|(own, _)| *own == name);
         return own.map(|(_, text)| (file_in(kind, name), (*text).to_string()));
@@ -189,26 +196,38 @@ fn read(
     }
     let cut = |text: String| text.chars().take(CHARS).collect();
     let inside = file_in(kind, name);
-    let of_project = folders.iter().find_map(|folder| {
+    let of_project = site.folders.iter().find_map(|folder| {
         let file = format!("{folder}/{inside}");
-        if kept_home(ignore, root, &file) {
+        let path = site.root.join(&file);
+        if kept_home(site.ignore, site.root, &file) || site.off.contains(&path) {
             return None;
         }
-        let text = std::fs::read_to_string(root.join(&file)).ok()?;
+        let text = std::fs::read_to_string(path).ok()?;
         Some((file, cut(text)))
     });
     of_project.or_else(|| {
-        let text = personal?.read(&inside)?;
+        let personal = site.personal?;
+        if site.off.contains(&personal.folder.join(&inside)) {
+            return None;
+        }
+        let text = personal.read(&inside)?;
         Some((format!("{PREFIX}{inside}"), cut(text)))
     })
 }
 
 /// What `folders` of `root` have of `kind`, each with its file.
 pub fn files(root: &Path, ignore: &Ignore, folders: &[String], kind: Kind) -> Vec<(Entry, String)> {
-    of_kind(root, ignore, folders, None, kind)
+    let site = Site {
+        root,
+        ignore,
+        folders,
+        personal: None,
+        off: &[],
+    };
+    of_kind(&site, kind)
         .into_iter()
         .filter_map(|entry| {
-            let (file, _) = read(root, ignore, folders, None, kind, &entry.name)?;
+            let (file, _) = read(&site, kind, &entry.name)?;
             Some((entry, file))
         })
         .collect()
@@ -216,8 +235,14 @@ pub fn files(root: &Path, ignore: &Ignore, folders: &[String], kind: Kind) -> Ve
 
 /// What the user has of `kind` for every project, each with its file in their folder.
 pub fn own(personal: &Personal, kind: Kind) -> Vec<(Entry, String)> {
-    let root = &personal.folder;
-    of_kind(root, &personal.ignore, &[], Some(personal), kind)
+    let site = Site {
+        root: &personal.folder,
+        ignore: &personal.ignore,
+        folders: &[],
+        personal: Some(personal),
+        off: &[],
+    };
+    of_kind(&site, kind)
         .into_iter()
         .map(|entry| {
             let file = file_in(kind, &entry.name);
@@ -226,23 +251,18 @@ pub fn own(personal: &Personal, kind: Kind) -> Vec<(Entry, String)> {
         .collect()
 }
 
-fn of_kind(
-    root: &Path,
-    ignore: &Ignore,
-    folders: &[String],
-    personal: Option<&Personal>,
-    kind: Kind,
-) -> Vec<Entry> {
+fn of_kind(site: &Site<'_>, kind: Kind) -> Vec<Entry> {
     let part = match kind {
         Kind::Skill => "skills",
         Kind::Command => "commands",
         Kind::Agent => "agents",
         Kind::Builtin => return Vec::new(),
     };
-    let names: BTreeSet<String> = folders
+    let names: BTreeSet<String> = site
+        .folders
         .iter()
-        .map(|folder| root.join(folder))
-        .chain(personal.map(|personal| personal.folder.clone()))
+        .map(|folder| site.root.join(folder))
+        .chain(site.personal.map(|personal| personal.folder.clone()))
         .flat_map(|folder| {
             let folder = folder.join(part);
             if kind != Kind::Skill {
@@ -263,7 +283,7 @@ fn of_kind(
         .into_iter()
         .take(MOST)
         .filter_map(|name| {
-            let (_, text) = read(root, ignore, folders, personal, kind, &name)?;
+            let (_, text) = read(site, kind, &name)?;
             let description = parted(&text).0;
             Some(Entry {
                 name,
@@ -274,17 +294,12 @@ fn of_kind(
         .collect()
 }
 
-/// What can be called with a slash in the project at `root`; a command wins over a skill of
+/// What can be called with a slash in `site`; a command wins over a skill of
 /// its name, and that over an agent.
-pub fn all(
-    root: &Path,
-    ignore: &Ignore,
-    folders: &[String],
-    personal: Option<&Personal>,
-) -> Vec<Entry> {
-    let mut found = of_kind(root, ignore, folders, personal, Kind::Command);
+pub fn all(site: &Site<'_>) -> Vec<Entry> {
+    let mut found = of_kind(site, Kind::Command);
     for kind in [Kind::Skill, Kind::Agent] {
-        for other in of_kind(root, ignore, folders, personal, kind) {
+        for other in of_kind(site, kind) {
             if found.iter().all(|entry| entry.name != other.name) {
                 found.push(other);
             }
@@ -313,19 +328,13 @@ pub fn full_path(root: &Path, personal: Option<&Personal>, file: &str) -> PathBu
 
 /// The skills or agents there are, as they are told with every task; those whose file is among
 /// `changing` as such.
-pub fn listed(
-    kind: Kind,
-    root: &Path,
-    ignore: &Ignore,
-    folders: &[String],
-    personal: Option<&Personal>,
-    changing: &[PathBuf],
-) -> Option<String> {
+pub fn listed(kind: Kind, site: &Site<'_>, changing: &[PathBuf]) -> Option<String> {
     let mut text = String::new();
-    for skill in of_kind(root, ignore, folders, personal, kind) {
+    for skill in of_kind(site, kind) {
         let changes = !changing.is_empty()
-            && read(root, ignore, folders, personal, kind, &skill.name)
-                .is_some_and(|(file, _)| changing.contains(&full_path(root, personal, &file)));
+            && read(site, kind, &skill.name).is_some_and(|(file, _)| {
+                changing.contains(&full_path(site.root, site.personal, &file))
+            });
         let may = if changes { " (may change files)" } else { "" };
         let line = format!("\n- {}{may}: {}", skill.name, skill.description);
         if estimate_tokens(&text) + estimate_tokens(&line) > LIST_TOKENS {
@@ -337,14 +346,8 @@ pub fn listed(
 }
 
 /// The file of the agent `name` and what it is told.
-pub fn agent(
-    root: &Path,
-    ignore: &Ignore,
-    folders: &[String],
-    personal: Option<&Personal>,
-    name: &str,
-) -> Option<(String, String)> {
-    let (file, text) = read(root, ignore, folders, personal, Kind::Agent, name)?;
+pub fn agent(site: &Site<'_>, name: &str) -> Option<(String, String)> {
+    let (file, text) = read(site, Kind::Agent, name)?;
     let text = parted(&text).1.to_string();
     Some((file, text))
 }
@@ -355,18 +358,12 @@ fn told(path: &str, body: &str) -> String {
 
 /// What `text` stands for when it calls a command or skill (`/name words`): the file and what
 /// to tell the model along with the words themselves.
-pub fn called(
-    root: &Path,
-    ignore: &Ignore,
-    folders: &[String],
-    personal: Option<&Personal>,
-    text: &str,
-) -> Option<(String, String)> {
+pub fn called(site: &Site<'_>, text: &str) -> Option<(String, String)> {
     let call = text.trim().strip_prefix('/')?;
     let (name, words) = call
         .split_once(char::is_whitespace)
         .map_or((call, ""), |(name, words)| (name, words.trim()));
-    let of = |kind| read(root, ignore, folders, personal, kind, name);
+    let of = |kind| read(site, kind, name);
     let skill = of(Kind::Skill);
     let agent = of(Kind::Agent);
     let command = of(Kind::Command).or_else(|| {
@@ -461,7 +458,14 @@ impl AgentTool for UseSkill {
         let folders = self.0.agent_folders();
         let personal = self.0.personal();
         let mine = personal.as_ref();
-        let (file, text) = read(cx.root, cx.ignore, &folders, mine, Kind::Skill, &name)
+        let site = Site {
+            root: cx.root,
+            ignore: cx.ignore,
+            folders: &folders,
+            personal: mine,
+            off: &self.0.extras_off(),
+        };
+        let (file, text) = read(&site, Kind::Skill, &name)
             .ok_or_else(|| Error::new("ai.skill-unknown").with("name", name.as_str()))?;
         if let Some(wanted) = wanted {
             let (file, text) = match (file.strip_prefix(PREFIX), mine) {

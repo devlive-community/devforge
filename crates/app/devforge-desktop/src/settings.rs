@@ -650,6 +650,12 @@ fn platform_pages() -> Vec<(&'static str, &'static str, Value)> {
                         "default": [], "x-hidden": true, "x-group": "agent",
                         "title": "settings.ai.extras"
                     },
+                    // The files of the skills, commands and agents that are turned off, likewise.
+                    "extrasOff": {
+                        "type": "array", "items": { "type": "string" },
+                        "default": [], "x-hidden": true, "x-group": "agent",
+                        "title": "settings.ai.extras"
+                    },
                     "notify": {
                         "type": "boolean", "default": true,
                         "x-group": "agent",

@@ -1659,6 +1659,8 @@
         },
         "mayChange": "{name} may change files. Click to let it only read.",
         "onlyReads": "{name} only reads. Click to let it change files.",
+        "isOn": "{name} is on. Click to turn it off.",
+        "isOff": "{name} is off, so the agent does not know it. Click to turn it on.",
         "remove": "Remove {name}",
         "removeTitle": "Remove {name}?",
         "removeProject": "It is moved to the trash and no longer counts in this project.",

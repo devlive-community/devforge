@@ -712,6 +712,9 @@ test("skills are found, taken over and made in the settings, and sub-agents get 
     await page.getByRole("tab", { name: "SKILL.md" }).waitFor();
     assert.match(await readFile(join(app.project, ".claude/skills/ship/SKILL.md"), "utf8"), /^---\nname: ship\ndescription: How we ship\n---\n\nWrite here/);
     skills = await row();
+    await skills.getByRole("button", { name: "draw is on. Click to turn it off." }).click();
+    await skills.getByRole("button", { name: "draw is off, so the agent does not know it. Click to turn it on." }).waitFor();
+    if (process.env.CLICK_SHOTS) await page.screenshot({ path: join(process.env.CLICK_SHOTS, "extra-off.png") });
     await skills.getByRole("button", { name: "Remove draw" }).click();
     await page.getByRole("button", { name: "Move to trash" }).click();
     await skills.getByRole("button", { name: "Remove draw" }).waitFor({ state: "hidden" });

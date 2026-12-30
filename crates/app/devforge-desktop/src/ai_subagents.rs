@@ -515,10 +515,14 @@ fn look_into(
     };
     let mut told: Vec<String> = told.into_iter().chain(own_told).collect();
     let mine = asker.agents.egress().personal();
-    let known = |name: &str| {
-        let (root, ignore) = (&asker.workspace, &asker.ignore);
-        crate::ai_skills::agent(root, ignore, &folders, mine.as_ref(), name)
+    let site = crate::ai_skills::Site {
+        root: &asker.workspace,
+        ignore: &asker.ignore,
+        folders: &folders,
+        personal: mine.as_ref(),
+        off: &asker.agents.egress().extras_off(),
     };
+    let known = |name: &str| crate::ai_skills::agent(&site, name);
     let mut changes = false;
     let own_agent = match asked.agent.as_deref().map(|name| (name, known(name))) {
         None => None,

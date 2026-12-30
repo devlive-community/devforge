@@ -51,8 +51,19 @@ fn the_folder_the_user_named_goes_before_the_other() {
     std::fs::create_dir_all(&commands).expect("folder");
     std::fs::write(commands.join("fix.md"), "Fix it the other way.\n").expect("file");
     let folders = crate::ai_folder::folders(Some(".claude"));
-    let text =
-        |typed: &str| called(temp.path(), &ignore(), &folders, None, typed).map(|(file, _)| file);
+    let text = |typed: &str| {
+        called(
+            &Site {
+                root: temp.path(),
+                ignore: &ignore(),
+                folders: &folders,
+                personal: None,
+                off: &[],
+            },
+            typed,
+        )
+        .map(|(file, _)| file)
+    };
     assert_eq!(text("/fix").as_deref(), Some(".claude/commands/fix.md"));
     assert_eq!(
         text("/review").as_deref(),
@@ -63,10 +74,16 @@ fn the_folder_the_user_named_goes_before_the_other() {
 #[test]
 fn skills_and_commands_are_listed_with_what_they_are_for() {
     let temp = project();
-    let found: Vec<(String, String, Kind)> = all(temp.path(), &ignore(), &folders(), None)
-        .into_iter()
-        .map(|e| (e.name, e.description, e.kind))
-        .collect();
+    let found: Vec<(String, String, Kind)> = all(&Site {
+        root: temp.path(),
+        ignore: &ignore(),
+        folders: &folders(),
+        personal: None,
+        off: &[],
+    })
+    .into_iter()
+    .map(|e| (e.name, e.description, e.kind))
+    .collect();
     assert_eq!(
         found,
         [
@@ -81,16 +98,48 @@ fn skills_and_commands_are_listed_with_what_they_are_for() {
         ]
     );
     assert_eq!(
-        listed(Kind::Skill, temp.path(), &ignore(), &folders(), None, &[]).as_deref(),
+        listed(
+            Kind::Skill,
+            &Site {
+                root: temp.path(),
+                ignore: &ignore(),
+                folders: &folders(),
+                personal: None,
+                off: &[]
+            },
+            &[]
+        )
+        .as_deref(),
         Some("\n- release: How to release")
     );
     assert_eq!(
-        listed(Kind::Agent, temp.path(), &ignore(), &folders(), None, &[]).as_deref(),
+        listed(
+            Kind::Agent,
+            &Site {
+                root: temp.path(),
+                ignore: &ignore(),
+                folders: &folders(),
+                personal: None,
+                off: &[]
+            },
+            &[]
+        )
+        .as_deref(),
         Some("\n- security: Looks for holes")
     );
     let empty = tempfile::tempdir().expect("temp");
     assert_eq!(
-        listed(Kind::Skill, empty.path(), &ignore(), &folders(), None, &[]),
+        listed(
+            Kind::Skill,
+            &Site {
+                root: empty.path(),
+                ignore: &ignore(),
+                folders: &folders(),
+                personal: None,
+                off: &[]
+            },
+            &[]
+        ),
         None
     );
 }
@@ -98,8 +147,19 @@ fn skills_and_commands_are_listed_with_what_they_are_for() {
 #[test]
 fn a_call_stands_for_the_text_with_its_words() {
     let temp = project();
-    let text =
-        |typed: &str| called(temp.path(), &ignore(), &folders(), None, typed).map(|(_, text)| text);
+    let text = |typed: &str| {
+        called(
+            &Site {
+                root: temp.path(),
+                ignore: &ignore(),
+                folders: &folders(),
+                personal: None,
+                off: &[],
+            },
+            typed,
+        )
+        .map(|(_, text)| text)
+    };
     assert_eq!(
         text("/review src/a.rs").as_deref(),
         Some(
@@ -113,14 +173,32 @@ fn a_call_stands_for_the_text_with_its_words() {
     assert!(asked.contains("\"security\"") && asked.contains("\n\nthe login"));
     assert!(!asked.contains("Trust no input"));
     assert_eq!(
-        agent(temp.path(), &ignore(), &folders(), None, "security"),
+        agent(
+            &Site {
+                root: temp.path(),
+                ignore: &ignore(),
+                folders: &folders(),
+                personal: None,
+                off: &[]
+            },
+            "security"
+        ),
         Some((
             ".devforge/agents/security.md".into(),
             "Trust no input.".into()
         ))
     );
     assert_eq!(
-        agent(temp.path(), &ignore(), &folders(), None, "../x"),
+        agent(
+            &Site {
+                root: temp.path(),
+                ignore: &ignore(),
+                folders: &folders(),
+                personal: None,
+                off: &[]
+            },
+            "../x"
+        ),
         None
     );
     let init = text("/init in English").expect("built in");
@@ -173,9 +251,51 @@ fn commands_in_folders_are_called_by_both() {
     let (entry, path) = found.first().expect("command");
     assert_eq!(entry.name, "git:tag");
     assert_eq!(path, ".devforge/commands/git/tag.md");
-    let text = |call: &str| called(root, &Ignore::default(), &folders, None, call);
+    let text = |call: &str| {
+        called(
+            &Site {
+                root,
+                ignore: &Ignore::default(),
+                folders: &folders,
+                personal: None,
+                off: &[],
+            },
+            call,
+        )
+    };
     assert!(text("/git:tag").expect("called").1.contains("Tag it."));
     for other in ["/git:..:tag", "/:tag", "/git/tag"] {
         assert_eq!(text(other), None, "{other}");
     }
+}
+
+#[test]
+fn what_is_turned_off_is_neither_listed_nor_called() {
+    let temp = project();
+    let (ignore, folders) = (ignore(), folders());
+    let off = [Kind::Skill, Kind::Command, Kind::Agent]
+        .into_iter()
+        .zip(["release", "review", "security"])
+        .map(|(kind, name)| temp.path().join(&folders[0]).join(file_in(kind, name)))
+        .collect::<Vec<_>>();
+    let site = Site {
+        root: temp.path(),
+        ignore: &ignore,
+        folders: &folders,
+        personal: None,
+        off: &off,
+    };
+    assert_eq!(listed(Kind::Skill, &site, &[]), None);
+    assert_eq!(listed(Kind::Agent, &site, &[]), None);
+    assert_eq!(agent(&site, "security"), None);
+    let names: Vec<_> = all(&site).into_iter().map(|e| (e.name, e.kind)).collect();
+    assert!(names.contains(&("fix".into(), Kind::Command)));
+    assert!(
+        names.contains(&("review".into(), Kind::Builtin)),
+        "what every project has takes its place"
+    );
+    assert!(!names.iter().any(|(name, _)| name == "release"));
+    assert_eq!(called(&site, "/release"), None);
+    // The settings still list them, to turn them on again.
+    assert_eq!(files(temp.path(), &ignore, &folders, Kind::Skill).len(), 1);
 }
