@@ -153,6 +153,7 @@ fn open(folders: &Folders, start: &Start, line: &Line) -> Result<(Arc<Core>, Pro
         startup::Application {
             version: env!("CARGO_PKG_VERSION"),
             locales: vec![start.locale.clone()],
+            brief: false,
         },
         startup::open_store(folders)?,
         shell,

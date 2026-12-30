@@ -557,6 +557,7 @@ fn start_core(app: &AppHandle, shell: Arc<TauriShell>) -> Result<Core, devforge_
         startup::Application {
             version: &version,
             locales: i18n::system_locales(),
+            brief: false,
         },
         store,
         shell,

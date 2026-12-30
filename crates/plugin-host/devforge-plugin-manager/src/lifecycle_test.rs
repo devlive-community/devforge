@@ -251,6 +251,21 @@ const IMPORTER: &str =
     "[[extensions.\"org.devlive.devforge.platform.projectImporter\"]]\nid = \"maven\"";
 
 #[test]
+fn a_brief_run_starts_only_what_it_needs() {
+    let world = World::new();
+    world.manager.set_brief();
+    world.install(manifest(
+        "boot",
+        "1.0.0",
+        "",
+        "[activation]\non = [\"onStartup\"]",
+    ));
+    assert_eq!(world.state("boot"), Some(PluginState::Resolved));
+    world.manager.activate(&id("boot")).expect("activate");
+    assert_eq!(world.state("boot"), Some(PluginState::Active));
+}
+
+#[test]
 fn installs_and_activates_on_startup_or_trigger() {
     let world = World::new();
     let outcome = world.install(manifest(

@@ -483,6 +483,7 @@ fn run(place: Place, mut asked: Asked) -> Result<bool> {
         startup::Application {
             version: &version,
             locales: crate::i18n::system_locales(),
+            brief: true,
         },
         startup::open_store(&folders)?,
         Arc::new(Nobody {

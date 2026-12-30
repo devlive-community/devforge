@@ -417,7 +417,7 @@ Agent 可以让服务器或监视命令在后台运行，自己继续工作，�
 devforge agent --mode edit --commands --goal "npm test" "修复失败的测试"
 ```
 
-`devforge` 是已安装应用的程序文件（macOS 上为 `DevForge.app/Contents/MacOS/devforge`）。它使用您的设置、插件和登录信息，运行后的会话也会出现在 Agent 窗口中。在 Windows 上，请把输出写入文件或管道查看。
+`devforge` 是已安装应用的程序文件（macOS 上为 `DevForge.app/Contents/MacOS/devforge`）。它使用您的设置、插件和登录信息，运行后的会话也会出现在 Agent 窗口中。DevForge 打开时也可以运行。需要许可证的插件在这里不会使用。在 Windows 上，请把输出写入文件或管道查看。
 
 | 选项 | 作用 |
 |---|---|

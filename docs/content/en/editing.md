@@ -417,7 +417,7 @@ For scripts and CI, the agent also takes a task on the command line:
 devforge agent --mode edit --commands --goal "npm test" "Fix the failing test"
 ```
 
-`devforge` is the program of the installed application (`DevForge.app/Contents/MacOS/devforge` on macOS). It works with your settings, plugins, and sign-ins, and the session appears in the agent’s window afterwards. On Windows, write the output to a file or a pipe to see it.
+`devforge` is the program of the installed application (`DevForge.app/Contents/MacOS/devforge` on macOS). It works with your settings, plugins, and sign-ins, and the session appears in the agent’s window afterwards. It may run while DevForge is open. Plugins that need a license are not used here. On Windows, write the output to a file or a pipe to see it.
 
 | Option | What it does |
 |---|---|

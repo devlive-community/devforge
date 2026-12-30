@@ -474,6 +474,13 @@ impl Plugins {
         let _ = self.data_root.set(root);
     }
 
+    /// For a run that does one thing and ends (see [`PluginManager::set_brief`]).
+    pub fn set_brief(&self) {
+        if let Some(manager) = self.manager.get() {
+            manager.set_brief();
+        }
+    }
+
     /// Where process plugins keep what they can make again, each in `<root>/<plugin id>`
     /// (handed to them as `DEVFORGE_PLUGIN_CACHE`); set before [`Self::load`].
     pub fn set_cache_root(&self, root: PathBuf) {

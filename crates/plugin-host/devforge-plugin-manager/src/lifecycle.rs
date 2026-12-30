@@ -9,6 +9,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, RwLock};
 use std::time::{Duration, Instant};
 
@@ -182,6 +183,8 @@ pub struct PluginManager {
     settings: Option<(Arc<dyn PluginSettingsStore>, PluginDirs)>,
     /// Settings that could not be migrated since the last look.
     settings_problems: Mutex<Vec<Error>>,
+    /// Whether nothing is started for the startup itself.
+    brief: AtomicBool,
 }
 
 impl std::fmt::Debug for PluginManager {
@@ -240,6 +243,7 @@ impl PluginManager {
             disabled: None,
             settings: None,
             settings_problems: Mutex::new(Vec::new()),
+            brief: AtomicBool::new(false),
         }
     }
 
@@ -767,8 +771,17 @@ impl PluginManager {
         }
     }
 
+    /// For a run that does one thing and ends: plugins start when they are needed, not because
+    /// the application does. Set before any is loaded.
+    pub fn set_brief(&self) {
+        self.brief.store(true, Ordering::Relaxed);
+    }
+
     /// Activates resolved plugins with a startup event that are not running yet.
     fn start_on_startup(&self, loaded: &Loaded) -> Vec<Error> {
+        if self.brief.load(Ordering::Relaxed) {
+            return Vec::new();
+        }
         let running = self.running_ids();
         loaded
             .activation

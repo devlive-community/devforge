@@ -35,6 +35,9 @@ pub struct Folders {
 pub struct Application<'a> {
     pub version: &'a str,
     pub locales: Vec<String>,
+    /// It does one thing and ends, maybe beside a running application with the same folders:
+    /// nothing is started, looked for, or downloaded by itself.
+    pub brief: bool,
 }
 
 /// The application database, in memory when it cannot be opened.
@@ -93,7 +96,11 @@ fn moved_plugins(shipped: &Path) -> Vec<PluginId> {
 /// installed.
 pub fn start_core(
     folders: &Folders,
-    Application { version, locales }: Application<'_>,
+    Application {
+        version,
+        locales,
+        brief,
+    }: Application<'_>,
     store: Arc<Store>,
     shell: Arc<dyn Shell>,
     secrets: Arc<dyn SecretStore>,
@@ -181,6 +188,9 @@ pub fn start_core(
             tracing::warn!(%error, "plugin resources are unavailable");
         }
     }
+    if brief {
+        core.plugins().set_brief();
+    }
     let loading = std::time::Instant::now();
     for problem in core.load_plugins(&roots, &disabled) {
         tracing::warn!(code = problem.code(), %problem, "a plugin was not loaded");
@@ -193,9 +203,10 @@ pub fn start_core(
         .as_ref()
         .map(|dir| moved_plugins(&dir.join("plugins")))
         .unwrap_or_default();
-    if let Err(error) = core
-        .marketplace()
-        .adopt(kept, &moved, !core.onboarding().pending())
+    if !brief
+        && let Err(error) = core
+            .marketplace()
+            .adopt(kept, &moved, !core.onboarding().pending())
     {
         tracing::warn!(code = error.code(), %error, "plugins that moved out of the application are not followed");
     }
@@ -203,8 +214,10 @@ pub fn start_core(
         "startup.plugins",
         u64::try_from(loading.elapsed().as_millis()).unwrap_or(u64::MAX),
     );
-    core.telemetry().start();
-    core.marketplace().start();
+    if !brief {
+        core.telemetry().start();
+        core.marketplace().start();
+    }
     if let Some(config) = &config {
         core.themes().load_own(config.join("themes"));
     }
@@ -214,7 +227,7 @@ pub fn start_core(
         tracing::warn!(code = error.code(), %error, "the keymap is unreadable");
     }
     // Once all settings and shortcuts are there: what is not would seem to be removed.
-    if let Err(error) = core.settings_sync().watch() {
+    if !brief && let Err(error) = core.settings_sync().watch() {
         tracing::warn!(code = error.code(), %error, "settings are not shared");
     }
     Ok(core)
