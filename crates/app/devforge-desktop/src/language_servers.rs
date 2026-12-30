@@ -101,6 +101,17 @@ pub const LAUNCH: &str = "launch";
 pub const CHANGED: &str = "language/changed";
 /// Told to the windows of a project when one of its servers did not start.
 pub const FAILED: &str = "language/failed";
+/// What the user looks for by name and may find nothing of, with what a server offers for it.
+const SOUGHT: [(&str, &str); 8] = [
+    ("definitionProvider", "definition"),
+    ("implementationProvider", "implementation"),
+    ("typeDefinitionProvider", "typeDefinition"),
+    ("referencesProvider", "references"),
+    ("typeHierarchyProvider", "typeHierarchy"),
+    ("callHierarchyProvider", "callHierarchy"),
+    ("hoverProvider", "hover"),
+    ("signatureHelpProvider", "signatureHelp"),
+];
 /// How often a server that ends on its own is started again.
 pub const MAX_FAILURES: usize = 3;
 /// How long a server may take to start.
@@ -1582,7 +1593,45 @@ impl LanguageServers {
         }
     }
 
-    /// What the servers of document `id` can do, as routed: `{servers, completion, hover,
+    /// The servers meant for document `id` that do not run: `{plugin, name, state, without}`, where the
+    /// state is `waiting` (the plugin has no program for it, or not yet), `starting` or `failed`.
+    /// `without` are the [`SOUGHT`] nothing else answers: what only adds to a server's answers
+    /// knows a few names of its own, not the language.
+    fn absent(&self, id: DocumentId) -> Vec<Value> {
+        let Ok(info) = self.documents.get(id) else {
+            return Vec::new();
+        };
+        let path = Path::new(&info.path);
+        let without: Vec<&str> = SOUGHT
+            .into_iter()
+            .filter(|(provider, capability)| {
+                let routed = self.routed(id, None, Some(provider), capability);
+                routed.is_ok_and(|all| all.iter().all(|(_, answerer)| answerer.adds()))
+            })
+            .map(|(_, capability)| capability)
+            .collect();
+        let state = lock(&self.state);
+        let mut absent = Vec::new();
+        for def in self.defs_for(path) {
+            let own =
+                |key: &Key| path.starts_with(&key.0) && key.1 == def.plugin && key.2 == def.id;
+            let slot = state.servers.iter().find(|(key, _)| own(key));
+            let is = match slot {
+                Some((_, Slot::Ready(_))) => continue,
+                Some((key, Slot::Starting(_))) if state.parked.contains(key) => "waiting",
+                Some((_, Slot::Starting(_))) => "starting",
+                None if state.failures.keys().any(own) => "failed",
+                None => continue,
+            };
+            absent.push(json!({
+                "plugin": def.plugin.as_str(), "name": def.plugin_name, "state": is,
+                "without": without
+            }));
+        }
+        absent
+    }
+
+    /// What the servers of document `id` can do, as routed: `{servers, absent, completion, hover,
     /// definition, triggerCharacters}`.
     pub fn info(&self, id: DocumentId) -> Value {
         let routed = |provider: &str, capability: &str| {
@@ -1641,6 +1690,7 @@ impl LanguageServers {
         }
         json!({
             "servers": servers,
+            "absent": self.absent(id),
             "completion": !completion.is_empty() || inside("completion"),
             "hover": !routed("hoverProvider", "hover").is_empty() || inside("hover"),
             "definition": !routed("definitionProvider", "definition").is_empty()

@@ -418,6 +418,13 @@ fn a_plugin_starts_and_configures_its_server_when_it_can() {
         !lock(&f.servers.state).parked.is_empty()
     });
     assert!(f.servers.running().is_empty());
+    let absent = f.servers.info(info.id)["absent"].clone();
+    assert_eq!(absent[0]["plugin"], json!(plugin.as_str()));
+    assert_eq!(absent[0]["state"], "waiting");
+    assert_eq!(
+        absent[0]["without"].as_array().map(Vec::len),
+        Some(SOUGHT.len())
+    );
 
     let project = json!(f.dir.path());
     let ask = |method: &str, server: &str| {
@@ -434,6 +441,7 @@ fn a_plugin_starts_and_configures_its_server_when_it_can() {
         json!({ "started": true })
     );
     let running = ready(&f.servers, info.id);
+    assert_eq!(f.servers.info(info.id)["absent"], json!([]));
     // The server asks for its configuration after `initialized`; the answer may still be on
     // its way.
     until("the server has its configuration", || {

@@ -1983,6 +1983,12 @@
     "failed": "Could not load"
   },
   "places": {
+    "absent": {
+      "waiting": "The language server of {name} is not there, so this file is only colored. Its settings say what is needed",
+      "starting": "The language server of {name} is still starting. Try again in a moment",
+      "failed": "The language server of {name} did not start",
+      "settings": "Open Settings"
+    },
     "definition": "Choose a declaration ({count})",
     "implementation": "Choose an implementation ({count})",
     "typeDefinition": "Choose a type ({count})",

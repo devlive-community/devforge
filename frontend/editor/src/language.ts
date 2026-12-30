@@ -32,6 +32,15 @@ import { type SignatureHelpAnswer, signatureHelp, signatureSource } from "./sign
 import type { DocumentSync } from "./sync.ts";
 import { type TemplateProvider, expandTemplate, templateSource } from "./templates.ts";
 
+/** A language server that does not run: whose it is, that plugin's name, and why. */
+export interface AbsentServer {
+  plugin: string;
+  name: string;
+  state: "waiting" | "starting" | "failed";
+  /** The abilities nothing else has for the file. */
+  without: string[];
+}
+
 /** What the document's servers can do. */
 export interface LanguageInfo {
   completion: boolean;
@@ -48,6 +57,8 @@ export interface LanguageInfo {
   inlayHints: boolean;
   /** Whether they say what the file declares. */
   outline: boolean;
+  /** The language servers meant for the file that do not run. */
+  absent: AbsentServer[];
   triggerCharacters: string[];
 }
 
@@ -64,6 +75,7 @@ export const NO_LANGUAGE: LanguageInfo = {
   signatureTriggers: [],
   inlayHints: false,
   outline: false,
+  absent: [],
   triggerCharacters: [],
 };
 

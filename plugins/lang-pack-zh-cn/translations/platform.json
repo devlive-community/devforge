@@ -1983,6 +1983,12 @@
     "failed": "加载失败"
   },
   "places": {
+    "absent": {
+      "waiting": "{name} 的语言服务尚未就绪，目前无法跳转、补全和检查。需要什么请看它的设置",
+      "starting": "{name} 的语言服务正在启动，请稍后再试",
+      "failed": "{name} 的语言服务没有启动成功",
+      "settings": "打开设置"
+    },
     "definition": "选择声明（{count} 个）",
     "implementation": "选择实现（{count} 个）",
     "typeDefinition": "选择类型（{count} 个）",

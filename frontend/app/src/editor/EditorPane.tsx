@@ -102,6 +102,7 @@ import type { GenerateAction } from "./generateRows.ts";
 import { showHierarchy } from "./HierarchyView.tsx";
 import { followKeys } from "./editorKeys.ts";
 import { attachRevealer, flushReveal } from "./reveals.ts";
+import { nothingFound } from "./nothingFound.ts";
 import { bookmarksOf, setFileBookmarks, useVisited } from "../visited/store.ts";
 
 /** How long saving and closing wait for typing to reach the core. */
@@ -459,7 +460,11 @@ export function EditorPane({
           ),
         open: showTarget,
         choose: (targets, kind) => choosePlace(targets, kind, showTarget),
-        none: (kind) => toast({ title: i18next.t(`places.none.${kind}`) }),
+        none: (kind) =>
+          void call<LanguageInfo>("language/info", {}).then(
+            (now) => nothingFound(kind, now),
+            () => nothingFound(kind, info),
+          ),
       },
     });
     const indent = () =>
