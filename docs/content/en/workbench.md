@@ -98,7 +98,7 @@ In Appearance settings, choose a theme, the interface language and the interface
 
 ## Shortcuts
 
-**Settings › Keymap** lists every action with its keys: remove keys, add others by pressing them, or return to the defaults. Keys that two actions share are marked, as only one of them would run.
+**Settings › Keymap** lists every action with its keys and the menu it is in, such as **Project View › New › Java**: remove keys, add others by pressing them, or return to the defaults. Keys that two actions share are marked, as only one of them would run.
 
 With the **Keymaps** plugin from the marketplace you can start from the keys of Eclipse, Sublime Text and others: choose the scheme at the top of that page. An action the scheme does not name keeps its key unless the scheme uses it for something else, and the keys you set yourself always go first. Your shortcuts also work while you type in the editor.
 
