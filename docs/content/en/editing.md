@@ -344,6 +344,12 @@ In edit and auto mode, the target button below the task opens a field for a comm
 
 It ends without that after 10 failures, when the agent changed nothing more, when the task’s budget is spent, or when you stop it; the line below the conversation says which. The command is yours, so it runs without asking and is not confined. A task that works in a copy of the project, because another agent is changing it, cannot have one.
 
+### Limiting what the agent takes
+
+Under Settings › AI › Spending limits, set the most tokens or money for one agent session and for one day. Once a limit is reached, the agent asks before its next request: go on with as much again, or stop there. Work it has begun is not cut off, so it may go a little past the limit. All of the agent’s requests count, those of its sub-agents and summaries too; the chat and completion do not.
+
+Money is counted with the prices you gave for models under “Prices of models”, each currency by itself. Models without a price count in tokens only.
+
 ### Confining the agent’s commands
 
 Under Settings › AI › Confine the agent’s commands, choose how far the commands the agent runs may reach:
