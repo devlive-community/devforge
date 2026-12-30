@@ -33,6 +33,8 @@ export interface App {
   reload(): Promise<void>;
   /** The program the page talks to. */
   host: ChildProcess;
+  /** Errors of the page that say this are no failure from now on. */
+  allow(error: RegExp): void;
   /** Ends it all; throws when the page reported an error nobody expected. */
   close(): Promise<void>;
 }
@@ -181,9 +183,10 @@ export async function open(files: Record<string, string>, { git = false, without
     const page = await browser.newPage({ viewport: { width: 1400, height: 900 }, locale: "en-US" });
     page.setDefaultTimeout(15_000);
     const errors: string[] = [];
+    const allowed: RegExp[] = [];
     page.on("pageerror", (error) => errors.push(String(error)));
     page.on("console", (message) => {
-      if (message.type() === "error") errors.push(message.text());
+      if (message.type() === "error" && !allowed.some((error) => error.test(message.text()))) errors.push(message.text());
     });
     const ready = () => (welcome ? page.getByRole("dialog") : page.getByRole("menubar")).waitFor();
     if (before) await page.addInitScript(before);
@@ -197,6 +200,7 @@ export async function open(files: Record<string, string>, { git = false, without
         await page.reload();
         await ready();
       },
+      allow: (error) => void allowed.push(error),
       close: async () => {
         // To see where a test ended: a folder for a picture of each.
         const shots = process.env.CLICK_SHOTS;

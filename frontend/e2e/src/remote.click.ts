@@ -35,6 +35,8 @@ test("a remote project is edited, and goes on after the connection was lost", { 
     await page.keyboard.type(" unsaved");
     // What was typed is kept a moment later.
     await page.waitForTimeout(2_000);
+    // What the page sends before it knows is refused.
+    app.allow(/status of 400/);
     execFileSync("pkill", ["-KILL", "-P", String(app.host.pid), "devforge-server"]);
     const lost = page.getByRole("dialog", { name: "The connection to far was lost" });
     await lost.waitFor();
