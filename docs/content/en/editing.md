@@ -387,7 +387,7 @@ Ask the agent to commit, to push, or to open a pull request, and it does so with
 
 It asks before each of these steps, in auto mode too. It never forces a push and never rewrites a commit. A pull request goes from a branch of the repository itself; for one from a fork, use the service's page.
 
-With DevForge Ultimate the agent also looks after a pull request once it is open. Ask it to fix the failed checks or to deal with the review: it reads why a job failed from its log, the comments on lines that are not settled yet, and the conversation, then changes the code and tests it. Without a number it takes the open pull request of the branch checked out. You approve each commit and push. After a push it can wait for the checks to end and go on from there. It does not answer comments or merge.
+With DevForge Ultimate the agent also looks after a pull request once it is open. Ask it to fix the failed checks or to deal with the review: it reads why a job failed from its log, the comments on lines that are not settled yet, and the conversation, then changes the code and tests it. Without a number it takes the open pull request of the branch checked out. You approve each commit and push. After a push it can wait for the checks to end and go on from there. Ask it to answer the comments as well, and it writes in your name what it changed; you read and approve each answer first. It does not merge.
 
 ### Debugging
 
