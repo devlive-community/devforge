@@ -366,6 +366,10 @@ export function SettingsDialog() {
   const open = useSettings((state) => state.open);
   const requested = useSettings((state) => state.page);
   const [pages, setPages] = useState<PageInfo[]>([]);
+  // Why the list of pages did not come, and how often it was asked for again.
+  const [failure, setFailure] = useState<string | null>(null);
+  const [retried, setRetried] = useState(0);
+  const listed = useRef(false);
   const [current, setCurrent] = useState<string | null>(null);
   // The page shown, and those shown within it.
   const [contents, setContents] = useState<PageContent[] | null>(null);
@@ -405,22 +409,28 @@ export function SettingsDialog() {
   useEffect(() => {
     if (!open) return;
     let live = true;
+    setFailure(null);
     call<PageInfo[]>("settings/pages", null).then(
       async (found) => {
         const client = await core();
         if (client) await loadNamespaces(client, found.map((p) => p.plugin));
         if (!live) return;
+        listed.current = true;
         setPages(found);
         // A page gone with its plugin leaves the first page showing.
         const fixed = (id: string) => id === ACCOUNTS_PAGE || id === KEYMAP_PAGE || id === PLUGINS_PAGE || id === LICENSE_PAGE || id === SYNC_PAGE || found.some((p) => p.id === placeOf(found, id).page);
         setCurrent((id) => (id && fixed(id) ? id : (ordered(found)[0]?.page.id ?? null)));
       },
-      (reason: unknown) => toast({ title: errorText(reason), tone: "danger" }),
-    );
+    ).catch((reason: unknown) => {
+      if (!live) return;
+      setFailure(errorText(reason));
+      // The list shown before stays, only not up to date.
+      if (listed.current) toast({ title: errorText(reason), tone: "danger" });
+    });
     return () => {
       live = false;
     };
-  }, [open, pluginsChanged]);
+  }, [open, pluginsChanged, retried]);
 
   const own = current === ACCOUNTS_PAGE || current === KEYMAP_PAGE || current === PLUGINS_PAGE || current === LICENSE_PAGE || current === SYNC_PAGE;
 
@@ -499,6 +509,13 @@ export function SettingsDialog() {
         <div className="shrink-0 p-2 pb-0">
           <Input size="sm" type="search" leading={<Search size={12} />} aria-label={t("settings.search")} placeholder={t("settings.search")} value={query} onValueChange={setQuery} />
         </div>
+        {/* The list shows once it is whole: pages of plugins do not push the others down. */}
+        {!known && failure === null ? (
+          <div role="status" className="flex min-h-0 flex-1 items-center justify-center gap-2 text-xs text-fg-muted">
+            <Spinner className="size-4" />
+            {t("view.loading")}
+          </div>
+        ) : (
         <nav aria-label={t("settings.pageList")} className="min-h-0 flex-1 space-y-1 overflow-auto p-2">
           {ordered(pages)
             .filter(({ page }) => !hostOf(pages, page))
@@ -539,6 +556,7 @@ export function SettingsDialog() {
             </button>
           ))}
         </nav>
+        )}
         </div>
         {searching ? (
           <ScrollArea className="flex-1 px-5">
@@ -587,6 +605,13 @@ export function SettingsDialog() {
             <LicensePage />
           ) : current === SYNC_PAGE ? (
             <SyncPage />
+          ) : !known && failure !== null ? (
+            <div role="alert" className="flex h-full flex-col items-center justify-center gap-3">
+              <p className="max-w-80 text-center text-[13px] text-fg-muted">{failure}</p>
+              <Button size="sm" variant="secondary" onClick={() => setRetried((n) => n + 1)}>
+                {t("view.retry")}
+              </Button>
+            </div>
           ) : !contents?.[0] ? (
             <div className="flex h-full items-center justify-center">
               <Spinner className="size-4" />

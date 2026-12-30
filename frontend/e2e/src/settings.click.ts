@@ -149,3 +149,42 @@ test("a color theme made for another editor is imported, chosen and removed", as
     await app.close();
   }
 });
+
+test("the list of pages says that it loads, and can be asked for again when it fails", async () => {
+  const app = await open({ "a.txt": "a\n" });
+  try {
+    const { page } = app;
+    app.allow(/settings\/pages/);
+    await page.evaluate(() => {
+      const shell = window as unknown as { go: () => void; __TAURI_INTERNALS__: { invoke: (command: string, args?: { message?: unknown }, options?: unknown) => Promise<unknown> } };
+      const held = new Promise<void>((resolve) => (shell.go = resolve));
+      let asked = 0;
+      const invoke = shell.__TAURI_INTERNALS__.invoke;
+      shell.__TAURI_INTERNALS__.invoke = async (command, args, options) => {
+        const sent = args?.message;
+        const message = (typeof sent === "string" ? JSON.parse(sent) : sent) as { method?: string } | undefined;
+        if (message?.method === "settings/pages") {
+          asked += 1;
+          await held;
+          if (asked === 1) throw new Error("settings/pages is held back");
+        }
+        return invoke(command, args, options);
+      };
+    });
+    await choose(page, "File", "Settings…");
+    const settings = page.getByRole("dialog", { name: "Settings" });
+    await settings.getByRole("status").getByText("Loading…").waitFor();
+    // Nothing to be pushed down meanwhile.
+    assert.equal(await settings.getByRole("navigation").count(), 0);
+
+    await page.evaluate(() => (window as unknown as { go: () => void }).go());
+    await settings.getByRole("alert").waitFor();
+    await settings.getByRole("navigation").getByRole("button", { name: "Accounts" }).waitFor();
+    await settings.getByRole("button", { name: "Try Again" }).click();
+    await settings.getByRole("navigation").getByRole("button", { name: "Appearance" }).waitFor();
+    assert.equal(await settings.getByRole("alert").count(), 0);
+    await settings.getByText("appearance.theme", { exact: true }).waitFor();
+  } finally {
+    await app.close();
+  }
+});
