@@ -101,7 +101,7 @@ test("highlights arrive as flat ranges per style and become a layer's list", () 
 });
 
 test("the outline path holds the nodes around a position, outermost first", () => {
-  const { outline } = params();
+  const outline = params().outline ?? [];
   assert.deepEqual(outlinePath(outline, 8).map((n) => n.name), ["a", "b"]);
   assert.deepEqual(outlinePath(outline, 12).map((n) => n.name), ["a"]);
   assert.deepEqual(outlinePath(outline, 40), []);
