@@ -831,10 +831,21 @@ pub struct HostingPlugin {
 
 /// The service other plugins call (`devforge:vcs-hosting/pulls@1.0.0`): a project's hosted
 /// repositories, their pull requests, one with its files (and their patches) and
-/// conversation, and a comment added to it, as the user signed in. Each call names the project
-/// (`project`, absolute) besides what the window's call takes.
+/// conversation, a comment added to it, the comments on its lines (`review`), and what was
+/// built for a commit (`checks`, `build`, `buildLog`), as the user signed in. Each call names
+/// the project (`project`, absolute) besides what the window's call takes. A caller has to
+/// expect `plugin.service.unsupported` of an older version that lacks a method.
 pub const PULLS_SERVICE: &str = "pulls";
-const SERVICE_METHODS: &[&str] = &["repositories", "pulls", "pull", "comment"];
+const SERVICE_METHODS: &[&str] = &[
+    "repositories",
+    "pulls",
+    "pull",
+    "comment",
+    "review",
+    "checks",
+    "build",
+    "buildLog",
+];
 
 /// Answers a call `method` of the pulls service. Errors: `plugin.service.unsupported`
 /// (`method`), `vcs-hosting.no-project`, and those of the window's calls.

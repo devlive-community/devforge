@@ -344,6 +344,14 @@ fn other_plugins_reach_pull_requests_through_the_service() {
     let listed =
         serve_pulls("repositories", json!({ "project": root }), &git, &host).expect("repositories");
     assert_eq!(listed["repositories"][0]["project"], "me/app");
+    let host = host.answer(
+        "/actions/runs?",
+        200,
+        json!({ "workflow_runs": [{ "id": 5, "name": "CI", "head_sha": "abc", "status": "completed", "conclusion": "failure" }] }),
+    );
+    let of = json!({ "project": root, "root": root, "remote": "origin", "revision": "abc" });
+    let checks = serve_pulls("checks", of, &git, &host).expect("checks");
+    assert_eq!(checks["checks"]["abc"]["state"], "failed");
     // Only what the service offers, and only for a project named in full.
     for (method, args, code) in [
         (
@@ -353,6 +361,11 @@ fn other_plugins_reach_pull_requests_through_the_service() {
         ),
         (
             "signIn",
+            json!({ "project": root }),
+            "plugin.service.unsupported",
+        ),
+        (
+            "buildAgain",
             json!({ "project": root }),
             "plugin.service.unsupported",
         ),
