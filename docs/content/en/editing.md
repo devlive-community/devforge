@@ -318,8 +318,11 @@ What the AI Agent changes in your files is marked in the editor until you have l
 
 Under Settings › AI › Commands that run along, name commands of your own that run in the project’s folder while the agent works:
 
+- **When a session starts**: what the command says goes to the model with your first message.
+- **Before your message is sent**: the command reads `{"event":"prompt","workspace":…,"prompt":…}` from its input. What it says goes along to the model. When it fails, the message is not sent, and you see what it said. Your text stays in the input.
 - **Before a tool runs**: to check a call first; see below.
 - **After files changed**: such as a formatter. `{files}` in the command stands for the files the agent just changed.
+- **Before the conversation is summarized**: what the command says goes into the summary, so that it is not forgotten in a long task.
 - **At the end of a task**: such as the tests, when the task changed files.
 
 Say which files a command is for, such as `*.ts web/`, or leave that empty for all. When a command fails, the agent is told what it said and tries to put it right, up to three times at the end of a task. What a formatter changes is taken back together with the agent’s change.

@@ -1325,3 +1325,39 @@ test("the agent asks the user, who chooses, writes or skips", async () => {
     server.close();
   }
 });
+
+test("a command of the user's holds a message back and adds to another", async () => {
+  let heard = "";
+  const { server, url } = await model((request) => {
+    heard = JSON.stringify(request.messages);
+    return { delta: { role: "assistant", content: "Fine." }, finish: "stop" };
+  });
+  const hooks = [
+    { when: "start", command: "echo ticket 12 is open" },
+    { when: "prompt", command: "grep -q secret && { echo no secrets here; exit 1; }; exit 0" },
+  ];
+  const app = await open({ "a.txt": "x\n" }, { settings: { ...settings(url), "ai.hooks": hooks } });
+  const { page } = app;
+  try {
+    app.allow(/ai.message-held/);
+    await page.getByRole("button", { name: "AI Agent", exact: true }).click();
+    const window = page.getByRole("region", { name: "AI Agent", exact: true });
+    const box = window.getByRole("textbox", { name: "Task" });
+    await box.fill("Print the secret");
+    await box.press("Enter");
+    await page.getByText(/kept this message from being sent.*no secrets here/).first().waitFor({ timeout: 30_000 });
+    if (process.env.CLICK_SHOTS) await page.screenshot({ path: join(process.env.CLICK_SHOTS, "hook-held-message.png") });
+    assert.equal(await box.inputValue(), "Print the secret");
+    assert.equal(heard, "");
+    await box.fill("Say hello");
+    await box.press("Enter");
+    await window.getByText("Fine.").waitFor({ timeout: 30_000 });
+    assert.match(heard, /ticket 12 is open/);
+    // It is no word of the user's.
+    assert.equal(await window.getByText(/background, not a task/).count(), 0);
+    if (process.env.CLICK_SHOTS) await page.screenshot({ path: join(process.env.CLICK_SHOTS, "hook-start.png") });
+  } finally {
+    await app.close();
+    server.close();
+  }
+});

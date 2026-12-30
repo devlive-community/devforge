@@ -654,6 +654,12 @@ fn calls_of(messages: &[Message]) -> HashMap<&str, usize> {
     calls
 }
 
+/// What the model is told that the user's commands `ran` said.
+fn told_by(ran: &[(String, String)]) -> Vec<Block> {
+    let said = |(command, said): &(String, String)| crate::ai_hooks::as_context(command, said);
+    ran.iter().filter_map(said).map(Block::text).collect()
+}
+
 /// `number` as the database has it.
 fn count_of(number: usize) -> i64 {
     i64::try_from(number).unwrap_or(i64::MAX)
@@ -1919,7 +1925,10 @@ impl Agents {
                 })?),
             };
         self.sees(&route, &task.images)?;
+        let hooks = self.egress.hooks();
+        let looked = crate::ai_hooks::before_message(&hooks, &workspace, &text)?;
         let (mut content, mut files) = self.content_of(&task, &text)?;
+        content.splice(0..0, told_by(&looked));
         if let (Some(id), Some(instead)) = (task.session, task.instead) {
             self.go_back(id, instead)?;
         }
@@ -2087,7 +2096,8 @@ impl Agents {
             ignore: Some(ignore),
             rules: crate::ai_rules::Told::new(&folders),
             apart: task.apart,
-            hooks: self.egress.hooks(),
+            hooks,
+            fresh: task.session.is_none(),
             changed: BTreeSet::new(),
             unchecked: false,
             sent_back: 0,
@@ -2098,6 +2108,7 @@ impl Agents {
             on_demand,
         };
         self.record(session, &began);
+        self.record_ran(session, &looked);
         let agents = Arc::clone(self);
         std::thread::Builder::new()
             .name(format!("ai-agent-{session}"))
@@ -2191,7 +2202,9 @@ impl Agents {
         let session = task.session.ok_or_else(ended)?;
         let route = self.route(Some(&task.workspace))?;
         self.sees(task.route.as_ref().unwrap_or(&route), &task.images)?;
-        let (content, files) = self.content_of(task, text)?;
+        let looked = crate::ai_hooks::before_message(&self.egress.hooks(), &task.workspace, text)?;
+        let (mut content, files) = self.content_of(task, text)?;
+        content.splice(0..0, told_by(&looked));
         lock(&self.live)
             .get_mut(&session)
             .filter(|live| !live.ended)
@@ -2202,7 +2215,16 @@ impl Agents {
                 content,
                 files,
             });
+        self.record_ran(session, &looked);
         Ok(())
+    }
+
+    /// Shows that the user's commands `ran` for a message.
+    fn record_ran(&self, session: i64, ran: &[(String, String)]) {
+        for (command, _) in ran {
+            let step = json!({ "kind": "hook", "command": command, "state": "done" });
+            self.record(session, &step);
+        }
     }
 
     fn create(&self, workspace: &Path, title: &str, mode: AgentMode) -> Result<i64> {
@@ -2241,10 +2263,22 @@ impl Agents {
             .notify(STEP, json!({ "session": session, "step": step }));
     }
 
-    fn carry_out(&self, mut host: RunHost, request: Request, tools: &[ToolSpec], budget: Budget) {
+    fn carry_out(
+        &self,
+        mut host: RunHost,
+        mut request: Request,
+        tools: &[ToolSpec],
+        budget: Budget,
+    ) {
         let session = host.session;
         let mode = host.mode;
         let workspace = host.workspace.clone();
+        if host.fresh {
+            let said = host.told_at(When::Start);
+            if let Some(last) = request.messages.last_mut() {
+                last.content.splice(0..0, said);
+            }
+        }
         let run = devforge_ai::agent::run(&mut host, request, tools, budget);
         self.record(session, &json!({ "kind": "ended", "finish": run.finish }));
         // Said too late to go along: the page gives it back to the user. The session counts as
@@ -2357,6 +2391,8 @@ struct RunHost {
     apart: bool,
     /// The user's commands that run along.
     hooks: Vec<crate::ai_hooks::Hook>,
+    /// Whether this is the first task of its session.
+    fresh: bool,
     /// The files it changed, relative to the workspace.
     changed: BTreeSet<String>,
     /// Whether files changed since the commands for the end of a task ran.
@@ -2576,6 +2612,39 @@ impl RunHost {
         self.goal.touch();
     }
 
+    /// Runs the user's commands for `when`, a moment of the session; what they say to the model.
+    fn told_at(&self, when: When) -> Vec<Block> {
+        let event = if when == When::Start {
+            "start"
+        } else {
+            "compact"
+        };
+        let about = json!({ "event": event, "workspace": self.workspace });
+        let mut told = Vec::new();
+        for hook in self.hooks.iter().filter(|hook| hook.when == when) {
+            if self.token.is_cancelled() {
+                break;
+            }
+            let tell = |state: &str| {
+                let step = json!({ "kind": "hook", "command": hook.command, "state": state });
+                self.agents.record(self.session, &step);
+            };
+            tell("running");
+            match hook.tell(&self.workspace, &about, &self.token) {
+                Ok(said) => {
+                    tell("done");
+                    told.extend(crate::ai_hooks::as_context(&hook.command, &said).map(Block::text));
+                }
+                Err(_) if self.token.is_cancelled() => tell("stopped"),
+                Err(reason) => {
+                    tracing::warn!(%reason, "a command of the user's failed");
+                    tell("failed");
+                }
+            }
+        }
+        told
+    }
+
     /// Runs the user's commands for the end of a task, when files changed since they last ran;
     /// what the agent has to put right.
     fn after_task(&mut self) -> Option<Block> {
@@ -2753,7 +2822,12 @@ impl Host for RunHost {
     }
 
     fn summarize(&mut self, request: &Request) -> Result<Response> {
-        self.exchange(request, json!({ "summary": true }), &mut |_| {})
+        let mut request = request.clone();
+        let said = self.told_at(When::Compact);
+        if let Some(last) = request.messages.last_mut() {
+            last.content.splice(0..0, said);
+        }
+        self.exchange(&request, json!({ "summary": true }), &mut |_| {})
     }
 
     fn decide(&mut self, call: &Call) -> Decision {

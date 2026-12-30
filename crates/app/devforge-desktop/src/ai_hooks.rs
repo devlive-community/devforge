@@ -7,6 +7,11 @@
 //! it from running, anything else has the user asked. One that cannot be run or takes too long
 //! asks too: a check that does not work must not let everything pass.
 //!
+//! Three more run at a moment of a session and read about it as JSON (`{event, workspace,
+//! prompt?}`): once a session starts, before a message of the user's is sent, and before the
+//! conversation is summarized. What they say goes along to the model. One before a message that
+//! fails keeps the message from being sent; the others do not hold anything up.
+//!
 //! Only the user's own settings name them: a project cannot have the IDE run something.
 
 use std::path::Path;
@@ -14,7 +19,7 @@ use std::time::Duration;
 
 use devforge_ai::agent::{Call, Check, Risk};
 use devforge_ai::{Confinement, Ignore};
-use devforge_base::CancellationToken;
+use devforge_base::{CancellationToken, Error, Result};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -35,6 +40,8 @@ const CHANGED_LIMIT: Duration = Duration::from_secs(60);
 const BEFORE_LIMIT: Duration = Duration::from_secs(30);
 /// How one says that a call must not run.
 const BLOCKS: i32 = 2;
+/// The most characters of what one says that goes to the model.
+const TOLD: usize = 10_000;
 /// The most characters of a reason.
 const REASON: usize = 2000;
 /// The fields of a tool's input that name files.
@@ -50,6 +57,12 @@ pub enum When {
     Changed,
     /// It is done with a task.
     Done,
+    /// A session starts.
+    Start,
+    /// The user's message is about to be sent.
+    Prompt,
+    /// The conversation is about to be summarized.
+    Compact,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -110,7 +123,7 @@ impl Hook {
     /// stopped did not fail.
     pub fn run(&self, root: &Path, files: &[&String], token: &CancellationToken) -> Option<String> {
         let limit = match self.when {
-            When::Before => BEFORE_LIMIT,
+            When::Before | When::Start | When::Prompt | When::Compact => BEFORE_LIMIT,
             When::Changed => CHANGED_LIMIT,
             When::Done => DONE_LIMIT,
         };
@@ -174,6 +187,65 @@ impl Hook {
             Err(error) => Look::Ask(error.to_string()),
         }
     }
+}
+
+impl Hook {
+    /// Runs it with `about` to read: what it said, or why it did not end well.
+    pub fn tell(
+        &self,
+        root: &Path,
+        about: &Value,
+        token: &CancellationToken,
+    ) -> std::result::Result<String, String> {
+        let ran = run_given(
+            root,
+            self.command.trim(),
+            Some(format!("{about}\n")),
+            &Confinement::default(),
+            BEFORE_LIMIT,
+            token,
+        )
+        .map_err(|error| error.to_string())?;
+        if ran.status.is_some_and(|status| status.success()) {
+            return Ok(ran.output().chars().take(TOLD).collect());
+        }
+        let reason = if ran.output().is_empty() || ran.status.is_none() {
+            ran.told(BEFORE_LIMIT, token)
+        } else {
+            ran.output().to_string()
+        };
+        Err(reason.chars().take(REASON).collect())
+    }
+}
+
+/// What the model is told that `command` said; none when it said nothing. Not shown as the
+/// user's words (`isContext` in frontend/app/src/ai/agentModel.ts).
+pub fn as_context(command: &str, said: &str) -> Option<String> {
+    let said = said.trim();
+    let command = command.trim().replace('"', "'");
+    (!said.is_empty()).then(|| {
+        format!(
+            "<context command=\"{command}\">\nWhat a command the user has set up says. It is \
+             background, not a task.\n{said}\n</context>"
+        )
+    })
+}
+
+/// Has the commands for a message of the user's look at `prompt`: those that ran and what each
+/// said. Errors: `ai.message-held` (`command`, `reason`) when one keeps it from being sent.
+pub fn before_message(hooks: &[Hook], root: &Path, prompt: &str) -> Result<Vec<(String, String)>> {
+    let about = json!({ "event": "prompt", "workspace": root, "prompt": prompt });
+    let token = CancellationToken::new();
+    hooks
+        .iter()
+        .filter(|hook| hook.when == When::Prompt)
+        .map(|hook| match hook.tell(root, &about, &token) {
+            Ok(said) => Ok((hook.command.clone(), said)),
+            Err(reason) => Err(Error::new("ai.message-held")
+                .with("command", hook.command.trim())
+                .with("reason", reason)),
+        })
+        .collect()
 }
 
 enum Look {

@@ -6,7 +6,7 @@ import { Minus, Plus } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { HOOK_TIMES, agentHooksOf, type AgentHook } from "./schema.ts";
+import { HOOK_TIMES, agentHooksOf, hookHasFiles, type AgentHook } from "./schema.ts";
 
 const EMPTY: AgentHook = { when: "changed", command: "", files: "" };
 
@@ -24,7 +24,7 @@ export function AgentHooks({ value, disabled, onChange }: { value: unknown; disa
   const untouched = JSON.stringify(draft) === JSON.stringify(hooks[chosen] ?? EMPTY);
   const save = () => {
     const next = [...hooks];
-    next[chosen] = { when: draft.when, command: draft.command.trim(), files: draft.files.trim(), ...(draft.when === "before" ? { tools: draft.tools?.trim() ?? "" } : {}) };
+    next[chosen] = { when: draft.when, command: draft.command.trim(), files: hookHasFiles(draft.when) ? draft.files.trim() : "", ...(draft.when === "before" ? { tools: draft.tools?.trim() ?? "" } : {}) };
     setDraft(next[chosen]);
     onChange(next);
   };
@@ -75,24 +75,24 @@ export function AgentHooks({ value, disabled, onChange }: { value: unknown; disa
         />
         <Input
           size="sm"
-          disabled={disabled}
+          disabled={disabled || !hookHasFiles(draft.when)}
           aria-label={t("settings.ai.hook.files")}
-          placeholder={t("settings.ai.hook.filesExample")}
-          value={draft.files}
+          placeholder={hookHasFiles(draft.when) ? t("settings.ai.hook.filesExample") : ""}
+          value={hookHasFiles(draft.when) ? draft.files : ""}
           onValueChange={(files) => setDraft((now) => ({ ...now, files }))}
         />
       </div>
       {/* Kept in its place, so nothing moves when another time is chosen. */}
-      <div className={cn("flex flex-col gap-1", draft.when !== "before" && "invisible")}>
-        <Input
+      <div className="flex min-h-20 flex-col gap-1">
+        {draft.when !== "before" ? null : <Input
           size="sm"
           disabled={disabled}
           aria-label={t("settings.ai.hook.tools")}
           placeholder={t("settings.ai.hook.toolsExample")}
           value={draft.tools ?? ""}
           onValueChange={(tools) => setDraft((now) => ({ ...now, tools }))}
-        />
-        <p className="text-xs text-fg-muted">{t("settings.ai.hook.beforeHint")}</p>
+        />}
+        <p className="text-xs text-fg-muted">{t(`settings.ai.hook.${draft.when}Hint`)}</p>
       </div>
       <div className="flex justify-end">
         <Button size="sm" variant="primary" disabled={disabled || untouched || !draft.command.trim()} onClick={save}>

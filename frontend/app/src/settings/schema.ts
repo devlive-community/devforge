@@ -220,7 +220,7 @@ export function tokensOf(text: string): number | null {
 }
 
 export interface AgentHook {
-  when: "before" | "changed" | "done";
+  when: "start" | "prompt" | "before" | "changed" | "compact" | "done";
   command: string;
   /** Patterns of the files it is for, separated by spaces; all when empty. */
   files: string;
@@ -228,7 +228,13 @@ export interface AgentHook {
   tools?: string;
 }
 
-export const HOOK_TIMES = ["before", "changed", "done"] as const;
+/** In the order a session comes to them. */
+export const HOOK_TIMES = ["start", "prompt", "before", "changed", "compact", "done"] as const;
+
+/** Whether one that runs at `when` is for certain files. */
+export function hookHasFiles(when: AgentHook["when"]): boolean {
+  return when === "before" || when === "changed" || when === "done";
+}
 
 export function agentHooksOf(value: unknown): AgentHook[] {
   if (!Array.isArray(value)) return [];

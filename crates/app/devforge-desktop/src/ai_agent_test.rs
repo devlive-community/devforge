@@ -1462,3 +1462,47 @@ fn the_user_is_asked_when_a_limit_is_reached() {
     assert_eq!(finished(&fixture, id), "stopped");
     assert_eq!(asked(), 3, "nothing more was sent");
 }
+
+#[cfg(unix)]
+#[test]
+fn the_users_commands_look_at_messages_and_tell_at_the_start() {
+    let fixture = configured();
+    let set = |hooks: Value| {
+        let key = crate::ai_hooks::SETTING;
+        fixture.settings.set(key, hooks).expect("hooks");
+    };
+    set(json!([
+        { "when": "start", "command": "echo ticket 12 is open" },
+        { "when": "start", "command": "echo gone; exit 1" },
+        { "when": "prompt", "command": "grep -q secret && { echo no secrets; exit 1; }; echo be brief" },
+    ]));
+    let held = fixture
+        .agents
+        .start(task(&fixture, "tell the secret", None));
+    let held = held.expect_err("held");
+    assert_eq!(held.code(), "ai.message-held");
+    assert_eq!(
+        held.param("reason"),
+        Some(&devforge_base::ParamValue::Text("no secrets".into()))
+    );
+    assert!(fixture.agents.list(None).expect("list").is_empty());
+
+    let started = fixture.agents.start(task(&fixture, "hello", None));
+    let id = session_of(&started.expect("start"));
+    assert_eq!(finished(&fixture, id), "done");
+    let again = Task {
+        session: Some(id),
+        ..task(&fixture, "more", None)
+    };
+    fixture.agents.start(again).expect("again");
+    assert_eq!(finished(&fixture, id), "done");
+    let opened = fixture.agents.open(id).expect("open");
+    let told = opened["messages"].to_string();
+    assert_eq!(
+        told.matches("ticket 12 is open").count(),
+        2,
+        "said and in the command: {told}"
+    );
+    assert_eq!(told.matches(r"\nbe brief\n").count(), 2, "{told}");
+    assert!(!told.contains("gone"));
+}
