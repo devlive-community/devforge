@@ -15,6 +15,7 @@ export {
   DEFAULT_OPTIONS,
   createEditor,
   optionExtensions,
+  type Indentation,
   type Editor,
   type EditorOptions,
   type EditorOptionsValues,

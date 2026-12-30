@@ -16,6 +16,9 @@
 //! a message of its own. The core replaces the document's text with the answer as one
 //! undoable change (see [`Documents::replace_text`]).
 //!
+//! Where the project says how the file is indented (see `file_styles.rs`) the arguments also
+//! have `indentation` (`{tabs?, size?, tabWidth?}`), which goes before the formatter's settings.
+//!
 //! A formatter of another style for files that have one already says `first = true`: it is
 //! asked before the others and answers `{pass: true}` to leave the file to them, such as when
 //! its settings do not turn it on.
@@ -30,6 +33,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::documents::Documents;
+use crate::file_styles::{FileStyles, Indentation};
 use crate::sessions::{from_value, to_value};
 use crate::structure::{Caller, ProviderDef, file_provider, pick};
 
@@ -80,6 +84,7 @@ pub fn formatter_def(plugin: &PluginId, payload: &serde_json::Value) -> Result<F
 pub struct Formatters {
     providers: RwLock<Vec<FormatterDef>>,
     caller: OnceLock<Box<Caller>>,
+    styles: OnceLock<Arc<FileStyles>>,
 }
 
 impl std::fmt::Debug for Formatters {
@@ -100,6 +105,11 @@ impl Formatters {
         + 'static,
     ) {
         let _ = self.caller.set(Box::new(caller));
+    }
+
+    /// Tells formatters how files are indented, as `styles` says.
+    pub fn set_styles(&self, styles: Arc<FileStyles>) {
+        let _ = self.styles.set(styles);
     }
 
     pub fn add(&self, def: FormatterDef) {
@@ -141,7 +151,16 @@ impl Formatters {
         version: u64,
         text: &str,
     ) -> Result<Option<(PluginId, Answer)>> {
-        let args = json!({ "path": path.display().to_string(), "version": version, "text": text });
+        let mut args =
+            json!({ "path": path.display().to_string(), "version": version, "text": text });
+        let indentation = self
+            .styles
+            .get()
+            .map(|styles| styles.of(path).indentation)
+            .filter(|indentation| *indentation != Indentation::default());
+        if let Some(indentation) = indentation {
+            args["indentation"] = to_value(&indentation)?;
+        }
         for provider in self.providers_for(path) {
             let caller = self
                 .caller

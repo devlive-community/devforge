@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 use devforge_base::{Error, Result};
 use devforge_process_sdk::project_files::ProjectFiles;
-use devforge_process_sdk::{Cx, Plugin};
+use devforge_process_sdk::{Cx, Indentation, Plugin};
 use devforge_xml_ide::schema::File;
 use devforge_xml_ide::service;
 use serde_json::{Map, Value, json};
@@ -68,7 +68,11 @@ impl Plugin for XmlPlugin {
                 let args = read(args)?;
                 Ok(answer(method, &args, &self.files(cx, &args)))
             }
-            ("xml", "format") => format(args, indent(&cx.settings(&[INDENT_SIZE])?)),
+            ("xml", "format") => {
+                let setting = indent(&cx.settings(&[INDENT_SIZE])?);
+                let indent = Indentation::of(&args).size_or(setting);
+                format(args, indent)
+            }
             _ => Err(Error::new("plugin.extension.unsupported")
                 .with("implementation", implementation)
                 .with("method", method)),

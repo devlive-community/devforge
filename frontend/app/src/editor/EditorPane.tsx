@@ -17,6 +17,7 @@ import {
   type Completions,
   type DocumentInfo,
   type CommentSigns,
+  type Indentation,
   type DocumentView,
   type HierarchyItem,
   type HoverAnswer,
@@ -35,7 +36,7 @@ import { cn, toast } from "@devforge/ui";
 import i18next from "../i18n.ts";
 import { useEffect, useRef, useState } from "react";
 
-import { core } from "../dfp.ts";
+import { core, follow } from "../dfp.ts";
 import { errorText } from "../errors.ts";
 import { loadNamespaces, pluginText } from "../i18n.ts";
 import { Breadcrumbs } from "./Breadcrumbs.tsx";
@@ -453,14 +454,18 @@ export function EditorPane({
         none: (kind) => toast({ title: i18next.t(`places.none.${kind}`) }),
       },
     });
-    void call<{ tabs: boolean; comments: CommentSigns }>("language/indentation", { path: tab.document.path }).then(
-      ({ tabs, comments }) => {
-        if (tabs) created.indentWithTabs();
-        created.setComments(comments);
-      },
-      (reason: unknown) => console.warn("language/indentation", reason),
-    );
+    const indent = () =>
+      void call<{ indentation: Indentation; comments: CommentSigns }>("language/indentation", { path: tab.document.path }).then(
+        ({ indentation, comments }) => {
+          if (editor.current !== created) return;
+          created.setIndentation(indentation);
+          created.setComments(comments);
+        },
+        (reason: unknown) => console.warn("language/indentation", reason),
+      );
     editor.current = created;
+    indent();
+    const stopIndentation = follow("language/indentationChanged", indent);
     // The file's breakpoints and the line the debugged program stopped on, as they change.
     const showDebug = (
       state: ReturnType<typeof useDebug.getState>,
@@ -1423,6 +1428,7 @@ export function EditorPane({
       stopStale?.();
       detachCommands();
       stopKeys();
+      stopIndentation();
       created.view.dom.removeEventListener("contextmenu", onContextMenu);
       detach();
       detachRevealer();

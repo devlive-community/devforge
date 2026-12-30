@@ -55,7 +55,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use devforge_base::{Error, Result};
 use devforge_java_format::JavaStyle;
-use devforge_process_sdk::{Cx, Host, Plugin, Reply, ServiceCall, UiCaller};
+use devforge_process_sdk::{Cx, Host, Indentation, Plugin, Reply, ServiceCall, UiCaller};
 use serde_json::{Map, Value, json};
 
 use navigation::Asked;
@@ -275,7 +275,13 @@ impl Plugin for JavaPlugin {
             ("java", "generateActions") => self.navigation.generate_actions(args),
             ("java", "generate") => self.navigation.generate(args),
             ("java", "templateContexts") => template_contexts(args),
-            ("java", "format") => format(args, &style(&host.settings(&STYLE_KEYS)?)),
+            ("java", "format") => {
+                let own = Indentation::of(&args);
+                let mut style = style(&host.settings(&STYLE_KEYS)?);
+                style.indent = own.size.unwrap_or(style.indent);
+                style.use_tabs = own.tabs.unwrap_or(style.use_tabs);
+                format(args, &style)
+            }
             ("stubs", "index") => index(args),
             ("stubs", "buildShared") => jdk_index::build_shared(args),
             ("inspector", "inspect") => inspect::inspect(args),

@@ -301,12 +301,17 @@ fn what_is_saved_unasked_loses_nothing_on_disk() {
     let read = || std::fs::read_to_string(&f.file).expect("read");
     edit(0, "a ");
     // Another window's documents, and those not named, are not touched.
-    f.documents.save_unasked("project-2", None).expect("save");
     f.documents
-        .save_unasked("project-1", Some(&[]))
+        .save_unasked("project-2", None, false)
+        .expect("save");
+    f.documents
+        .save_unasked("project-1", Some(&[]), false)
         .expect("save");
     assert_eq!(read(), "one");
-    let changed = f.documents.save_unasked("project-1", None).expect("save");
+    let changed = f
+        .documents
+        .save_unasked("project-1", None, false)
+        .expect("save");
     assert!(changed.is_empty());
     assert_eq!(read(), "a one");
 
@@ -315,20 +320,24 @@ fn what_is_saved_unasked_loses_nothing_on_disk() {
     std::fs::write(&f.file, "theirs").expect("write");
     let changed = f
         .documents
-        .save_unasked("project-1", Some(&[opened.id]))
+        .save_unasked("project-1", Some(&[opened.id]), false)
         .expect("save");
     assert_eq!(changed.len(), 1);
     assert_eq!(read(), "theirs");
     // The user's own save writes it, and it is saved as before from then on.
     f.documents.save(opened.id).expect("save");
     edit(2, "c ");
-    f.documents.save_unasked("project-1", None).expect("save");
+    f.documents
+        .save_unasked("project-1", None, false)
+        .expect("save");
     assert_eq!(read(), "c b a one");
 
     // A file that is gone is not made again.
     edit(3, "d ");
     std::fs::remove_file(&f.file).expect("remove");
-    f.documents.save_unasked("project-1", None).expect("save");
+    f.documents
+        .save_unasked("project-1", None, false)
+        .expect("save");
     assert!(!f.file.exists());
 }
 
@@ -338,6 +347,8 @@ fn text_kept_from_an_earlier_run_is_saved_only_by_the_user() {
     f.documents.set_restorer(|_, _| Some("kept".into()));
     let opened = f.documents.open("project-1", &f.file).expect("open");
     assert!(opened.dirty);
-    f.documents.save_unasked("project-1", None).expect("save");
+    f.documents
+        .save_unasked("project-1", None, false)
+        .expect("save");
     assert_eq!(std::fs::read_to_string(&f.file).expect("read"), "one");
 }

@@ -12,7 +12,7 @@ use std::sync::{Arc, OnceLock};
 use devforge_base::{Error, Result};
 use devforge_json_ide::{Diagnostic, Document, Leniency, SchemaRef, Structure};
 use devforge_json_schema::{Loader, Remote, Settings, Status, glob};
-use devforge_process_sdk::{Cx, Host, Plugin};
+use devforge_process_sdk::{Cx, Host, Indentation, Plugin};
 use serde_json::{Map, Value, json};
 
 /// The setting of how far a level is indented.
@@ -86,8 +86,15 @@ impl Plugin for JsonPlugin {
     ) -> Result<Value> {
         match (implementation, method) {
             ("json", "format") => {
-                let indent = indent(&cx.settings(&[INDENT_SIZE])?);
-                format(args, indent)
+                let own = Indentation::of(&args);
+                let indent = own.size_or(indent(&cx.settings(&[INDENT_SIZE])?));
+                let mut answer = format(args, indent)?;
+                if own.tabs == Some(true)
+                    && let Some(text) = answer["text"].as_str()
+                {
+                    answer["text"] = with_tabs(text, indent).into();
+                }
+                Ok(answer)
             }
             ("json", _) => {
                 let loader = self.loader.get_or_init(|| {
@@ -248,6 +255,17 @@ pub fn format(args: Value, indent: usize) -> Result<Value> {
         Ok(text) => json!({ "text": text }),
         Err(declined) => json!({ "reason": declined.key() }),
     })
+}
+
+/// `text`, indented with `indent` spaces a level, with a tab a level.
+fn with_tabs(text: &str, indent: usize) -> String {
+    text.split_inclusive('\n')
+        .map(|line| {
+            let spaces = line.len() - line.trim_start_matches(' ').len();
+            let levels = spaces / indent.max(1);
+            "\t".repeat(levels) + &line[levels * indent..]
+        })
+        .collect()
 }
 
 /// The spaces of a level, from the plugin's settings.

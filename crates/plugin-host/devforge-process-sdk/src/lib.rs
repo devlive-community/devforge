@@ -62,6 +62,7 @@ pub mod askpass;
 pub mod contents;
 mod context;
 mod framing;
+mod indentation;
 mod jsonrpc;
 mod pool;
 pub mod project_files;
@@ -74,6 +75,7 @@ pub mod test_folder;
 pub use context::Cx;
 
 pub use framing::{MAX_FRAME_BYTES, read_frame, write_frame};
+pub use indentation::Indentation;
 pub use jsonrpc::{RpcError, RpcId, RpcMessage};
 pub use serial::SerialPlugin;
 pub use serve::{

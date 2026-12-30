@@ -29,6 +29,7 @@ use devforge_protocol::Router;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use crate::file_styles::FileStyles;
 use crate::sessions::{from_value, lock};
 
 pub const LANGUAGE_POINT: &str = "org.devlive.devforge.platform.language";
@@ -198,18 +199,23 @@ impl Languages {
         (None, None)
     }
 
-    /// Adds `language/indentation` to `router`.
-    pub fn serve(self: &Arc<Self>, router: &mut Router) -> Result<()> {
+    /// Adds `language/indentation` to `router`: what the project's rules say, else the
+    /// language, else nothing, which leaves it to the user's settings.
+    pub fn serve(self: &Arc<Self>, styles: &Arc<FileStyles>, router: &mut Router) -> Result<()> {
         #[derive(Deserialize)]
         struct Args {
             path: PathBuf,
         }
-        let this = Arc::clone(self);
+        let (this, styles) = (Arc::clone(self), Arc::clone(styles));
         router.request("language/indentation", move |params, _context| {
             let Args { path } = from_value(params)?;
             let (line, block) = this.comments_at(&path);
             let comments = json!({ "line": line, "block": block });
-            Ok(json!({ "tabs": this.tabs_at(&path), "comments": comments }))
+            let mut indentation = styles.of(&path).indentation;
+            if indentation.tabs.is_none() && this.tabs_at(&path) {
+                indentation.tabs = Some(true);
+            }
+            Ok(json!({ "indentation": indentation, "comments": comments }))
         })?;
         Ok(())
     }

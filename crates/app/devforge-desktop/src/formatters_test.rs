@@ -111,3 +111,28 @@ fn a_formatter_that_comes_first_may_leave_the_file_to_the_others() {
     assert_eq!(taken.plugin, Some(other));
     assert_eq!(documents.get(id).expect("doc").text, "by the other");
 }
+
+#[test]
+fn a_formatter_is_told_how_the_project_indents() {
+    use crate::file_styles::{FileStyles, style_def};
+    use std::sync::Arc;
+
+    let dir = tempfile::tempdir().expect("temp");
+    let formatters = Formatters::default();
+    formatters.add(def(&[".sample"]));
+    formatters.set_caller(|_, _, _, args| Ok(json!({ "text": args["indentation"].to_string() })));
+    let styles = Arc::new(FileStyles::default());
+    let plugin = PluginId::parse("com.example.rules").expect("id");
+    let payload = json!({ "impl": "rules", "sources": [".rules"] });
+    styles.add(style_def(&plugin, &payload).expect("def"));
+    styles.set_caller(|_, _, _, _| Ok(json!({ "tabs": false, "size": 2, "finalNewline": true })));
+    formatters.set_styles(styles);
+    let told = || {
+        let answer = formatters.formatted(&dir.path().join("a.sample"), 0, "");
+        let text = answer.expect("formats").expect("a formatter").1.text;
+        serde_json::from_str::<serde_json::Value>(&text.expect("text")).expect("json")
+    };
+    assert_eq!(told(), json!(null));
+    std::fs::write(dir.path().join(".rules"), "").expect("write");
+    assert_eq!(told(), json!({ "size": 2, "tabs": false }));
+}

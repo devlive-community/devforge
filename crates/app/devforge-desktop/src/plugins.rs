@@ -56,6 +56,7 @@ use crate::execution_targets::{EXECUTION_TARGET_POINT, target_type};
 use crate::file_checkers::{FILE_CHECKER_POINT, FileCheckers, checker_def};
 use crate::file_editors::{FILE_EDITOR_POINT, FileEditorDef, FileEditors};
 use crate::file_operations::{FILE_OPERATION_POINT, FileOperations, operation_def};
+use crate::file_styles::{FILE_STYLE_POINT, FileStyles, style_def};
 use crate::file_systems::{FILE_SYSTEM_POINT, FileSystems, file_system};
 use crate::formatters::{FORMATTER_POINT, Formatters, formatter_def};
 use crate::generators::{GENERATOR_POINT, Generators};
@@ -123,6 +124,7 @@ pub struct Targets {
     pub settings: Arc<SettingsService>,
     pub structures: Arc<Structures>,
     pub formatters: Arc<Formatters>,
+    pub file_styles: Arc<FileStyles>,
     pub file_checkers: Arc<FileCheckers>,
     pub inline_completions: Arc<crate::inline_completions::InlineCompletions>,
     pub annotators: Arc<Annotators>,
@@ -1406,6 +1408,9 @@ impl Plugins {
         for payload in extensions(manifest, FORMATTER_POINT) {
             self.targets.formatters.add(formatter_def(&id, payload)?);
         }
+        for payload in extensions(manifest, FILE_STYLE_POINT) {
+            self.targets.file_styles.add(style_def(&id, payload)?);
+        }
         for payload in extensions(manifest, crate::inline_completions::INLINE_COMPLETION_POINT) {
             self.targets
                 .inline_completions
@@ -1474,6 +1479,7 @@ impl Plugins {
         self.targets.ai_tools.remove_plugin(plugin);
         self.targets.file_decorations.remove_plugin(plugin);
         self.targets.formatters.remove_plugin(plugin);
+        self.targets.file_styles.remove_plugin(plugin);
         self.targets.file_checkers.remove_plugin(plugin);
         self.targets.inline_completions.remove_plugin(plugin);
         self.targets.annotators.remove_plugin(plugin);

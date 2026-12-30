@@ -83,6 +83,7 @@ mod file_decorations;
 mod file_editors;
 mod file_formats;
 mod file_operations;
+mod file_styles;
 mod file_systems;
 mod file_templates;
 mod file_texts;

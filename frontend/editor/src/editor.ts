@@ -144,12 +144,23 @@ export const DEFAULT_OPTIONS: EditorOptionsValues = {
   todoPattern: "\\bTODO\\b|\\bFIXME\\b",
 };
 
-/** The extensions for a set of editor settings; `tabs` for a file indented with tabs whatever they say. */
-export function optionExtensions(options: EditorOptionsValues, tabs = false): Extension {
+/** How one file is indented; what is not there is as the settings say. */
+export interface Indentation {
+  tabs?: boolean;
+  /** The columns of a level. */
+  size?: number;
+  /** The columns of a tab. */
+  tabWidth?: number;
+}
+
+/** The extensions for a set of editor settings, in a file that is indented as `own` says. */
+export function optionExtensions(options: EditorOptionsValues, own: Indentation = {}): Extension {
+  const size = own.size ?? options.tabSize;
+  const tabs = own.tabs ?? !options.insertSpaces;
   return [
     EditorView.theme({ "&": { fontSize: `${options.fontSize}px` } }),
-    EditorState.tabSize.of(options.tabSize),
-    indentUnit.of(options.insertSpaces && !tabs ? " ".repeat(options.tabSize) : "\t"),
+    EditorState.tabSize.of(own.tabWidth ?? size),
+    indentUnit.of(tabs ? "\t" : " ".repeat(size)),
     options.wordWrap ? EditorView.lineWrapping : [],
     options.lineNumbers ? [lineNumbers(), highlightActiveLineGutter()] : [],
     inlayHintsShown.of(options.inlayHints),
@@ -230,8 +241,8 @@ export interface Editor {
   setHighlighting(extension: Extension): void;
   /** Applies the user's editor settings. */
   setOptions(options: EditorOptionsValues): void;
-  /** Indents with tabs from now on, whatever the options say. */
-  indentWithTabs(): void;
+  /** Indents so from now on, whatever the options say; what is left out is as the text and they have it. */
+  setIndentation(indentation: Indentation): void;
   /** How the file's language writes comments. */
   setComments(signs: CommentSigns): void;
   /** Gives the keys pressed in the text to a plugin's module; `null` takes them back. */
@@ -505,7 +516,8 @@ function grouper(held: () => string | null): (transaction: Transaction) => strin
 
 export function createEditor(parent: HTMLElement, options: EditorOptions): Editor {
   let shownOptions = options.options ?? DEFAULT_OPTIONS;
-  let tabs = indentedWithTabs(options.text);
+  const inText: Indentation = indentedWithTabs(options.text) ? { tabs: true } : {};
+  let indentation = inText;
   let view: EditorView | undefined;
   const sync = new DocumentSync({
     me: options.me,
@@ -541,7 +553,7 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
     // A plugin's annotations, left of everything else in the gutter.
     annotations(),
     // The user's settings: font size, tabs, wrapping, line numbers (the first gutter).
-    settings.of(optionExtensions(shownOptions, tabs)),
+    settings.of(optionExtensions(shownOptions, indentation)),
     // What can be run, right of the line numbers.
     runPlaces(),
     // Plugins' markers leading elsewhere, right of the line numbers.
@@ -653,12 +665,13 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
     layers,
     setOptions(values) {
       shownOptions = values;
-      view?.dispatch({ effects: settings.reconfigure(optionExtensions(values, tabs)) });
+      view?.dispatch({ effects: settings.reconfigure(optionExtensions(values, indentation)) });
     },
-    indentWithTabs() {
-      if (tabs) return;
-      tabs = true;
-      view?.dispatch({ effects: settings.reconfigure(optionExtensions(shownOptions, tabs)) });
+    setIndentation(wanted) {
+      const next = { ...inText, ...wanted };
+      if (next.tabs === indentation.tabs && next.size === indentation.size && next.tabWidth === indentation.tabWidth) return;
+      indentation = next;
+      view?.dispatch({ effects: settings.reconfigure(optionExtensions(shownOptions, indentation)) });
     },
     setComments(signs) {
       view?.dispatch({ effects: comments.reconfigure(commentSigns(signs)) });

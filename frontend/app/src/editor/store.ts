@@ -675,7 +675,8 @@ export async function connectEditor(): Promise<void> {
     if (state.layout === previous.layout) return;
     scheduleSave();
     const [left, now] = [activeTab(previous.layout), activeTab(state.layout)];
-    if (left && left.document.id !== now?.document.id && state.dirty[left.document.id]) void saveLeft(sendTyping, [left.document.id]);
+    // One saved while it was typed may still need its style, so the core is told of every one.
+    if (left && left.document.id !== now?.document.id) void saveLeft(sendTyping, [left.document.id]);
   });
   watchLeaving(sendTyping);
   await restoreSession();

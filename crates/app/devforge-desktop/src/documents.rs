@@ -7,7 +7,7 @@
 //! produced and the window it came from, so a window recognises its own edits and maps others
 //! onto the changes it has not sent yet.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -27,6 +27,7 @@ use serde_json::{Value, json};
 
 use crate::binary_files::BinaryFiles;
 use crate::file_formats::{ChosenEncodings, Conversion, FORMAT};
+use crate::file_styles::FileStyles;
 use crate::file_systems::View;
 use crate::file_types::{FileTypes, Opening};
 use crate::sessions::{Listeners, from_value, lock, to_value};
@@ -110,6 +111,9 @@ struct UnaskedParams {
     /// All of the window's documents when missing.
     #[serde(default)]
     ids: Option<Vec<DocumentId>>,
+    /// Whether the user is still at it.
+    #[serde(default)]
+    typing: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -139,6 +143,14 @@ struct Shadows {
     opening: Vec<DocumentId>,
 }
 
+/// How files are to be written as they are saved.
+#[derive(Debug, Default)]
+struct Styles {
+    of: std::sync::OnceLock<Arc<FileStyles>>,
+    /// The documents saved as they were typed, whose style is still to be applied.
+    due: Mutex<HashSet<DocumentId>>,
+}
+
 #[derive(Debug)]
 pub struct Documents {
     manager: Arc<DocumentManager>,
@@ -156,6 +168,7 @@ pub struct Documents {
     files: FileHooks,
     recovery: Recovery,
     encodings: std::sync::OnceLock<ChosenEncodings>,
+    styles: Styles,
     _scope: Arc<Scope>,
 }
 
@@ -398,6 +411,7 @@ impl Documents {
             files: FileHooks::default(),
             recovery: Recovery::default(),
             encodings: std::sync::OnceLock::new(),
+            styles: Styles::default(),
             _scope: scope,
         })
     }
@@ -749,8 +763,17 @@ impl Documents {
                 .with("expected", version)
                 .with("current", snapshot.version));
         }
-        let old = snapshot.text.to_string();
-        let edits: Vec<TextEdit> = text_edits(&old, text)
+        self.replace(&snapshot, text_edits(&snapshot.text.to_string(), text))
+    }
+
+    /// Makes `edits`, byte ranges with what replaces them, of what `snapshot` shows, as
+    /// [`Self::replace_text`] does. The caller holds the lock of edits.
+    fn replace(
+        &self,
+        snapshot: &DocumentSnapshot,
+        edits: Vec<(std::ops::Range<usize>, String)>,
+    ) -> Result<Option<u64>> {
+        let edits: Vec<TextEdit> = edits
             .into_iter()
             .map(|(range, insert)| {
                 let size = |offset: usize| TextSize::new(u32::try_from(offset).unwrap_or(u32::MAX));
@@ -762,7 +785,13 @@ impl Documents {
         }
         let group = format!("replace:{}", snapshot.version);
         self.manager
-            .edit(id, Some(version), edits, EditOrigin::Plugin, Some(&group))
+            .edit(
+                snapshot.id,
+                Some(snapshot.version),
+                edits,
+                EditOrigin::Plugin,
+                Some(&group),
+            )
             .map(Some)
     }
 
@@ -788,6 +817,44 @@ impl Documents {
     /// Remembers the encodings users choose in `chosen`.
     pub fn set_encodings(&self, chosen: ChosenEncodings) {
         let _ = self.encodings.set(chosen);
+    }
+
+    /// Saves files as `styles` says from now on.
+    pub fn set_styles(&self, styles: Arc<FileStyles>) {
+        let _ = self.styles.of.set(styles);
+    }
+
+    /// Gives document `id` the text and format its file is to have, if it has unsaved changes
+    /// or was saved without. What cannot be done is left: the document is saved all the same.
+    fn apply_style(&self, id: DocumentId) {
+        let due = lock(&self.styles.due).remove(&id);
+        let (Some(styles), Some(snapshot)) = (self.styles.of.get(), self.manager.snapshot(id))
+        else {
+            return;
+        };
+        if !(snapshot.dirty || due) || snapshot.lossy {
+            return;
+        }
+        let Some(path) = snapshot.path.to_local() else {
+            return;
+        };
+        let style = styles.of(&path);
+        let edits = style.edits(&snapshot.text.to_string());
+        let styled = refuse_read_only(&snapshot).and_then(|()| {
+            let _editing = lock(&self.editing);
+            self.replace(&snapshot, edits)
+        });
+        if let Err(error) = styled {
+            tracing::debug!(code = error.code(), "a document keeps its text");
+        }
+        let format = style.format(&snapshot.format);
+        // Not where the encoding lacks a character of the text.
+        if format != snapshot.format
+            && encode_text(&snapshot.text.to_string(), &format).is_ok()
+            && self.manager.set_format(id, format).is_ok()
+        {
+            self.tell_format(id);
+        }
     }
 
     fn tell_format(&self, id: DocumentId) {
@@ -825,7 +892,7 @@ impl Documents {
         format.line_separator = conversion.line_separator.unwrap_or(format.line_separator);
         let (told, encoding) = (told_by_bytes(&format), format.encoding.clone());
         let before = self.manager.set_format(id, format)?;
-        if let Err(error) = self.save(id) {
+        if let Err(error) = self.save_as_it_is(id) {
             let _ = self.manager.set_format(id, before);
             return Err(error);
         }
@@ -840,7 +907,13 @@ impl Documents {
         }
     }
 
+    /// Saves document `id`, in the style its file is to have.
     pub fn save(&self, id: DocumentId) -> Result<()> {
+        self.apply_style(id);
+        self.save_as_it_is(id)
+    }
+
+    fn save_as_it_is(&self, id: DocumentId) -> Result<()> {
         self.manager.save(id)?;
         lock(&self.recovery.restored).remove(&id);
         let version = self.manager.snapshot(id).map_or(0, |s| s.version);
@@ -946,14 +1019,30 @@ impl Documents {
     /// changes; only those in `ids` when given. A document stays unsaved where saving could
     /// lose something: its file changed on disk or is gone, some of its bytes could not be
     /// read as text, or its text is from an earlier run. Returns the files that changed on disk.
-    pub fn save_unasked(&self, window: &str, ids: Option<&[DocumentId]>) -> Result<Vec<String>> {
+    ///
+    /// While the user is `typing` the text is saved as it is, so that no space vanishes under
+    /// the cursor; the style of the file follows when they turn away.
+    pub fn save_unasked(
+        &self,
+        window: &str,
+        ids: Option<&[DocumentId]>,
+        typing: bool,
+    ) -> Result<Vec<String>> {
         let shown = lock(&self.shadows)
             .opened
             .get(window)
             .cloned()
             .unwrap_or_default();
         let mut changed = Vec::new();
-        for id in self.manager.dirty_documents() {
+        let mut unsaved = self.manager.dirty_documents();
+        if !typing {
+            let due = lock(&self.styles.due).clone();
+            unsaved.extend(due.into_iter().filter(|id| {
+                let dirty = self.manager.snapshot(*id).is_none_or(|s| s.dirty);
+                !dirty
+            }));
+        }
+        for id in unsaved {
             if !shown.contains(&id) || ids.is_some_and(|ids| !ids.contains(&id)) {
                 continue;
             }
@@ -964,6 +1053,10 @@ impl Documents {
                 continue;
             }
             match self.manager.untouched_on_disk(id, FALLBACK_ENCODING) {
+                Ok(true) if typing => {
+                    self.save_as_it_is(id)?;
+                    lock(&self.styles.due).insert(id);
+                }
                 Ok(true) => self.save(id)?,
                 Ok(false) => changed.push(info(&snapshot).path),
                 Err(error) => tracing::debug!(code = error.code(), "a document was not saved"),
@@ -1133,7 +1226,7 @@ impl Documents {
         let (this, label) = (Arc::clone(self), window.to_string());
         router.request("documents/saveUnasked", move |params, _context| {
             let params: UnaskedParams = from_value(params)?;
-            let changed = this.save_unasked(&label, params.ids.as_deref())?;
+            let changed = this.save_unasked(&label, params.ids.as_deref(), params.typing)?;
             Ok(json!({ "changedOnDisk": changed }))
         })?;
         let (this, label) = (Arc::clone(self), window.to_string());

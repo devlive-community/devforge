@@ -22,11 +22,11 @@ function mode(): Mode {
 /** Files the user was told about, until they are saved. */
 const told = new Set<string>();
 
-async function save(ids?: readonly number[]): Promise<void> {
+async function save(ids?: readonly number[], still = false): Promise<void> {
   const client = await core();
   if (!client) return;
   try {
-    const { changedOnDisk } = await client.request<{ changedOnDisk: string[] }>("documents/saveUnasked", ids ? { ids } : {});
+    const { changedOnDisk } = await client.request<{ changedOnDisk: string[] }>("documents/saveUnasked", { ...(ids ? { ids } : {}), typing: still });
     const now = new Set(changedOnDisk);
     for (const path of told) if (!now.has(path) && !ids) told.delete(path);
     for (const path of changedOnDisk) {
@@ -45,11 +45,12 @@ async function save(ids?: readonly number[]): Promise<void> {
 
 /**
  * Saves documents the user turned away from, if that is wanted; all of the window's without
- * `ids`. `typing` settles when what was typed has reached the core.
+ * `ids`. `typing` settles when what was typed has reached the core. `still`: the user only
+ * paused, so the core leaves alone what is under the cursor.
  */
-export async function saveLeft(typing: () => Promise<unknown>, ids?: readonly number[]): Promise<void> {
+export async function saveLeft(typing: () => Promise<unknown>, ids?: readonly number[], still = false): Promise<void> {
   if (mode() === "off" || connectionLost()) return;
-  await whileSaving(typing().then(() => save(ids)));
+  await whileSaving(typing().then(() => save(ids, still)));
 }
 
 const inEditor = (target: EventTarget | null) => target instanceof Element && target.closest(".cm-editor, [data-file-pane]") !== null;
@@ -60,7 +61,7 @@ let pause: ReturnType<typeof setTimeout> | undefined;
 export function changed(typing: () => Promise<unknown>): void {
   if (mode() !== "pause") return;
   clearTimeout(pause);
-  pause = setTimeout(() => void saveLeft(typing), PAUSE_MS);
+  pause = setTimeout(() => void saveLeft(typing, undefined, true), PAUSE_MS);
 }
 
 /** Saves when the focus leaves the editors for another part of the window, or the window. */

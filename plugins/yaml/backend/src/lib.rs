@@ -12,7 +12,7 @@ use std::sync::{Arc, OnceLock};
 
 use devforge_base::{Error, Result};
 use devforge_json_schema::{Loader, Remote, Settings};
-use devforge_process_sdk::{Cx, Host, Plugin};
+use devforge_process_sdk::{Cx, Host, Indentation, Plugin};
 use serde_json::{Map, Value, json};
 
 use crate::service::Asked;
@@ -81,7 +81,12 @@ impl Plugin for YamlPlugin {
         args: Value,
     ) -> Result<Value> {
         match (implementation, method) {
-            ("yaml", "format") => format(args, indent(&cx.settings(&[INDENT_SIZE])?)),
+            ("yaml", "format") => {
+                let setting = indent(&cx.settings(&[INDENT_SIZE])?);
+                // Less than two would put a list's items where its key is.
+                let indent = Indentation::of(&args).size_or(setting).max(2);
+                format(args, indent)
+            }
             ("yaml", _) => {
                 let loader = self.loader.get_or_init(|| {
                     let cache = std::env::var_os("DEVFORGE_PLUGIN_DATA")

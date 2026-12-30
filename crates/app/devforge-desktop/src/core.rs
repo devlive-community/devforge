@@ -30,6 +30,7 @@ use crate::file_checkers::{FileCheckers, with_params};
 use crate::file_editors::FileEditors;
 use crate::file_formats::ChosenEncodings;
 use crate::file_operations::FileOperations;
+use crate::file_styles::FileStyles;
 use crate::file_systems::FileSystems;
 use crate::file_types::{FileTypes, Knowledge, Known};
 use crate::files::Files;
@@ -74,6 +75,9 @@ use crate::updater::{Source, Updater};
 use crate::views::Views;
 use crate::workbench::{Anchor, ToolWindow, Workbench};
 use devforge_download::DownloadRequest;
+
+/// How long saving or opening a file waits for a plugin to say how it is written.
+const STYLE_LIMIT: std::time::Duration = std::time::Duration::from_secs(2);
 
 /// The platform's tool window of the run console.
 pub const RUN_TOOL_WINDOW: &str = "org.devlive.devforge.platform.run";
@@ -142,6 +146,7 @@ pub struct Core {
     grammars: Arc<Grammars>,
     structures: Arc<Structures>,
     formatters: Arc<Formatters>,
+    file_styles: Arc<FileStyles>,
     inline_completions: Arc<crate::inline_completions::InlineCompletions>,
     annotators: Arc<Annotators>,
     editor_keys: Arc<EditorKeys>,
@@ -395,6 +400,12 @@ impl Core {
         // The names in those indexes goto class and goto symbol search.
         let symbols = Arc::new(SymbolSources::default());
         let formatters = Arc::new(Formatters::default());
+        // How files are indented and saved, as rules in the project say.
+        let file_styles = Arc::new(FileStyles::default());
+        formatters.set_styles(Arc::clone(&file_styles));
+        documents.set_styles(Arc::clone(&file_styles));
+        let styles = Arc::clone(&file_styles);
+        documents.on_saved(move |path| styles.saved(path));
         let file_checkers = FileCheckers::new(
             Arc::clone(&documents),
             Arc::clone(&decorations),
@@ -496,6 +507,7 @@ impl Core {
             settings: Arc::clone(&settings),
             structures: Arc::clone(&structures),
             formatters: Arc::clone(&formatters),
+            file_styles: Arc::clone(&file_styles),
             file_checkers: Arc::clone(&file_checkers),
             inline_completions: Arc::clone(&inline_completions),
             annotators: Arc::clone(&annotators),
@@ -546,6 +558,13 @@ impl Core {
                 .upgrade()
                 .ok_or_else(|| devforge_base::Error::new("inline.unavailable"))?
                 .call_code_within(plugin, implementation, method, args, timeout)
+        });
+        let reach = Arc::downgrade(&plugins);
+        file_styles.set_caller(move |plugin, implementation, method, args| {
+            reach
+                .upgrade()
+                .ok_or_else(|| devforge_base::Error::new("language.unavailable"))?
+                .call_code_within(plugin, implementation, method, args, STYLE_LIMIT)
         });
         let reach = Arc::downgrade(&plugins);
         formatters.set_caller(move |plugin, implementation, method, args| {
@@ -1443,6 +1462,7 @@ impl Core {
             grammars,
             structures,
             formatters,
+            file_styles,
             inline_completions,
             annotators,
             editor_keys,
@@ -1671,6 +1691,7 @@ impl Core {
         self.views.listen(endpoint.clone());
         self.themes.listen(endpoint.clone());
         self.icon_themes.listen(endpoint.clone());
+        self.file_styles.listen(endpoint.clone());
         let shell = Arc::clone(self.projects.shell());
         self.tasks.listen(window, shell, endpoint.clone());
         self.settings.listen(endpoint.clone());
@@ -1735,7 +1756,7 @@ impl Core {
         crate::ai_acp::serve(&self.ai_acp, &mut router)?;
         self.downloads.serve(&mut router)?;
         self.grammars.serve(&mut router)?;
-        self.languages.serve(&mut router)?;
+        self.languages.serve(&self.file_styles, &mut router)?;
         self.structures.serve(&self.documents, &mut router)?;
         self.formatters.serve(&self.documents, &mut router)?;
         self.inline_completions

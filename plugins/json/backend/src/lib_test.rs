@@ -209,3 +209,12 @@ fn a_file_is_formatted_or_says_why_not() {
         serde_json::json!({ "reason": "json.format.syntax-errors" })
     );
 }
+
+#[test]
+fn a_level_is_a_tab_where_the_project_says_so() {
+    let text = "{\n  \"a\": [\n    \"x  y\"\n  ]\n}\n";
+    assert_eq!(
+        super::with_tabs(text, 2),
+        "{\n\t\"a\": [\n\t\t\"x  y\"\n\t]\n}\n"
+    );
+}

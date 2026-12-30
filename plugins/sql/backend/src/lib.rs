@@ -26,7 +26,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use devforge_base::{Error, Result};
-use devforge_process_sdk::{Cx, Plugin, Reply, ServiceCall};
+use devforge_process_sdk::{Cx, Indentation, Plugin, Reply, ServiceCall};
 use devforge_sql_ide::{
     Case, Dialect, Script, Style, Target, analyze, complete, define, format, hover,
 };
@@ -274,7 +274,11 @@ impl Plugin for SqlPlugin {
                 serde_json::to_value(structure)
                     .map_err(|e| Error::new("plugin.result.invalid").with("reason", e.to_string()))
             }
-            ("sql", "format") => formatted(args, dialect(cx), &style(cx)),
+            ("sql", "format") => {
+                let mut style = style(cx);
+                style.indent = Indentation::of(&args).size_or(style.indent);
+                formatted(args, dialect(cx), &style)
+            }
             ("sql", _) => {
                 let opened = |folder: &Path| {
                     cx.request("workspace/get", json!({ "project": folder }))
