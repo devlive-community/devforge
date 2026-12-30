@@ -1,4 +1,4 @@
-一套图标会改变文件和文件夹在项目视图、标签页、搜索和列表中的样子，只需要一份清单、一个 JSON 文件和图片。用户在**设置 > 外观 > 文件图标**中选择。
+一套图标会改变文件和文件夹在项目视图、标签页、搜索和列表中的样子，也会改变类、方法等代码符号在补全、文件结构、面包屑和搜索中的样子，只需要一份清单、一个 JSON 文件和图片。用户在**设置 > 外观 > 图标**中选择。
 
 ## 开始
 
@@ -15,16 +15,24 @@ label = "icons.mine"
 file = "icons.json"
 ```
 
-## 指定各文件的图标
+| 字段 | 作用 |
+| --- | --- |
+| `id` | 图标集的标识。用户的选择按它保存，请不要更改 |
+| `label` | 设置中显示的名称，写 `locales/en.json` 中的键 |
+| `file` | 下面的 JSON 文件 |
+
+## 指定各图标的用途
 
 ```json
 {
   "icons": "icons",
   "file": "file",
   "folder": "folder",
+  "folderOpen": "folder-open",
   "names": { "dockerfile": "docker" },
   "extensions": { "ts": "typescript", "d.ts": "typescript-types" },
-  "folders": { "src": "folder-src" }
+  "folders": { "src": "folder-src" },
+  "symbols": { "class": "symbol-class", "method": "symbol-method" }
 }
 ```
 
@@ -32,11 +40,15 @@ file = "icons.json"
 | --- | --- |
 | `icons` | 图片所在的文件夹 |
 | `file`、`folder` | 下面没有列出的文件和文件夹使用的图标 |
+| `folderOpen` | 展开的文件夹使用的图标 |
 | `names` | 完整文件名，优先于扩展名 |
 | `extensions` | 不含第一个点的扩展名，以最长的为准：`d.ts` 优先于 `ts` |
 | `folders` | 文件夹名 |
+| `symbols` | 代码符号，按种类填写 |
 
-这里的名称使用小写，匹配时不区分大小写。写了名称却没有对应图片时会报错，并显示在插件管理器中。
+文件和文件夹的名称在这里使用小写，匹配时不区分大小写。写了名称却没有对应图片时会报错，并显示在插件管理器中。
+
+`symbols` 可用的种类，大小写必须一致：`class`、`struct`、`interface`、`enum`、`record`、`annotation`、`typeParameter`、`method`、`function`、`constructor`、`initializer`、`field`、`property`、`key`、`variable`、`constant`、`enumMember`、`value`、`unit`、`operator`、`module`、`namespace`、`package`、`keyword`、`text`、`snippet`、`element`、`event`、`color`、`reference`。没有写的种类使用内置图标，因此可以只提供其中几个。
 
 ## 绘制图标
 

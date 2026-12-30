@@ -21,7 +21,15 @@ name = "Example"
 url = "https://example.com"
 ```
 
-`edition`（`community` 或 `ultimate`）与 `entitlements` 标记需要授权的插件。`native` 运行时只留给第一方语言引擎。
+<!-- fields:plugin -->
+
+`[plugin.vendor]` 说明由谁提供：
+
+<!-- fields:vendor -->
+
+清单中的其他表，下文逐一说明：
+
+<!-- fields:manifest -->
 
 ## 兼容性与依赖
 
@@ -42,22 +50,33 @@ arch = ["x86_64", "aarch64"]           # empty: every architecture
 "com.example.legacy" = "<2.0.0"
 ```
 
+<!-- fields:compatibility -->
+
+版本范围可以写成 `^1.2`、`>=0.1.0, <1.0.0` 或 `*`。
+
 只有平台版本、必需依赖和操作系统都满足时插件才会加载。可选依赖存在时会先加载。插件管理器会说明缺少什么。
 
 ## 权限
 
 除非清单申请，插件无法访问包以外的任何东西。用户在安装前会看到申请的权限。
 
-| 类别 | 取值 |
-| --- | --- |
-| `fs` | `project:r`、`project:rw`、`temp:rw`、`plugin-data:rw`、`user:~/.m2:r` |
-| `process` | `@toolchain:<名称>`、`@plugin:<包内路径>`、`@shell` |
-| `network` | `repo.maven.apache.org`、`*.example.com`、`@settings:<键>`、`*` |
-| `workspace` | `model:read`、`model:write`、`documents:read`、`documents:write`、`index:read`、`vcs:read` |
-| `ui` | `toolwindow`、`notifications`、`editor`、`statusbar`、`dialogs`、`settings`、`ui-module`、`webview` |
-| `secrets` | `own` |
-| `accounts` | `credentials` |
-| `ai` | `complete`、`ask`、`tools`、`organization`、`audit` |
+| 类别 | 取值 | 允许插件 |
+| --- | --- | --- |
+| `fs` | `project:r`、`project:rw` | 读取项目文件，或同时可以写入 |
+| | `temp:rw`、`plugin-data:rw` | 使用临时文件，以及插件自己长期保留的文件夹 |
+| | `user:~/.m2:r` | 读取用户的某个文件夹 |
+| `process` | `@toolchain:<名称>`、`@plugin:<包内路径>`、`@shell` | 启动 SDK 中的程序、包内的程序或任意命令 |
+| `network` | `repo.maven.apache.org`、`*.example.com` | 访问这些主机 |
+| | `@settings:<键>`、`*` | 访问设置中填写的地址，或所有主机 |
+| `workspace` | `model:read`、`model:write` | 读取或修改项目模型：模块和依赖 |
+| | `documents:read`、`documents:write` | 读取或修改打开的文件，包括未保存的内容 |
+| | `index:read`、`vcs:read` | 读取索引和版本控制状态 |
+| `ui` | `toolwindow`、`statusbar`、`settings`、`editor` | 在这些位置添加内容 |
+| | `notifications`、`dialogs` | 显示通知和对话框 |
+| | `ui-module`、`webview` | 附带 UI 模块或网页 |
+| `secrets` | `own` | 在系统钥匙串中保存密码，只能读取自己的 |
+| `accounts` | `credentials` | 使用用户已登录的账号 |
+| `ai` | `complete`、`ask`、`tools`、`agent`、`organization`、`audit` | 使用 AI，见下文 |
 
 ```toml
 [permissions]
@@ -77,8 +96,15 @@ network = ["@settings:example.server"]
 
 ```toml
 [activation]
-on = ["workspaceContains:**/pom.xml", "onLanguage:java", "command:maven.*", "onPlugin:org.devlive.devforge.java"]
+on = ["workspaceContains:**/pom.xml"]
 ```
+
+| 事件 | 启动时机 |
+| --- | --- |
+| `onStartup` | 随 DevForge 启动。只用于必须从一开始就运行的内容，它会让每次启动变慢 |
+| `workspaceContains:<通配符>` | 打开的项目中有匹配的文件时，如 `workspaceContains:**/*.toy` |
+
+清单也接受 `onLanguage:`、`onFileType:`、`onView:`、`command:` 和 `onPlugin:`，供后续版本使用，目前不需要写：带代码的插件在它的命令、窗口、服务或扩展首次被使用时就会启动。
 
 ## 贡献
 
@@ -98,7 +124,11 @@ body = "public class $NAME$ {\n    $END$\n}\n"
 
 只提供自己语言或工具的文件。有多个模板时，请声明一个子菜单，并把它的 `text` 写成插件的名称（`plugin.<名称>.name`），让菜单、插件和设置页的名字一致。
 
-动作、设置和服务有各自的表：
+动作、设置和服务有各自的表。
+
+## 动作
+
+动作是用户可以通过菜单、快捷键或查找操作执行的命令：
 
 ```toml
 [[actions]]
@@ -108,12 +138,38 @@ text = "action.say"
 when = "window.kind == 'project'"
 groups = ["Editor.Popup.Vcs"]
 keybinding = "CmdOrCtrl+Alt+H"
+```
 
+<!-- fields:action -->
+
+`when` 用键与值比较，可用 `&&`、`||` 和 `!` 组合：
+
+| 键 | 值 |
+| --- | --- |
+| `window.kind` | `project` 或 `welcome` |
+| `os` | `macos`、`windows` 或 `linux` |
+| `item.kind` | 在项目视图中：`file` 或 `dir` |
+
+`groups` 可以使用的菜单：
+
+| 菜单组 | 位置 |
+| --- | --- |
+| `MainMenu.File`、`.Edit`、`.Navigate`、`.Refactor`、`.Run`、`.Vcs`、`.Window` | 主菜单 |
+| `Editor.Popup`，以及 `.Ai`、`.Clipboard`、`.Code`、`.Navigate`、`.Refactor`、`.Run`、`.Vcs` | 编辑器右键菜单 |
+| `EditorTab.Popup`，以及 `.Close`、`.Path`、`.Split` | 标签页右键菜单 |
+| `ProjectView.Popup`，以及 `.Edit`、`.New`、`.New.Languages`、`.New.Files`、`.Path`、`.Refactor`、`.Run`、`.Vcs` | 项目视图右键菜单 |
+
+## 服务
+
+服务是其他插件按接口名称调用的代码：
+
+```toml
 [[services]]
 interface = "example:hello/greeter@1.0.0"
 impl = "greeter"
-level = "project"             # app | project
 ```
+
+<!-- fields:service -->
 
 设置的写法见[界面、设置与消息](../plugin-ui/)。
 
@@ -126,8 +182,9 @@ level = "project"             # app | project
 name = "archetype"
 declarative = true          # entries are data
 dynamic = true              # may change without a restart
-area = "app"                # app | project
 ```
+
+<!-- fields:extension-point -->
 
 ## 资源
 
@@ -146,8 +203,9 @@ mirrors = ["@settings:example.mirror"]
 sha256 = "…"
 size = 52428800
 license = "EPL-2.0"
-requires = ["@toolchain:jdk>=21"]
 ```
+
+<!-- fields:resource -->
 
 ## 插件包与语言包
 
@@ -164,6 +222,10 @@ members = [
 ]
 ```
 
+成员的字段：
+
+<!-- fields:member -->
+
 ```toml
 [plugin]
 kind = "language-pack"
@@ -173,5 +235,7 @@ locale = "fr-FR"
 native-name = "Français"
 targets = [{ plugin = "org.devlive.devforge.platform", version = ">=0.1.0", file = "translations/platform.json" }]
 ```
+
+<!-- fields:language-pack -->
 
 发布前对包运行 `devforge-cli plugin verify` 检查清单。

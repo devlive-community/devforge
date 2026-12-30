@@ -21,7 +21,15 @@ name = "Example"
 url = "https://example.com"
 ```
 
-`edition` (`community` or `ultimate`) and `entitlements` mark plugins that need a license. The `native` runtime is reserved for first-party language engines.
+<!-- fields:plugin -->
+
+`[plugin.vendor]` says who makes it:
+
+<!-- fields:vendor -->
+
+The manifest’s other tables, each described below:
+
+<!-- fields:manifest -->
 
 ## Compatibility and dependencies
 
@@ -42,22 +50,33 @@ arch = ["x86_64", "aarch64"]           # empty: every architecture
 "com.example.legacy" = "<2.0.0"
 ```
 
+<!-- fields:compatibility -->
+
+Version ranges are written as `^1.2`, `>=0.1.0, <1.0.0`, or `*`.
+
 A plugin loads only when the platform version, its required dependencies, and the system match. Optional dependencies are loaded first when present. The plugin manager explains what is missing.
 
 ## Permissions
 
 A plugin reaches nothing outside its package unless the manifest asks for it. The user sees the requested permissions before installing.
 
-| Category | Entries |
-| --- | --- |
-| `fs` | `project:r`, `project:rw`, `temp:rw`, `plugin-data:rw`, `user:~/.m2:r` |
-| `process` | `@toolchain:<name>`, `@plugin:<path in package>`, `@shell` |
-| `network` | `repo.maven.apache.org`, `*.example.com`, `@settings:<key>`, `*` |
-| `workspace` | `model:read`, `model:write`, `documents:read`, `documents:write`, `index:read`, `vcs:read` |
-| `ui` | `toolwindow`, `notifications`, `editor`, `statusbar`, `dialogs`, `settings`, `ui-module`, `webview` |
-| `secrets` | `own` |
-| `accounts` | `credentials` |
-| `ai` | `complete`, `ask`, `tools`, `organization`, `audit` |
+| Category | Entries | Lets the plugin |
+| --- | --- | --- |
+| `fs` | `project:r`, `project:rw` | read, or also write, the files of the open project |
+| | `temp:rw`, `plugin-data:rw` | use temporary files, and a folder of its own that stays |
+| | `user:~/.m2:r` | read one folder of the user |
+| `process` | `@toolchain:<name>`, `@plugin:<path in package>`, `@shell` | start an SDK’s programs, a program of its package, or any command |
+| `network` | `repo.maven.apache.org`, `*.example.com` | reach these hosts |
+| | `@settings:<key>`, `*` | reach the address in a setting, or every host |
+| `workspace` | `model:read`, `model:write` | read or change the project model: modules and dependencies |
+| | `documents:read`, `documents:write` | read or change open files, unsaved changes included |
+| | `index:read`, `vcs:read` | read the indexes, and the state of version control |
+| `ui` | `toolwindow`, `statusbar`, `settings`, `editor` | add to these places |
+| | `notifications`, `dialogs` | show notices and dialogs |
+| | `ui-module`, `webview` | bring a UI module, or a web page |
+| `secrets` | `own` | keep passwords in the system’s keychain, and read only its own |
+| `accounts` | `credentials` | use the accounts the user signed in to |
+| `ai` | `complete`, `ask`, `tools`, `agent`, `organization`, `audit` | use AI as described below |
 
 ```toml
 [permissions]
@@ -77,8 +96,15 @@ Code starts only when needed. Activation events list what starts it; a plugin wi
 
 ```toml
 [activation]
-on = ["workspaceContains:**/pom.xml", "onLanguage:java", "command:maven.*", "onPlugin:org.devlive.devforge.java"]
+on = ["workspaceContains:**/pom.xml"]
 ```
+
+| Event | Starts the plugin |
+| --- | --- |
+| `onStartup` | with DevForge. For what must be there from the first moment only: it makes every start slower |
+| `workspaceContains:<glob>` | when a project is opened that has a matching file, such as `workspaceContains:**/*.toy` |
+
+`onLanguage:`, `onFileType:`, `onView:`, `onCommand` as `command:`, and `onPlugin:` are accepted too, for later versions. They need not be written: a plugin with code starts anyway as soon as one of its commands, windows, services, or extensions is used.
 
 ## Contributions
 
@@ -98,7 +124,11 @@ Users can change every template without anything more in the manifest: DevForge 
 
 Offer only the files of your own language or tool. For several templates, declare a submenu whose `text` is the name of your plugin (`plugin.<name>.name`), so that the menu, the plugin, and its settings page are called the same.
 
-Actions, settings, and services have their own tables:
+Actions, settings, and services have their own tables.
+
+## Actions
+
+An action is a command that users find in a menu, by a shortcut, or by searching for it:
 
 ```toml
 [[actions]]
@@ -108,12 +138,38 @@ text = "action.say"
 when = "window.kind == 'project'"
 groups = ["Editor.Popup.Vcs"]
 keybinding = "CmdOrCtrl+Alt+H"
+```
 
+<!-- fields:action -->
+
+`when` compares keys with values, joined by `&&`, `||`, and `!`:
+
+| Key | Value |
+| --- | --- |
+| `window.kind` | `project` or `welcome` |
+| `os` | `macos`, `windows`, or `linux` |
+| `item.kind` | in the project view: `file` or `dir` |
+
+The menus for `groups`:
+
+| Group | Where |
+| --- | --- |
+| `MainMenu.File`, `.Edit`, `.Navigate`, `.Refactor`, `.Run`, `.Vcs`, `.Window` | the main menu |
+| `Editor.Popup`, with `.Ai`, `.Clipboard`, `.Code`, `.Navigate`, `.Refactor`, `.Run`, `.Vcs` | the context menu of the editor |
+| `EditorTab.Popup`, with `.Close`, `.Path`, `.Split` | the context menu of a tab |
+| `ProjectView.Popup`, with `.Edit`, `.New`, `.New.Languages`, `.New.Files`, `.Path`, `.Refactor`, `.Run`, `.Vcs` | the context menu of the project view |
+
+## Services
+
+A service is code that other plugins call by the name of its interface:
+
+```toml
 [[services]]
 interface = "example:hello/greeter@1.0.0"
 impl = "greeter"
-level = "project"             # app | project
 ```
+
+<!-- fields:service -->
 
 Settings are described in [UI, settings, and messages](../plugin-ui/).
 
@@ -126,8 +182,9 @@ A plugin may open points for other plugins. Their full id is the plugin id follo
 name = "archetype"
 declarative = true          # entries are data
 dynamic = true              # may change without a restart
-area = "app"                # app | project
 ```
+
+<!-- fields:extension-point -->
 
 ## Resources
 
@@ -146,8 +203,9 @@ mirrors = ["@settings:example.mirror"]
 sha256 = "…"
 size = 52428800
 license = "EPL-2.0"
-requires = ["@toolchain:jdk>=21"]
 ```
+
+<!-- fields:resource -->
 
 ## Packs and language packs
 
@@ -164,6 +222,10 @@ members = [
 ]
 ```
 
+The fields of a member:
+
+<!-- fields:member -->
+
 ```toml
 [plugin]
 kind = "language-pack"
@@ -173,5 +235,7 @@ locale = "fr-FR"
 native-name = "Français"
 targets = [{ plugin = "org.devlive.devforge.platform", version = ">=0.1.0", file = "translations/platform.json" }]
 ```
+
+<!-- fields:language-pack -->
 
 Run `devforge-cli plugin verify` on the package to check the manifest before publishing.

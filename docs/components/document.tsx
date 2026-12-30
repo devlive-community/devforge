@@ -56,6 +56,7 @@ export async function Document({ locale, topic }: { locale: Locale; topic: Topic
               remarkPlugins={[remarkGfm]}
               components={{
                 h2: ({ children }) => <h2 id={anchor(String(children))}>{children}</h2>,
+                h3: ({ children }) => <h3 id={anchor(String(children))}>{children}</h3>,
                 table: ({ children }) => <div className="table-scroll"><table>{children}</table></div>,
                 a: ({ href, children }) => href?.startsWith("/")
                   ? <Link href={href}>{children}</Link>

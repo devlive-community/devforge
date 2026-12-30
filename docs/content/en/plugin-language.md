@@ -118,10 +118,19 @@ downloads = false
 
 `files` names the files of a project the SDK is for: whole names, or an ending after a star. Only projects with one of them are asked about it, so that a project in another language never hears of yours. Always give it.
 
+| Field | What it does |
+| --- | --- |
+| `id` | Names the provider |
+| `impl` | The name your code is called by |
+| `kind` | The kind of SDK: the heading in `.devforge/toolchains.toml`, and what `sdk` of a run configuration type names |
+| `product` | The name users see, such as `Python` |
+| `files` | The files of the projects it is for. The status bar goes by them for the open file |
+| `downloads` | `false` when it cannot download SDKs |
+
 | Method | Gets | Answers |
 | --- | --- | --- |
 | `detect` | nothing | `{toolchains: [...]}`, those on this computer |
-| `requirements` | `{project}` | `{requirements: [{kind, version, recommended?, source: {file, detail}}]}`, what the project's version files ask for |
+| `requirements` | `{project}` | `{requirements: [{kind, version, recommended?, source: {file, detail}}], own?}`: what the project's version files ask for, and in `own` the version your plugin takes by itself when nothing is chosen, for the status bar |
 | `verify` | `{dir}` | `{toolchain}`, for a folder the user adds |
 
 Ask the service `devforge:toolchains/registry@1.0.0` with `bound` and `{project, kind}` which SDK a project uses before you start a program. The choice itself is kept in the project's `.devforge/toolchains.toml`.
@@ -140,7 +149,7 @@ impl = "server"
 
 Without a server, `languageStructure` (colors, folding, the outline), `languageService` (completion, definitions, hover) and `fileChecker` (problems from a tool, when a file is opened or saved) are answered by your code.
 
-The `kind` of a completion or of an entry of the outline chooses its icon: `class`, `struct`, `interface`, `enum`, `record`, `annotation`, `typeParameter`, `method`, `function`, `constructor`, `field`, `property`, `variable`, `constant`, `enumMember`, `value`, `unit`, `operator`, `module`, `package`, `keyword`, `snippet`, `element`, `event`, `color`, `reference`, `file`, `folder`. The icons take their colors from the theme.
+The `kind` of a completion or of an entry of the outline chooses its icon: `class`, `struct`, `interface`, `enum`, `record`, `annotation`, `typeParameter`, `method`, `function`, `constructor`, `field`, `property`, `variable`, `constant`, `enumMember`, `value`, `unit`, `operator`, `module`, `package`, `keyword`, `snippet`, `element`, `event`, `color`, `reference`, `file`, `folder`. The pictures come from the set of icons the user chose, see [Icon plugins](../plugin-icons/).
 
 A `formatter` is called with `{path, version, text}` and answers `{text}`. Where the project says how the file is indented, the arguments also have `indentation` (`{tabs, size, tabWidth}`, each only if it is said); follow it before your own settings. In Rust, `Indentation::of(&args)` reads it.
 

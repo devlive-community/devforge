@@ -27,6 +27,8 @@ groups = ["ProjectView.Popup.New"]
 keybinding = "CmdOrCtrl+Alt+H"
 ```
 
+What each field does, the keys for `when`, and all menus for `groups` are listed in the [manifest reference](../plugin-manifest/).
+
 ## Settings
 
 Settings are JSON Schema, written in the manifest or kept in a file. The settings dialog draws the page with its own controls; values are stored per user, and a project or an organization policy can override them.
@@ -50,6 +52,18 @@ maximum = 10
 default = 1
 title = "settings.repeat"
 ```
+
+The `[settings]` table:
+
+<!-- fields:settings -->
+
+Its `page`:
+
+<!-- fields:settings-page -->
+
+Each setting:
+
+<!-- fields:setting -->
 
 A page that is divided into groups can show the settings of other plugins: `page = { parent = "ai", group = "models" }` puts them there instead of on a page of their own. The AI page has the groups `models`, `agent`, `tools`, and `organization`.
 
@@ -102,6 +116,36 @@ export default function define(sdk) {
   };
 }
 ```
+
+What the SDK holds:
+
+| Name | What it does |
+| --- | --- |
+| `apiVersion`, `plugin` | The version of this interface, `1`, and the plugin’s id |
+| `React` | The host’s React. Do not bundle your own |
+| `ui` | The host’s components, such as `Button`, `Empty`, `Spinner`, and `Tabs`; also `CodeField` (a small code editor), `Markdown`, and `ConsoleText` |
+| `t(key, values?)` | The text of a key of the plugin’s messages, in the user’s language |
+| `backend.call(method, params?)` | Calls the plugin’s own code and resolves with its answer; the code is started if need be |
+| `backend.on(topic, handler)` | Hears what the plugin’s code emits under `topic`; returns a function that stops it |
+| `run(command, args?)` | Runs a command, also one of DevForge |
+| `onCommand(command, handler)` | Takes one of the plugin’s own commands when a menu or shortcut runs it; returns a stop |
+| `openFile(path, at?)` | Opens a file in the editor; `at` is `{line, from, to}`, the line from 0 |
+| `activeFile()`, `onActiveFile(listener)` | The path of the file the user works in, or `null`, and a call each time it changes |
+| `openToolWindow(id)` | Opens a tool window by its full id, `<plugin>.<window>` |
+| `openSettings(page, part?)` | Opens one of the plugin’s own `settingsPage` pages; `part` is given to its module |
+| `openProject(path)` | Opens a folder as a project in its own window, or shows the window it has |
+| `openUrl(url)` | Opens an `http` or `https` address in the browser |
+| `showDiff({title?, left, right})` | Compares two texts (`{title?, text}`) or two pictures (`{title?, picture}`) |
+| `showMerge({title?, ours, base, theirs})` | Shows a three-way merge; resolves with the text applied, or `null` |
+| `applyChanges({title, changes})` | Changes several files as one step that can be undone, see below |
+| `saveFiles()` | Saves every file with unsaved changes. Call it before something reads them from disk |
+| `pickFile()`, `pickFolder()` | Lets the user choose a file or folder; its path, or `null` |
+| `saveFile(name)`, `saveText(name, text)` | Asks where to save; `saveText` writes the text too |
+| `linksIn(line, folder?)` | Finds the files and addresses in a line of a program’s output |
+| `ai.commitMessage(diff, root?)` | A commit message for a diff, by the model the user chose for commits |
+| `ai.toAgent({files?, path?})` | Opens the Agent with these attached to the next message |
+
+`saveText`, `openSettings`, `ai`, and `ai.toAgent` may be missing in older versions: check before calling, as in `sdk.openSettings?.("page")`. Calls that fail reject with `{code, params}`; show it with `sdk.t("error." + code, params)`.
 
 `sdk.pickFile()` and `sdk.saveFile(name)` open the system file dialogs. They return the full path of the file the user chose, or `null` when the user cancels. The plugin's own backend code reads or writes the file.
 

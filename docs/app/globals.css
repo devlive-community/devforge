@@ -92,7 +92,7 @@ main { scroll-margin-top: 82px; }
 .mobile-guide { display: none; }
 .prose { line-height: 1.78; }
 .prose h2 { font-size: 25px; margin-top: 33px; margin-bottom: 12px; scroll-margin-top: 91px; }
-.prose h3 { font-size: 18px; margin-top: 23px; margin-bottom: 8px; }
+.prose h3 { font-size: 18px; margin-top: 23px; margin-bottom: 8px; scroll-margin-top: 91px; }
 .prose p { margin: 12px 0; }
 .prose a, .detail-list a { color: var(--blue); text-decoration: underline; text-underline-offset: 3px; }
 .prose ul, .prose ol { padding-left: 1.45em; }
@@ -103,6 +103,8 @@ main { scroll-margin-top: 82px; }
 .table-scroll { overflow-x: auto; }
 .prose table { border-collapse: collapse; font-size: 14px; width: 100%; }
 .prose th, .prose td { padding: 8px 10px; border: 1px solid var(--line); text-align: left; }
+.prose td:first-child code { white-space: nowrap; }
+.prose td:nth-child(2):not(:last-child):not(:has(code)) { min-width: 84px; }
 .prose th { background: var(--surface); }
 .prose blockquote { margin-inline: 0; padding: 1px 14px; border-left: 3px solid var(--blue); background: var(--surface); }
 .source-link { display: inline-flex; align-items: center; gap: 8px; color: var(--blue); font-weight: 600; font-size: 14px; margin-top: 26px; }

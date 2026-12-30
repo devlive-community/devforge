@@ -4,6 +4,10 @@ Open Settings → Toolchains. Plugins contribute detection for JDKs, build tools
 
 Each tool kind can have a default version. A project with an explicit requirement uses the matching version where available. At the top of each kind, **This project uses** sets the version of the project in the window whatever its files ask for; programs, tests, debugging, builds and the language service use it. Removing an entry forgets the toolchain without deleting its installation folder.
 
+## See and switch the SDK in the status bar
+
+The status bar shows the SDK this project uses for the language of the open file, such as `Python 3.12`. Point at it to see why that one is used: chosen for this project, asked for by the project’s files, found automatically, or the default. Click it to choose another: the choice holds for this project only and is kept in `.devforge/toolchains.toml`. **Choose automatically** takes the choice back, and **Manage SDKs…** opens the settings at that language. “JDK: automatic” means that nothing is set for the project.
+
 ## Which SDK a project uses
 
 For Python, Go, Node.js, Rust, PHP, Ruby, Lua, .NET, and C/C++, DevForge takes the first of these:

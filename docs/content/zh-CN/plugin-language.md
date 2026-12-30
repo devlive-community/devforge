@@ -118,10 +118,19 @@ downloads = false
 
 `files` 写明该 SDK 对应的项目文件：完整文件名，或星号加后缀。只有包含这些文件的项目才会询问它，其他语言的项目不会受到影响。请务必填写。
 
+| 字段 | 作用 |
+| --- | --- |
+| `id` | 提供者的标识 |
+| `impl` | 调用插件代码时使用的名称 |
+| `kind` | SDK 的类型：`.devforge/toolchains.toml` 中的表名，也是运行配置类型中 `sdk` 填写的值 |
+| `product` | 用户看到的名称，如 `Python` |
+| `files` | 适用项目中的文件，状态栏也据此判断当前文件所用的 SDK |
+| `downloads` | 不能下载 SDK 时写 `false` |
+
 | 方法 | 参数 | 返回 |
 | --- | --- | --- |
 | `detect` | 无 | `{toolchains: [...]}`，本机已有的 SDK |
-| `requirements` | `{project}` | `{requirements: [{kind, version, recommended?, source: {file, detail}}]}`，项目版本文件的要求 |
+| `requirements` | `{project}` | `{requirements: [{kind, version, recommended?, source: {file, detail}}], own?}`：项目版本文件的要求；`own` 为没有选择时插件自己会使用的版本，用于状态栏 |
 | `verify` | `{dir}` | `{toolchain}`，用户添加的文件夹 |
 
 启动程序前，用 `bound` 和 `{project, kind}` 询问服务 `devforge:toolchains/registry@1.0.0`，得到项目使用的 SDK。用户的选择保存在项目的 `.devforge/toolchains.toml` 中。
@@ -140,7 +149,7 @@ impl = "server"
 
 没有服务器时，可由插件代码提供 `languageStructure`（着色、折叠、文件结构）、`languageService`（补全、跳转、悬停）和 `fileChecker`（打开或保存文件时由工具检查问题）。
 
-补全项和文件结构条目的 `kind` 决定图标：`class`、`struct`、`interface`、`enum`、`record`、`annotation`、`typeParameter`、`method`、`function`、`constructor`、`field`、`property`、`variable`、`constant`、`enumMember`、`value`、`unit`、`operator`、`module`、`package`、`keyword`、`snippet`、`element`、`event`、`color`、`reference`、`file`、`folder`。图标颜色取自当前主题。
+补全项和文件结构条目的 `kind` 决定图标：`class`、`struct`、`interface`、`enum`、`record`、`annotation`、`typeParameter`、`method`、`function`、`constructor`、`field`、`property`、`variable`、`constant`、`enumMember`、`value`、`unit`、`operator`、`module`、`package`、`keyword`、`snippet`、`element`、`event`、`color`、`reference`、`file`、`folder`。图标来自用户选择的图标集，参见[开发图标插件](../plugin-icons/)。
 
 `formatter` 收到 `{path, version, text}`，返回 `{text}`。项目规定了缩进时，参数中还有 `indentation`（`{tabs, size, tabWidth}`，只包含写明的项），应优先于插件自己的设置。Rust 中用 `Indentation::of(&args)` 读取。
 

@@ -2,6 +2,10 @@ import { readdir, readFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { cache } from "react";
 import { parse } from "smol-toml";
+import { fieldTable, fieldsOf, inLocale, type Field } from "./fields";
+import { groups } from "./points";
+import { pluginPoints as offeredPoints } from "./points/plugins";
+import type { Method, PointText } from "./points/types";
 import { sourceFile, type Locale } from "./site";
 
 const root = join(process.cwd(), "..");
@@ -108,6 +112,9 @@ function firstParagraph(doc: string): string {
   return doc.split(/\n\s*\n/).find((part) => part.trim() && !part.trim().startsWith("```"))?.trim().replace(/\n/g, " ") ?? "";
 }
 
+/** Points behind `[[actions]]` and `[settings]`, which manifests write as tables of their own. */
+const tables = new Set(["actions", "settings"]);
+
 /** The platform's extension points, read from the `*_POINT` constants of the Rust sources. */
 const platformPoints = cache(async (): Promise<PointDoc[]> => {
   const found = new Map<string, PointDoc>();
@@ -119,6 +126,7 @@ const platformPoints = cache(async (): Promise<PointDoc[]> => {
     lines.forEach((line, index) => {
       const match = /pub const \w+_POINT: &str = "(org\.devlive\.devforge\.platform\.([\w-]+))";/.exec(line);
       if (!match?.[1] || !match[2]) return;
+      if (tables.has(match[2])) return;
       const example = [...module.matchAll(/```toml\n([\s\S]*?)```/g)].map((m) => m[1] ?? "").find((block) => block.includes(match[1] ?? "")) ?? null;
       const doc = docAbove(lines, index) || firstParagraph(module);
       const previous = found.get(match[1]);
@@ -165,41 +173,89 @@ const pluginPoints = cache(async (): Promise<DeclaredPoint[]> => {
 const pointText = {
   en: {
     intro:
-      "Generated from the platform’s sources and the manifests of the bundled plugins. A plugin contributes to a point with an array of tables under `[[extensions.\"<point id>\"]]` in its `plugin.toml`; the payload belongs to the point’s owner, which checks it when the plugin loads and reports what does not fit.",
-    platform: "Platform points",
+      "A plugin adds something to DevForge by contributing to an extension point: an array of tables under `[[extensions.\"<point id>\"]]` in its `plugin.toml`. For each point, this page says what it is for, what every field does, and which methods the plugin’s code answers.",
+    reading:
+      "Entries are checked when the plugin loads: a missing required field or an unknown one is reported in the plugin manager. A text users read is written as a key of `locales/en.json`, never as the text itself. The types and required fields are read from the sources, so they fit this version.",
+    code: "Methods answered by the code that `impl` names. A `?` marks what may be left out.",
+    given: "Given",
+    answers: "Answers",
+    overview: "| Point | What it is for |\n| --- | --- |",
     plugins: "Points of bundled plugins",
-    pluginsIntro: "Plugins declare their own points under `[[extension-points]]`; their full id is the plugin id followed by the point name.",
-    columns: "| Point | Plugin | Contributions |\n| --- | --- | --- |",
-    code: (i?: string) => (i ? `code implementing \`${i}\`` : "data"),
+    pluginsIntro: "Plugins open points of their own under `[[extension-points]]`; the full id is the plugin id followed by the point’s name. Depend on the plugin whose point you use.",
     source: "source",
   },
   "zh-CN": {
     intro:
-      "本页由平台源码与内置插件的清单自动生成。插件在 `plugin.toml` 中以 `[[extensions.\"<扩展点 id>\"]]` 表数组向扩展点贡献内容；内容由扩展点的所有者解释，插件加载时校验，不合规的会被报告。各扩展点的说明取自源码注释（英文）。",
-    platform: "平台扩展点",
+      "插件通过扩展点为 DevForge 增加内容：在 `plugin.toml` 中写 `[[extensions.\"<扩展点 id>\"]]` 表数组。本页说明每个扩展点的用途、每个字段的作用，以及插件代码需要回答的方法。",
+    reading:
+      "插件加载时会检查这些条目：缺少必填字段或写了未知字段时，会在插件管理器中显示。用户能看到的文字都写 `locales/en.json` 中的键，不直接写文字。类型和是否必填读取自源码，与当前版本一致。",
+    code: "由 `impl` 指定的代码回答以下方法，带 `?` 的部分可以省略。",
+    given: "参数",
+    answers: "返回",
+    overview: "| 扩展点 | 用途 |\n| --- | --- |",
     plugins: "内置插件提供的扩展点",
-    pluginsIntro: "插件在 `[[extension-points]]` 中声明自己的扩展点，完整 id 为插件 id 加扩展点名称。",
-    columns: "| 扩展点 | 插件 | 贡献内容 |\n| --- | --- | --- |",
-    code: (i?: string) => (i ? `实现 \`${i}\` 的代码` : "数据"),
+    pluginsIntro: "插件用 `[[extension-points]]` 开放自己的扩展点，完整 id 为插件 id 加扩展点名称。使用时要依赖提供它的插件。",
     source: "源码",
   },
 };
+
+/** The methods as a list: what they are given and answer is too wide for a table. */
+function methodList(methods: readonly Method[], locale: Locale): string {
+  const t = pointText[locale];
+  return methods
+    .map((method) => {
+      const names = method.name.split(", ").map((name) => `**\`${name}\`**`).join(", ");
+      return [
+        `- ${names}: ${inLocale(method.does, locale)}`,
+        ...(method.given ? [`  - ${t.given} \`${method.given}\``] : []),
+        ...(method.answers ? [`  - ${t.answers} \`${method.answers}\``] : []),
+      ].join("\n");
+    })
+    .join("\n");
+}
+
+/** What the page says of a point below its heading. */
+async function describe(id: string, text: Omit<PointText, "sources"> & Partial<Pick<PointText, "sources">>, example: string | null, locale: Locale): Promise<string[]> {
+  const read = (await Promise.all((text.sources ?? []).map(fieldsOf))).flat();
+  const fields: Field[] = [...(text.more ?? []), ...read].sort((a, b) => Number(b.name === "id") - Number(a.name === "id"));
+  const shown = text.example ?? example;
+  if (!shown) throw new Error(`${id}: no example`);
+  return [
+    inLocale(text.does, locale),
+    "```toml\n" + shown + "\n```",
+    fieldTable(id, fields, text.fields, locale),
+    ...(text.methods ? [pointText[locale].code, methodList(text.methods, locale)] : []),
+    ...(text.notes ?? []).map((note) => inLocale(note, locale)),
+  ];
+}
 
 /** The extension point reference. */
 export const extensionPointReference = cache(async (locale: Locale): Promise<string> => {
   const t = pointText[locale];
   const [platform, plugins] = await Promise.all([platformPoints(), pluginPoints()]);
-  const parts = [t.intro, `## ${t.platform}`];
-  for (const point of platform) {
-    parts.push(
-      `### ${point.name}`,
-      `\`${point.id}\` · [${t.source}](${sourceFile}/${point.file})`,
-      ...(point.doc ? [point.doc] : []),
-      ...(point.example ? ["```toml\n" + point.example + "\n```"] : []),
-    );
+  const left = new Map(platform.map((point) => [point.name, point]));
+  const parts = [t.intro, t.reading];
+  const details: string[] = [];
+  for (const { title, points } of groups) {
+    const names = Object.keys(points).sort();
+    const rows = names.map((name) => `| [${name}](#${name.toLowerCase()}) | ${inLocale(points[name]!.does, locale).replace(/\|/g, "\\|")} |`);
+    parts.push(`**${inLocale(title, locale)}**`, `${t.overview}\n${rows.join("\n")}`);
+    details.push(`## ${inLocale(title, locale)}`);
+    for (const name of names) {
+      const point = left.get(name);
+      if (!point) throw new Error(`${name}: its text is of a point that is gone`);
+      left.delete(name);
+      details.push(`### ${name}`, `\`${point.id}\` · [${t.source}](${sourceFile}/${point.file})`, ...(await describe(point.id, points[name]!, point.example, locale)));
+    }
   }
-  parts.push(`## ${t.plugins}`, t.pluginsIntro, t.columns + "\n" + plugins
-    .map((p) => `| \`${p.id}\` | [${p.plugin}](../../plugins/${p.slug}/) | ${t.code(p.interface)} |`)
-    .join("\n"));
+  const [missing] = left.keys();
+  if (missing) throw new Error(`${missing}: say in docs/lib/points what it is for and what its fields do`);
+  parts.push(...details);
+  parts.push(`## ${t.plugins}`, t.pluginsIntro);
+  for (const point of plugins) {
+    const text = offeredPoints[point.id];
+    if (!text) throw new Error(`${point.id}: say in docs/lib/points/plugins.ts what it is for and what its fields do`);
+    parts.push(`### ${point.id.split(".").pop() ?? point.id}`, `\`${point.id}\` · [${point.plugin}](../../plugins/${point.slug}/)`, ...(await describe(point.id, text, null, locale)));
+  }
   return parts.join("\n\n") + "\n";
 });

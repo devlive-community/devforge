@@ -1,4 +1,4 @@
-A set of icons changes how files and folders look in the project view, tabs, search and lists. It needs only a manifest, a JSON file and pictures. The user chooses it under **Settings > Appearance > File icons**.
+A set of icons changes how files and folders look in the project view, tabs, search and lists, and how classes, methods, and other symbols of code look in completion, the file structure, breadcrumbs, and search. It needs only a manifest, a JSON file and pictures. The user chooses it under **Settings > Appearance > Icons**.
 
 ## Start
 
@@ -15,16 +15,24 @@ label = "icons.mine"
 file = "icons.json"
 ```
 
-## Say which file has which icon
+| Field | What it does |
+| --- | --- |
+| `id` | Names the set. The user’s choice is kept under it, so do not change it |
+| `label` | The name in the settings: a key of `locales/en.json` |
+| `file` | The JSON file below |
+
+## Say what has which icon
 
 ```json
 {
   "icons": "icons",
   "file": "file",
   "folder": "folder",
+  "folderOpen": "folder-open",
   "names": { "dockerfile": "docker" },
   "extensions": { "ts": "typescript", "d.ts": "typescript-types" },
-  "folders": { "src": "folder-src" }
+  "folders": { "src": "folder-src" },
+  "symbols": { "class": "symbol-class", "method": "symbol-method" }
 }
 ```
 
@@ -32,11 +40,15 @@ file = "icons.json"
 | --- | --- |
 | `icons` | The folder of the pictures |
 | `file`, `folder` | The icons of everything not named below |
+| `folderOpen` | The icon of an open folder |
 | `names` | Whole file names. They count before endings |
 | `extensions` | Endings without the first dot. The longest one counts: `d.ts` before `ts` |
 | `folders` | Folder names |
+| `symbols` | Symbols of code, by kind |
 
-Names are in lowercase here and match any case. An icon that is named but not there is an error, which the plugin manager shows.
+File and folder names are in lowercase here and match any case. An icon that is named but not there is an error, which the plugin manager shows.
+
+The kinds for `symbols`, written exactly so: `class`, `struct`, `interface`, `enum`, `record`, `annotation`, `typeParameter`, `method`, `function`, `constructor`, `initializer`, `field`, `property`, `key`, `variable`, `constant`, `enumMember`, `value`, `unit`, `operator`, `module`, `namespace`, `package`, `keyword`, `text`, `snippet`, `element`, `event`, `color`, `reference`. A kind you leave out keeps the built-in icon, so a set may bring only a few.
 
 ## Draw the icons
 

@@ -27,6 +27,8 @@ groups = ["ProjectView.Popup.New"]
 keybinding = "CmdOrCtrl+Alt+H"
 ```
 
+各字段的作用、`when` 可用的键和 `groups` 可用的菜单见[清单参考](../plugin-manifest/)。
+
 ## 设置
 
 设置是 JSON Schema，可以写在清单里，也可以放在单独的文件中。设置对话框用自己的控件绘制页面；值按用户保存，项目或组织策略可以覆盖。
@@ -50,6 +52,18 @@ maximum = 10
 default = 1
 title = "settings.repeat"
 ```
+
+`[settings]` 表：
+
+<!-- fields:settings -->
+
+其中的 `page`：
+
+<!-- fields:settings-page -->
+
+每项设置：
+
+<!-- fields:setting -->
 
 分组的页面可以容纳其他插件的设置：`page = { parent = "ai", group = "models" }` 会把设置放进该分组，不再单独占一页。AI 页的分组有 `models`、`agent`、`tools` 和 `organization`。
 
@@ -102,6 +116,36 @@ export default function define(sdk) {
   };
 }
 ```
+
+SDK 提供的内容：
+
+| 名称 | 作用 |
+| --- | --- |
+| `apiVersion`, `plugin` | 该接口的版本（`1`）和插件的 id |
+| `React` | 宿主的 React，不要自行打包 |
+| `ui` | 宿主的组件，如 `Button`、`Empty`、`Spinner`、`Tabs`，以及 `CodeField`（小型代码编辑框）、`Markdown` 和 `ConsoleText` |
+| `t(key, values?)` | 取插件消息中某个键的文字，使用用户的语言 |
+| `backend.call(method, params?)` | 调用插件自己的代码并得到结果，代码没有运行时会先启动 |
+| `backend.on(topic, handler)` | 接收插件代码以 `topic` 发出的事件，返回用于停止的函数 |
+| `run(command, args?)` | 执行命令，也可以是 DevForge 的命令 |
+| `onCommand(command, handler)` | 菜单或快捷键执行插件自己的命令时由它处理，返回用于停止的函数 |
+| `openFile(path, at?)` | 在编辑器中打开文件；`at` 为 `{line, from, to}`，行号从 0 开始 |
+| `activeFile()`, `onActiveFile(listener)` | 用户正在编辑的文件路径（没有时为 `null`），以及它改变时的通知 |
+| `openToolWindow(id)` | 按完整 id（`<插件>.<窗口>`）打开工具窗口 |
+| `openSettings(page, part?)` | 打开插件自己的 `settingsPage` 页面，`part` 会传给该页面的模块 |
+| `openProject(path)` | 在单独的窗口中把文件夹作为项目打开，已打开时切换过去 |
+| `openUrl(url)` | 在浏览器中打开 `http` 或 `https` 地址 |
+| `showDiff({title?, left, right})` | 对比两段文本（`{title?, text}`）或两张图片（`{title?, picture}`） |
+| `showMerge({title?, ours, base, theirs})` | 显示三方合并，得到用户应用的文本，取消时为 `null` |
+| `applyChanges({title, changes})` | 把多个文件的修改作为可撤销的一步应用，见下文 |
+| `saveFiles()` | 保存所有未保存的文件。需要从磁盘读取文件之前调用 |
+| `pickFile()`, `pickFolder()` | 让用户选择文件或文件夹，得到路径，取消时为 `null` |
+| `saveFile(name)`, `saveText(name, text)` | 询问保存位置；`saveText` 还会写入文本 |
+| `linksIn(line, folder?)` | 找出程序输出的一行中的文件和网址 |
+| `ai.commitMessage(diff, root?)` | 用用户为提交选择的模型，为差异生成提交说明 |
+| `ai.toAgent({files?, path?})` | 打开 Agent，并把它们附加到下一条消息 |
+
+旧版本中可能没有 `saveText`、`openSettings`、`ai` 和 `ai.toAgent`，调用前请先检查，例如 `sdk.openSettings?.("page")`。调用失败时会以 `{code, params}` 拒绝，用 `sdk.t("error." + code, params)` 显示。
 
 `sdk.pickFile()` 和 `sdk.saveFile(name)` 打开系统的文件对话框，返回用户所选文件的完整路径，取消时返回 `null`。读写文件由插件自己的后端代码完成。
 
