@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { choose, open } from "./app.ts";
+import { choose, open, slow } from "./app.ts";
 
 test("everything about AI is on one page, plugins' settings too", async () => {
   const app = await open({ "a.txt": "a\n" });
@@ -184,6 +184,27 @@ test("the list of pages says that it loads, and can be asked for again when it f
     await settings.getByRole("navigation").getByRole("button", { name: "Appearance" }).waitFor();
     assert.equal(await settings.getByRole("alert").count(), 0);
     await settings.getByText("appearance.theme", { exact: true }).waitFor();
+  } finally {
+    await app.close();
+  }
+});
+
+test("a page that takes its time shows the loading mark, not the page before", async () => {
+  const app = await open({ "a.txt": "one\n" });
+  const { page } = app;
+  try {
+    await choose(page, "File", "Settings…");
+    const dialog = page.getByRole("dialog", { name: "Settings" });
+    await dialog.getByText("appearance.theme", { exact: true }).waitFor();
+    await slow(page, 800);
+    await dialog.getByRole("button", { name: "Languages", exact: true }).click();
+    const busy = dialog.getByRole("status").locator("picture");
+    await busy.waitFor();
+    assert.equal(await dialog.getByText("appearance.theme", { exact: true }).count(), 0);
+    // Then the mark of the setting that asks who provides what.
+    await dialog.getByText("languages.routes", { exact: true }).waitFor();
+    await busy.waitFor();
+    await busy.waitFor({ state: "detached" });
   } finally {
     await app.close();
   }

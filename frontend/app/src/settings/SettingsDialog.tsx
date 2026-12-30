@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 
 import type { DfpError } from "@devforge/protocol";
 
+import { Loading } from "../chrome/Loading.tsx";
 import { core, follow } from "../dfp.ts";
 import { errorText } from "../errors.ts";
 import { loadNamespaces, pluginText } from "../i18n.ts";
@@ -373,6 +374,8 @@ export function SettingsDialog() {
   const [current, setCurrent] = useState<string | null>(null);
   // The page shown, and those shown within it.
   const [contents, setContents] = useState<PageContent[] | null>(null);
+  // The page whose settings could not be read, and why.
+  const [broken, setBroken] = useState<{ page: string; reason: string } | null>(null);
   const place = useMemo(() => (current ? placeOf(pages, current) : null), [pages, current]);
   const shown = place?.page ?? null;
 
@@ -440,11 +443,24 @@ export function SettingsDialog() {
   const loadPage = useCallback(async (id: string) => {
     try {
       const found = await Promise.all([id, ...guestsOf(pages, id).map((guest) => guest.id)].map((one) => call<PageContent>("settings/page", { id: one })));
-      if (chosen.current === id) setContents(found);
+      if (chosen.current !== id) return;
+      setContents(found);
+      setBroken(null);
     } catch (reason) {
       toast({ title: errorText(reason), tone: "danger" });
+      if (chosen.current === id) setBroken({ page: id, reason: errorText(reason) });
     }
   }, [pages]);
+  // The page shown before gives way to the mark only when the chosen one takes its time.
+  const awaited = !own && shown !== null && contents?.[0]?.id !== shown;
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    setLate(false);
+    if (!awaited) return;
+    const timer = setTimeout(() => setLate(true), 150);
+    return () => clearTimeout(timer);
+  }, [awaited, shown]);
+  const missing = awaited && (late || broken?.page === shown);
 
   const drawn = pages.find((page) => page.id === shown && page.module);
   // `page#part` says it as well, for a button of a notice.
@@ -585,7 +601,7 @@ export function SettingsDialog() {
           <div className="flex min-w-0 flex-1 flex-col">
             <PluginModule key={`${drawn.id} ${part ?? ""}`} plugin={drawn.plugin} module={drawn.module.path} version={drawn.module.version} given={given} />
           </div>
-        ) : !own && contents?.[0]?.groups ? (
+        ) : !own && !missing && contents?.[0]?.groups ? (
           <GroupedPage
             contents={contents}
             absent={plugins.filter((plugin) => plugin.problem && plugin.settings?.page === shown)}
@@ -612,9 +628,17 @@ export function SettingsDialog() {
                 {t("view.retry")}
               </Button>
             </div>
-          ) : !contents?.[0] ? (
+          ) : awaited && broken?.page === shown ? (
+            <div role="alert" className="flex h-full flex-col items-center justify-center gap-3">
+              <p className="max-w-80 text-center text-[13px] text-fg-muted">{broken.reason}</p>
+              <Button size="sm" variant="secondary" onClick={() => shown && void loadPage(shown)}>
+                {t("view.retry")}
+              </Button>
+            </div>
+          ) : missing || !contents?.[0] ? (
             <div className="flex h-full items-center justify-center">
-              <Spinner className="size-4" />
+              {/* While the list loads, that says so. */}
+              {known ? <Loading /> : <Spinner className="size-4" />}
             </div>
           ) : contents[0].properties.length === 0 ? (
             <p className="py-6 text-[13px] text-fg-muted">{t("settings.noSettings")}</p>
