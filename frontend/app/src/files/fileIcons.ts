@@ -25,7 +25,8 @@ function use(next: IconSet | null): void {
   for (const changed of listeners) changed();
 }
 
-function picture(name: string, folder: boolean, open: boolean): string | null {
+/** The picture of a file or folder by its name; null: the set has none, or none is used. */
+export function picture(name: string, folder: boolean, open: boolean): string | null {
   if (!set) return null;
   const icon = iconFor(set, name, folder, open);
   let url = urls.get(icon);

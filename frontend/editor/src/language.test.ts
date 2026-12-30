@@ -63,6 +63,7 @@ test("kinds map to the list's icons", () => {
   assert.equal(completionType("struct"), "class");
   assert.equal(completionType("enumMember"), "constant");
   assert.equal(completionType("snippet"), "text");
+  assert.equal(completionType("folder"), "folder");
   assert.equal(completionType(undefined), undefined);
 });
 

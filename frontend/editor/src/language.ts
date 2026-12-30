@@ -24,6 +24,7 @@ import {
   showTooltip,
 } from "@codemirror/view";
 
+import { type FilePicture, fileIconTheme, fileIcons } from "./fileIcon.ts";
 import { type InlayHint, inlayHints } from "./inlay.ts";
 import { linkPath, renderMarkdown, renderDocumentMarkdown, renderModelMarkdown } from "./markdown.ts";
 import { type SignatureHelpAnswer, signatureHelp, signatureSource } from "./signature.ts";
@@ -156,6 +157,8 @@ export interface LanguageProvider {
   signatureHelp?(version: number, offset: number, trigger: string | null): Promise<SignatureHelpAnswer | null>;
   /** The inlay hints of `from..to`. */
   inlayHints?(version: number, from: number, to: number): Promise<InlayHint[]>;
+  /** How completions that name a file or folder look; plain without it. */
+  filePicture?: FilePicture;
   /** The document's live templates, which need no language server. */
   templates?: TemplateProvider;
   /** Says a jump, the documentation or the parameters the user asked for found nothing. */
@@ -216,9 +219,10 @@ export function completionType(kind: string | undefined): string | undefined {
     case "interface":
       return "interface";
     case "module":
+      return "namespace";
     case "folder":
     case "file":
-      return "namespace";
+      return kind;
     case "enum":
       return "enum";
     case "enumMember":
@@ -684,8 +688,10 @@ export function language(provider: LanguageProvider, sync: DocumentSync, onError
       override: [completionSource(provider, sync), templateSource(() => provider.templates, () => settled(sync))],
       activateOnTyping: true,
       icons: true,
+      addToOptions: fileIcons(provider.filePicture),
       maxRenderedOptions: 200,
     }),
+    fileIconTheme,
     hoverTooltip(hoverSource(provider, sync), { hideOnChange: true, hoverTime: 400 }),
     documentation,
     signatureHelp(signatureSource(provider, () => settled(sync)), onError),

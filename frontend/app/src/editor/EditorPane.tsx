@@ -91,6 +91,7 @@ import { chooseQuickFix, type QuickFix } from "./QuickFixMenu.tsx";
 import { askInstruction } from "../ai/EditPrompt.tsx";
 import { explainSelection, generateTests, rewrite } from "../ai/edit.ts";
 import { workspace as aiWorkspace } from "../ai/store.ts";
+import { picture } from "../files/fileIcons.ts";
 import { askSafeDelete, type DeleteSubject } from "./SafeDeleteDialog.tsx";
 import { askSignature, type MethodSignature } from "./SignatureDialog.tsx";
 import { askRename } from "./RenameBox.tsx";
@@ -433,6 +434,7 @@ export function EditorPane({
             provider: item.provider,
             data: item.data,
           }),
+        filePicture: (name, folder) => picture(name, folder, false),
         showHierarchy: (kind, items) =>
           showHierarchy(
             kind,
