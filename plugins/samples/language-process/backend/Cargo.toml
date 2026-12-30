@@ -1,0 +1,25 @@
+# In a plugin outside this repository write `git = "https://github.com/devlive-community/devforge",
+# branch = "dev"` in place of each `path`.
+[package]
+name = "toy-language"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+[lib]
+name = "toy_language"
+
+[[bin]]
+name = "toy-language"
+path = "src/main.rs"
+
+[dependencies]
+devforge-base = { path = "../../../../crates/base/devforge-base" }
+devforge-fetched = { path = "../../../../crates/plugin-host/devforge-fetched" }
+devforge-native = { path = "../../../../crates/lang/devforge-native" }
+devforge-process-sdk = { path = "../../../../crates/plugin-host/devforge-process-sdk" }
+serde_json = "1"
+
+[lints]
+workspace = true

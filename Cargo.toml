@@ -10,6 +10,7 @@ members = [
     "plugins/yaml/yaml-*",
     "plugins/json/json-*",
     "plugins/sql/sql-*",
+    "plugins/samples/language-process/backend",
     "xtask",
 ]
 

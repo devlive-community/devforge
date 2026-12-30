@@ -1,0 +1,44 @@
+schema = 1
+
+# A language with code of its own: an SDK each project chooses and the IDE can install, checked
+# before a run. "Toy" stands for your language, `toy` for the program that runs it.
+[plugin]
+id = "org.devlive.devforge.sample.language-process"
+name = "plugin.name"
+version = "0.1.0"
+license = "Apache-2.0"
+runtime = "process"
+entry = "bin/toy-language"
+
+[compatibility]
+platform = ">=0.3.0, <2.0.0"
+
+# Without it the plugin works too, with the `toy` on the PATH.
+[optional-dependencies]
+"org.devlive.devforge.toolchains" = ">=0.1.0, <1.0.0"
+
+[[extensions."org.devlive.devforge.platform.language"]]
+id = "toy"
+product = "Toy"
+extensions = [".toy"]
+lineComments = ["#"]
+strings = ['"']
+dependencyFolders = ["toy_modules"]
+
+# A tab of its own under Settings > Toolchains.
+[[extensions."org.devlive.devforge.toolchains.provider"]]
+id = "toy"
+impl = "sdk"
+kind = "toy"
+product = "Toy"
+files = ["*.toy", "toy.json"]
+
+[[extensions."org.devlive.devforge.platform.runConfigurationType"]]
+id = "program"
+title = "run.program"
+icon = "play"
+impl = "program"
+places = [".toy"]
+produces = true
+sdk = "toy"
+schema = { type = "object", properties = { file = { type = "string", title = "run.file" } } }

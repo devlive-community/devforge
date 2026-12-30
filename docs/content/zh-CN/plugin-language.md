@@ -33,6 +33,11 @@ extensions = [".toy"]
 | `sourceFolders` | 其下级文件夹对应包名的文件夹，如 `src/main/kotlin` 中的 `kotlin`。构建工具没有说明时，新建文件模板的 `$PACKAGE$` 由此得出 |
 | `namedIn` | 会写出该语言全名（`a.b.Order`）的文件后缀，如 `.xml`。重命名时同步修改这些文件 |
 | `importedIn` | 同上，用于先导入全名、再写简单名称的文件，两种写法都会修改 |
+| `artifactsIn` | 同时会写出已发布构件名称的文件名结尾，如 `pom.xml`。与被重命名的包同名的构件保持不变 |
+| `nameFolders` | 其中的文件以全名命名的文件夹，如 `META-INF`。重命名时这些文件一起改名 |
+| `dependencyFolders` | 存放依赖或缓存的文件夹，搜索和索引会跳过 |
+| `outputFolders` | 存放构建结果的文件夹，Git 忽略它们时才跳过 |
+| `generatedFolders` | 构建结果中存放生成源码的文件夹，项目会用到，因此保留 |
 
 ## 用规则运行和测试
 
@@ -123,7 +128,6 @@ impl = "sdk"
 kind = "toy"
 product = "Toy"
 files = ["*.toy", "toy.toml"]
-downloads = false
 ```
 
 `files` 写明该 SDK 对应的项目文件：完整文件名，或星号加后缀。只有包含这些文件的项目才会询问它，其他语言的项目不会受到影响。请务必填写。
@@ -135,15 +139,52 @@ downloads = false
 | `kind` | SDK 的类型：`.devforge/toolchains.toml` 中的表名，也是运行配置类型中 `sdk` 填写的值 |
 | `product` | 用户看到的名称，如 `Python` |
 | `files` | 适用项目中的文件，状态栏也据此判断当前文件所用的 SDK |
-| `downloads` | 不能下载 SDK 时写 `false` |
+| `downloads` | 官方和包管理器都不提供时才写 `false`，这时用户只能自己去找 |
+
+每个提供者在「设置 → 工具链」中自动拥有自己的标签，名称取自 `product`，不需要在其他地方登记。
 
 | 方法 | 参数 | 返回 |
 | --- | --- | --- |
 | `detect` | 无 | `{toolchains: [...]}`，本机已有的 SDK |
 | `requirements` | `{project}` | `{requirements: [{kind, version, recommended?, source: {file, detail}}], own?}`：项目版本文件的要求；`own` 为没有选择时插件自己会使用的版本，用于状态栏 |
 | `verify` | `{dir}` | `{toolchain}`，用户添加的文件夹 |
+| `remoteOptions` | 无 | `{vendors: [{id, name}], versions: [{major, earlyAccess?, support?}]}`：下载窗口中可以选择的发行商和版本 |
+| `listRemote` | `{version?, vendors?}` | `{packages: [{id, vendor, vendorName, version, arch, size?, system?}]}`：符合条件的安装包 |
+| `resolve` | `{id}` | 压缩包返回 `{url, filename, checksum, checksumType?, size?}`，校验值单独发布时用 `checksumUrl` 代替 `checksum`；由包管理器安装时返回 `{run: {program, args, env}}` |
+
+`toolchain` 的格式为 `{kind, vendor?, version, arch, home, source: {type: "detected", how}, executables: {名称: 路径}}`。压缩包必须有 SHA-256 或 SHA-512 校验值，下载主机要写在 `[permissions]` 的 `network` 中。下载或运行之前由 IDE 询问用户，并显示进度和日志；解压后会用 `verify` 确认。
+
+使用 Rust 时，`devforge_native::sdk` 查找并识别程序，`devforge_native::wanted` 读取版本文件，`devforge_fetched::Releases` 和 `Managed` 回答与下载有关的三个方法：
+
+```rust
+fn call_extension(&self, cx: &Cx, implementation: &str, method: &str, args: Value) -> Result<Value> {
+    match (implementation, method) {
+        ("sdk", "detect") => Ok(sdk::answer("toy", &installed(), &describe)),
+        ("sdk", "remoteOptions" | "listRemote" | "resolve") => {
+            PACKAGES.answer(method, &args).unwrap_or(Ok(Value::Null))
+        }
+        // requirements, verify, and the methods of the run configuration type
+        _ => Err(Error::new("plugin.extension.unsupported").with("method", method)),
+    }
+}
+```
 
 启动程序前，用 `bound` 和 `{project, kind}` 询问服务 `devforge:toolchains/registry@1.0.0`，得到项目使用的 SDK。用户的选择保存在项目的 `.devforge/toolchains.toml` 中。
+
+## 完整示例
+
+`plugins/samples/language-process` 是一个包含以上功能的小语言：它有自己的 SDK、启动前检查、程序旁的运行标记以及运行本身（不含着色）。制作自己的插件：
+
+1. 创建带独立进程的插件，会生成 `plugin.toml`、`locales/en.json` 和 Rust 工程 `backend`：
+
+   ```bash
+   cargo run -p devforge-cli -- plugin new ./toy --id com.example.toy --runtime process
+   ```
+
+2. 在 `plugin.toml` 中声明语言具备的功能。每个 `impl` 是自己取的名称，调用插件代码时会传入它。
+3. 在 `call_extension` 中按 `impl` 和方法名返回本页各表列出的内容。行号从 0 开始。
+4. 用户看到的文字都写在 `locales/en.json` 中。错误用 `Error::new("toy.missing")` 表示，它的文字对应键 `error.toy.missing`。
+5. 在 `backend` 中运行 `cargo build --release`，把程序复制到 `entry` 指定的位置，然后[打包试用](#试用)。
 
 ## 补全、跳转与问题
 
@@ -209,7 +250,7 @@ pattern = '^\s*at (?<link>(?<file>[^\s:]+\.toy):(?<line>\d+))'
 - 有测试结果树，并显示失败原因。
 - 使用代码时：启动前检查 SDK；有调试适配器时支持调试。
 
-`plugins/samples/language-demo` 是只用清单实现的语言，`ruby` 插件是带代码的完整示例。[扩展点参考](../extension-points/)列出了全部字段。
+`plugins/samples/language-demo` 是只用清单实现的语言，`plugins/samples/language-process` 是带代码的小示例，`ruby` 插件包含补全和调试在内的全部功能。[扩展点参考](../extension-points/)列出了全部字段。
 
 ## 试用
 

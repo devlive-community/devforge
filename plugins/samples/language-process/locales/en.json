@@ -1,0 +1,7 @@
+{
+  "plugin.name": "Toy language",
+  "run.program": "Toy program",
+  "run.file": "File",
+  "error.toy.missing": "This project has no Toy. Choose or install one in Settings, under Toolchains",
+  "error.toy.not-here": "There is no Toy in {path}"
+}

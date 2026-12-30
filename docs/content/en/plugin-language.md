@@ -33,6 +33,11 @@ The core has no list of languages. What it says or does for one comes from this 
 | `sourceFolders` | Folders below which folders name packages, such as `kotlin` in `src/main/kotlin`. `$PACKAGE$` in templates of new files comes from there when no build tool tells it |
 | `namedIn` | Endings of files that write full names of the language (`a.b.Order`), such as `.xml`. Renaming changes the name there too |
 | `importedIn` | The same for files that import the full name and then write the simple one; both change |
+| `artifactsIn` | Name endings of files that also name published artifacts, such as `pom.xml`. An artifact called like a renamed package stays |
+| `nameFolders` | Folders whose files are called by full names, such as `META-INF`. Renaming renames those files |
+| `dependencyFolders` | Folders of dependencies or caches. Search and the indexes leave them out |
+| `outputFolders` | Folders of build output. They are left out when Git ignores them |
+| `generatedFolders` | Folders in build output with sources the project uses. They are kept |
 
 ## Run and test with rules
 
@@ -123,7 +128,6 @@ impl = "sdk"
 kind = "toy"
 product = "Toy"
 files = ["*.toy", "toy.toml"]
-downloads = false
 ```
 
 `files` names the files of a project the SDK is for: whole names, or an ending after a star. Only projects with one of them are asked about it, so that a project in another language never hears of yours. Always give it.
@@ -135,15 +139,52 @@ downloads = false
 | `kind` | The kind of SDK: the heading in `.devforge/toolchains.toml`, and what `sdk` of a run configuration type names |
 | `product` | The name users see, such as `Python` |
 | `files` | The files of the projects it is for. The status bar goes by them for the open file |
-| `downloads` | `false` when it cannot download SDKs |
+| `downloads` | `false` only when neither its makers nor a package manager offer it: users then have to find it themselves |
+
+Every provider gets a tab of its own in Settings → Toolchains, called by its `product`. Nothing else has to be registered.
 
 | Method | Gets | Answers |
 | --- | --- | --- |
 | `detect` | nothing | `{toolchains: [...]}`, those on this computer |
 | `requirements` | `{project}` | `{requirements: [{kind, version, recommended?, source: {file, detail}}], own?}`: what the project's version files ask for, and in `own` the version your plugin takes by itself when nothing is chosen, for the status bar |
 | `verify` | `{dir}` | `{toolchain}`, for a folder the user adds |
+| `remoteOptions` | nothing | `{vendors: [{id, name}], versions: [{major, earlyAccess?, support?}]}`: what the download window lets one choose from |
+| `listRemote` | `{version?, vendors?}` | `{packages: [{id, vendor, vendorName, version, arch, size?, system?}]}`, those that match |
+| `resolve` | `{id}` | `{url, filename, checksum, checksumType?, size?}` for an archive, with `checksumUrl` in place of `checksum` where its makers publish it apart, or `{run: {program, args, env}}` for a package manager |
+
+A `toolchain` is `{kind, vendor?, version, arch, home, source: {type: "detected", how}, executables: {name: path}}`. An archive needs a SHA-256 or SHA-512 checksum, and its host has to be in `network` under `[permissions]`. The IDE asks the user before it downloads or runs anything, shows the progress and the log, and calls `verify` with what was unpacked.
+
+In Rust, `devforge_native::sdk` finds and describes programs, `devforge_native::wanted` reads version files, and `devforge_fetched::Releases` and `Managed` answer the three methods about downloads:
+
+```rust
+fn call_extension(&self, cx: &Cx, implementation: &str, method: &str, args: Value) -> Result<Value> {
+    match (implementation, method) {
+        ("sdk", "detect") => Ok(sdk::answer("toy", &installed(), &describe)),
+        ("sdk", "remoteOptions" | "listRemote" | "resolve") => {
+            PACKAGES.answer(method, &args).unwrap_or(Ok(Value::Null))
+        }
+        // requirements, verify, and the methods of the run configuration type
+        _ => Err(Error::new("plugin.extension.unsupported").with("method", method)),
+    }
+}
+```
 
 Ask the service `devforge:toolchains/registry@1.0.0` with `bound` and `{project, kind}` which SDK a project uses before you start a program. The choice itself is kept in the project's `.devforge/toolchains.toml`.
+
+## A whole example
+
+`plugins/samples/language-process` is a small language with all of this: colors aside, it has its SDK, the check before a run, a mark beside each program and the run itself. To make your own:
+
+1. Create the plugin with a process of its own. This writes `plugin.toml`, `locales/en.json` and the Rust project `backend`:
+
+   ```bash
+   cargo run -p devforge-cli -- plugin new ./toy --id com.example.toy --runtime process
+   ```
+
+2. Declare in `plugin.toml` what the language has. Each `impl` is a name you choose; your code is called with it.
+3. Answer in `call_extension`, by `impl` and method, as the tables on this page say. Lines count from 0.
+4. Put every text users see in `locales/en.json`. An error is `Error::new("toy.missing")`, and its text has the key `error.toy.missing`.
+5. Run `cargo build --release` in `backend`, copy the program to the place `entry` names, and [pack and try it](#try-it).
 
 ## Completion, navigation, and problems
 
@@ -209,7 +250,7 @@ pattern = '^\s*at (?<link>(?<file>[^\s:]+\.toy):(?<line>\d+))'
 - The tree of test results, with the reason of a failure.
 - With code: a check of the SDK before anything starts, and debugging if there is a debug adapter.
 
-`plugins/samples/language-demo` is a language made with a manifest alone. The `ruby` plugin is a complete one with code. The [extension point reference](../extension-points/) lists every field.
+`plugins/samples/language-demo` is a language made with a manifest alone, `plugins/samples/language-process` a small one with code. The `ruby` plugin has everything, completion and debugging too. The [extension point reference](../extension-points/) lists every field.
 
 ## Try it
 
