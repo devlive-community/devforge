@@ -1,7 +1,7 @@
 use devforge_base::Error;
 use rusqlite::params;
 
-use super::{Migration, Store, sql_error};
+use super::{Migration, Store, open_database, sql_error};
 
 const NOTES: &[Migration] = &[
     Migration {
@@ -130,4 +130,63 @@ fn persists_to_disk_with_wal() {
         })
         .expect("pragma");
     assert_eq!(mode, "wal");
+}
+
+/// What eight do at the same time with a new database, many times over.
+fn together(work: impl Fn(&std::path::Path) + Sync) {
+    for _ in 0..25 {
+        let folder = tempfile::tempdir().expect("folder");
+        let path = folder.path().join("new.db");
+        let start = std::sync::Barrier::new(8);
+        std::thread::scope(|scope| {
+            for _ in 0..8 {
+                scope.spawn(|| {
+                    start.wait();
+                    work(&path);
+                });
+            }
+        });
+    }
+}
+
+#[test]
+fn many_may_open_a_new_database_at_once() {
+    together(|path| {
+        let connection = open_database(path, |setup| {
+            setup.execute_batch("CREATE TABLE IF NOT EXISTS notes (body TEXT NOT NULL);")?;
+            let known = setup
+                .prepare("SELECT 1 FROM pragma_table_info('notes') WHERE name = 'pinned'")?
+                .exists([])?;
+            if known {
+                return Ok(());
+            }
+            setup.execute_batch("ALTER TABLE notes ADD COLUMN pinned INTEGER;")
+        })
+        .expect("opens");
+        connection
+            .execute("INSERT INTO notes (body, pinned) VALUES ('a', 1)", [])
+            .expect("writes");
+    });
+}
+
+#[test]
+fn many_may_migrate_a_new_store_at_once() {
+    together(|path| {
+        let store = Store::open(path).expect("opens");
+        store.migrate("notes", NOTES).expect("migrates");
+    });
+}
+
+#[test]
+fn a_setup_that_fails_leaves_nothing() {
+    let folder = tempfile::tempdir().expect("folder");
+    let path = folder.path().join("a.db");
+    let failed = open_database(&path, |setup| {
+        setup.execute_batch("CREATE TABLE notes (body TEXT); nonsense;")
+    });
+    assert!(failed.is_err());
+    open_database(&path, |setup| {
+        setup.execute_batch("CREATE TABLE notes (body TEXT);")
+    })
+    .expect("the table is not there");
 }

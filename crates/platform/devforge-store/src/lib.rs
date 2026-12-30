@@ -7,9 +7,12 @@
 
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard};
+use std::time::{Duration, Instant};
 
 pub use rusqlite;
-use rusqlite::{Connection, OptionalExtension, Transaction, params};
+use rusqlite::{
+    Connection, ErrorCode, OptionalExtension, Transaction, TransactionBehavior, params,
+};
 
 use devforge_base::{Error, Result};
 
@@ -24,6 +27,44 @@ pub struct Migration {
 #[derive(Debug)]
 pub struct Store {
     connection: Mutex<Connection>,
+}
+
+/// How long one waits for others that use the same database.
+const PATIENCE: Duration = Duration::from_secs(5);
+
+/// Opens (creating if needed) the database file `path` in WAL mode and lets `setup` make its
+/// tables, in one transaction. Several may do so at the same time, in one process or in many:
+/// `setup` has to find out itself what is there already.
+pub fn open_database(
+    path: &Path,
+    setup: impl FnOnce(&Connection) -> rusqlite::Result<()>,
+) -> rusqlite::Result<Connection> {
+    let mut connection = Connection::open(path)?;
+    connection.busy_timeout(PATIENCE)?;
+    use_wal(&connection)?;
+    let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    setup(&transaction)?;
+    transaction.commit()?;
+    Ok(connection)
+}
+
+/// Changing the mode of a new database needs it alone, and SQLite answers "locked" at once
+/// where waiting could never end for two that both read already. Trying again does end.
+fn use_wal(connection: &Connection) -> rusqlite::Result<()> {
+    let until = Instant::now() + PATIENCE;
+    loop {
+        match connection.pragma_update(None, "journal_mode", "WAL") {
+            Err(error)
+                if matches!(
+                    error.sqlite_error_code(),
+                    Some(ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked)
+                ) && Instant::now() < until =>
+            {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            done => return done,
+        }
+    }
 }
 
 /// Maps a SQLite error to `store.failed`, keeping the message for diagnostics.
@@ -56,19 +97,17 @@ impl Store {
     }
 
     fn configure(connection: Connection, wal: bool) -> Result<Self> {
+        connection
+            .busy_timeout(PATIENCE)
+            .map_err(|err| sql_error(&err))?;
         if wal {
-            connection
-                .pragma_update(None, "journal_mode", "WAL")
-                .map_err(|err| sql_error(&err))?;
+            use_wal(&connection).map_err(|err| sql_error(&err))?;
             connection
                 .pragma_update(None, "synchronous", "NORMAL")
                 .map_err(|err| sql_error(&err))?;
         }
         connection
             .pragma_update(None, "foreign_keys", "ON")
-            .map_err(|err| sql_error(&err))?;
-        connection
-            .busy_timeout(std::time::Duration::from_secs(5))
             .map_err(|err| sql_error(&err))?;
         connection
             .execute_batch(
@@ -153,9 +192,12 @@ impl Store {
     }
 
     /// Runs `work` in a transaction that commits when it returns `Ok` and rolls back otherwise.
+    /// It may write from its start: one that only read until then is refused once another wrote.
     pub fn transaction<T>(&self, work: impl FnOnce(&Transaction<'_>) -> Result<T>) -> Result<T> {
         let mut connection = self.lock();
-        let tx = connection.transaction().map_err(|err| sql_error(&err))?;
+        let tx = connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|err| sql_error(&err))?;
         let value = work(&tx)?;
         tx.commit().map_err(|err| sql_error(&err))?;
         Ok(value)
