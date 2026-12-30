@@ -1333,6 +1333,31 @@ platform = ">=0.1.0"
 }
 
 #[test]
+fn a_server_gives_the_outline_of_its_file() {
+    let f = fixture();
+    let file = f.dir.path().join("a.txt");
+    std::fs::write(&file, "one é\n\ntwo\n").expect("write");
+    let info = f.documents.open(WINDOW, &file).expect("open");
+    ready(&f.servers, info.id);
+    assert_eq!(f.servers.info(info.id)["outline"], json!(true));
+    let outline = f.servers.outline(info.id, info.version).expect("outline");
+    let shown: Vec<_> = outline
+        .iter()
+        .map(|i| (i.name.as_str(), i.kind, i.from, i.to))
+        .collect();
+    assert_eq!(
+        shown,
+        [("one", "function", 0, 5), ("two", "function", 7, 10)]
+    );
+    // Of another version than the servers know there is none.
+    let error = f
+        .servers
+        .outline(info.id, info.version + 1)
+        .expect_err("outdated");
+    assert_eq!(error.code().to_string(), "language.outdated");
+}
+
+#[test]
 fn renames_come_from_a_server_or_a_service_as_change_sets() {
     let f = fixture();
     let file = f.dir.path().join("a.txt");

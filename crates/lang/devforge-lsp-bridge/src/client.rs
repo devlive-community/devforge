@@ -166,6 +166,7 @@ pub fn client_capabilities() -> Value {
                 "contextSupport": true,
             },
             "inlayHint": {},
+            "documentSymbol": { "hierarchicalDocumentSymbolSupport": true },
             "definition": { "linkSupport": true },
             "implementation": { "linkSupport": true },
             "typeDefinition": { "linkSupport": true },

@@ -4,8 +4,8 @@ use serde_json::json;
 
 use super::{
     call_items, completion_params, completions, diagnostics, hierarchy_items, hover,
-    inlay_hint_params, inlay_hints, markdown, plain_snippet, signature_help, signature_help_params,
-    signature_triggers, symbol_kind, targets, trigger_characters,
+    inlay_hint_params, inlay_hints, markdown, outline, plain_snippet, signature_help,
+    signature_help_params, signature_triggers, symbol_kind, targets, trigger_characters,
 };
 use crate::sync::SyncedDocument;
 
@@ -289,4 +289,53 @@ fn workspace_edits_read_document_changes_or_changes() {
             },
         ]
     );
+}
+
+#[test]
+fn an_outline_keeps_the_nesting_of_document_symbols() {
+    // "é" is one unit of UTF-16 and two bytes.
+    let doc = document("// é\nclass A:\n  def b(self): 1\nx = 1\n");
+    let items = outline(
+        &doc,
+        &json!([
+            { "name": "x", "kind": 13, "range": range(3, 0, 3, 5), "selectionRange": range(3, 0, 3, 1) },
+            { "name": "A", "kind": 5, "range": range(0, 0, 2, 16), "selectionRange": range(1, 6, 1, 7),
+              "children": [{ "name": "b", "detail": "(self)\n ", "kind": 6,
+                "range": range(2, 2, 2, 16), "selectionRange": range(2, 6, 2, 7) }] },
+            { "name": " ", "kind": 13, "range": range(3, 0, 3, 5), "selectionRange": range(3, 0, 3, 1) },
+        ]),
+    );
+    let names: Vec<&str> = items.iter().map(|i| i.name.as_str()).collect();
+    assert_eq!(
+        names,
+        ["A", "x"],
+        "in the order of the text, without the nameless"
+    );
+    assert_eq!((items[0].from, items[0].at, items[0].to), (0, 11, 30));
+    let method = &items[0].children[0];
+    assert_eq!((method.kind, method.at), ("method", 20));
+    assert_eq!(method.detail.as_deref(), Some("(self)"));
+    assert!(outline(&doc, &json!(null)).is_empty());
+}
+
+#[test]
+fn an_outline_of_flat_symbols_nests_them_by_their_ranges() {
+    let doc = document("a {\n b {\n  c\n }\n d\n}\ne\n");
+    let at = |l1, c1, l2, c2| json!({ "uri": "file:///p/a.rs", "range": range(l1, c1, l2, c2) });
+    let items = outline(
+        &doc,
+        &json!([
+            { "name": "c", "kind": 13, "location": at(2, 2, 2, 3) },
+            { "name": "e", "kind": 13, "location": at(6, 0, 6, 1) },
+            { "name": "d", "kind": 13, "location": at(4, 1, 4, 2) },
+            { "name": "a", "kind": 5, "location": at(0, 0, 5, 1) },
+            { "name": "b", "kind": 6, "location": at(1, 1, 3, 2) },
+        ]),
+    );
+    let shown = |items: &[super::OutlineItem]| -> Vec<String> {
+        items.iter().map(|i| i.name.clone()).collect()
+    };
+    assert_eq!(shown(&items), ["a", "e"]);
+    assert_eq!(shown(&items[0].children), ["b", "d"]);
+    assert_eq!(shown(&items[0].children[0].children), ["c"]);
 }

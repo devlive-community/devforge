@@ -148,6 +148,7 @@ fn main() {
                     "textDocumentSync": { "openClose": true, "change": 2, "save": true },
                     "completionProvider": { "triggerCharacters": ["."] },
                     "hoverProvider": true,
+                    "documentSymbolProvider": true,
                     "definitionProvider": true,
                     "implementationProvider": true,
                     "renameProvider": { "prepareProvider": true },
@@ -230,6 +231,23 @@ fn main() {
                 respond(&id.unwrap_or_default(), answer);
             }
             // Every later use of the word.
+            // Every line that begins a word is a function of that name.
+            "textDocument/documentSymbol" => {
+                let uri = params["textDocument"]["uri"].as_str().unwrap_or_default();
+                let symbols: Vec<Value> = documents
+                    .get(uri)
+                    .into_iter()
+                    .flat_map(|text| text.lines().enumerate())
+                    .filter_map(|(line, text)| {
+                        let name = text.split_whitespace().next()?;
+                        let end = text.encode_utf16().count();
+                        let range = json!({ "start": { "line": line, "character": 0 },
+                            "end": { "line": line, "character": end } });
+                        Some(json!({ "name": name, "kind": 12, "range": range, "selectionRange": range }))
+                    })
+                    .collect();
+                respond(&id.unwrap_or_default(), json!(symbols));
+            }
             "textDocument/implementation" => {
                 let uri = params["textDocument"]["uri"].as_str().unwrap_or_default();
                 let text = documents.get(uri).cloned().unwrap_or_default();

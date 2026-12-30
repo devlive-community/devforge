@@ -55,7 +55,9 @@
 //! `supertypes` or `subtypes` of a type, `incoming` (callers) or `outgoing` (callees) calls.
 //! `language/signatureHelp` (`{id, version, offset, trigger?}`) answers `{version, help}`, the
 //! parameters of the call at `offset`; `language/inlayHints` (`{id, version, from, to}`)
-//! answers `{version, hints}`, the hints of that range. Offsets are in UTF-16
+//! answers `{version, hints}`, the hints of that range; `language/outline` (`{id, version}`)
+//! answers `{version, outline}`, what the file declares, for one whose plugin gives no outline
+//! with its structure. Offsets are in UTF-16
 //! of the document at `version`; sessions hear `language/changed` (`{id}`) when what a
 //! document's servers can do changes.
 
@@ -106,6 +108,8 @@ const START_TIMEOUT: Duration = Duration::from_secs(180);
 const COMPLETION_TIMEOUT: Duration = Duration::from_secs(10);
 const HOVER_TIMEOUT: Duration = Duration::from_secs(5);
 const DEFINITION_TIMEOUT: Duration = Duration::from_secs(10);
+/// An outline is asked for as soon as a server runs, which may read the project first.
+const OUTLINE_TIMEOUT: Duration = Duration::from_secs(30);
 /// The hierarchies of types and of calls.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -1657,6 +1661,7 @@ impl LanguageServers {
             "signatureHelp": !signatures.is_empty(),
             "signatureTriggers": signature_triggers,
             "inlayHints": !routed("inlayHintProvider", "inlayHints").is_empty(),
+            "outline": !routed("documentSymbolProvider", "outline").is_empty(),
             "triggerCharacters": triggers,
         })
     }
@@ -1875,6 +1880,32 @@ impl LanguageServers {
             },
         )?;
         to_value(&found.flatten())
+    }
+
+    /// What document `id` declares, as its servers say.
+    pub fn outline(&self, id: DocumentId, version: u64) -> Result<Vec<features::OutlineItem>> {
+        let routed = self.routed(id, Some(version), Some("documentSymbolProvider"), "outline")?;
+        let found = self.ask(
+            routed,
+            "outline",
+            Arc::new(|answerer: &Answerer| match answerer {
+                Answerer::Server(running, document) => {
+                    let answer = running.server.request(
+                        "textDocument/documentSymbol",
+                        features::outline_params(document),
+                        OUTLINE_TIMEOUT,
+                    )?;
+                    Ok(features::outline(document, &answer))
+                }
+                // Plugins' code gives outlines with the structure.
+                Answerer::Code(..) => Ok(Vec::new()),
+            }),
+            |found: &Vec<features::OutlineItem>| found.is_empty(),
+            |found: &Vec<features::OutlineItem>| {
+                json!(found.iter().take(50).map(|i| &i.name).collect::<Vec<_>>())
+            },
+        )?;
+        Ok(found.unwrap_or_default())
     }
 
     /// The inlay hints of the UTF-16 range `from..to`: `[{offset, label, kind, padLeft,
@@ -2987,6 +3018,12 @@ impl LanguageServers {
             Ok(json!({ "version": params.version, "hints": hints }))
         })?;
         let this = Arc::clone(self);
+        router.request("language/outline", move |params, _context| {
+            let params: VersionParams = from_value(params)?;
+            let outline = this.outline(params.id, params.version)?;
+            Ok(json!({ "version": params.version, "outline": outline }))
+        })?;
+        let this = Arc::clone(self);
         router.request("language/definition", move |params, _context| {
             let params: AtParams = from_value(params)?;
             this.definition(params.id, params.version, params.offset)
@@ -3383,6 +3420,12 @@ struct AtParams {
 }
 
 /// A range of a document, in UTF-16.
+#[derive(Debug, Deserialize)]
+struct VersionParams {
+    id: DocumentId,
+    version: u64,
+}
+
 #[derive(Debug, Deserialize)]
 struct RangeParams {
     id: DocumentId,

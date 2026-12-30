@@ -627,6 +627,110 @@ pub fn symbol_kind(kind: &Value) -> &'static str {
         .unwrap_or("object")
 }
 
+/// `textDocument/documentSymbol`'s params.
+pub fn outline_params(document: &SyncedDocument) -> Value {
+    json!({ "textDocument": { "uri": document.uri() } })
+}
+
+/// Something a file declares, with what is in it, in UTF-16 offsets.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OutlineItem {
+    pub name: String,
+    pub detail: Option<String>,
+    /// A symbol kind by name: `class`, `interface`, `method`…
+    pub kind: &'static str,
+    pub from: usize,
+    pub to: usize,
+    /// Where its name is, which may come after comments and annotations.
+    pub at: usize,
+    pub children: Vec<OutlineItem>,
+}
+
+/// The outline a `documentSymbol` answer gives, in the order of the text: `DocumentSymbol[]`
+/// as they nest, `SymbolInformation[]` nested by their ranges.
+pub fn outline(document: &SyncedDocument, answer: &Value) -> Vec<OutlineItem> {
+    let Some(symbols) = answer.as_array() else {
+        return Vec::new();
+    };
+    if symbols
+        .iter()
+        .any(|symbol| symbol.get("location").is_some())
+    {
+        let flat = symbols
+            .iter()
+            .filter_map(|symbol| outline_item(document, symbol, &symbol["location"]["range"]))
+            .collect();
+        return nested(flat);
+    }
+    outline_level(document, symbols)
+}
+
+fn outline_level(document: &SyncedDocument, symbols: &[Value]) -> Vec<OutlineItem> {
+    let mut level: Vec<OutlineItem> = symbols
+        .iter()
+        .filter_map(|symbol| outline_item(document, symbol, &symbol["range"]))
+        .collect();
+    level.sort_by_key(|item| item.from);
+    level
+}
+
+fn outline_item(document: &SyncedDocument, symbol: &Value, range: &Value) -> Option<OutlineItem> {
+    let one_line = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let name = one_line(symbol["name"].as_str()?);
+    if name.is_empty() {
+        return None;
+    }
+    let (from, to) = document
+        .lines()
+        .offsets(serde_json::from_value(range.clone()).ok()?);
+    let at = serde_json::from_value(symbol["selectionRange"].clone())
+        .map_or(from, |range| document.lines().offsets(range).0);
+    Some(OutlineItem {
+        name,
+        detail: symbol["detail"]
+            .as_str()
+            .map(one_line)
+            .filter(|detail| !detail.is_empty()),
+        kind: symbol_kind(&symbol["kind"]),
+        from,
+        to,
+        at: at.clamp(from, to.max(from)),
+        children: symbol["children"]
+            .as_array()
+            .map(|children| outline_level(document, children))
+            .unwrap_or_default(),
+    })
+}
+
+/// `items` with each inside the smallest other whose range holds its own.
+fn nested(mut items: Vec<OutlineItem>) -> Vec<OutlineItem> {
+    // Whatever holds another comes before it.
+    items.sort_by_key(|item| (item.from, std::cmp::Reverse(item.to)));
+    let mut top: Vec<OutlineItem> = Vec::new();
+    let mut open: Vec<OutlineItem> = Vec::new();
+    let close = |open: &mut Vec<OutlineItem>, top: &mut Vec<OutlineItem>| {
+        if let Some(done) = open.pop() {
+            open.last_mut()
+                .map_or(top, |parent| &mut parent.children)
+                .push(done);
+        }
+    };
+    for item in items {
+        while open
+            .last()
+            .is_some_and(|parent| item.to > parent.to || item.from >= parent.to)
+        {
+            close(&mut open, &mut top);
+        }
+        open.push(item);
+    }
+    while !open.is_empty() {
+        close(&mut open, &mut top);
+    }
+    top
+}
+
 /// A `TypeHierarchyItem` or `CallHierarchyItem` of a server, `provider` its name.
 fn hierarchy_item(item: &Value, provider: &str) -> Option<HierarchyItem> {
     let target = item["uri"]
