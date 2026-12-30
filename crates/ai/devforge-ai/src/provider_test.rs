@@ -340,3 +340,58 @@ fn fill_in_the_middle_is_retried_and_refused_for_models_without_it() {
         "declared first, listed ones not repeated"
     );
 }
+
+/// Answers the vectors it is given, one lot after the other.
+struct Embedder(Mutex<Vec<Result<Vec<Vec<f32>>>>>);
+
+impl Backend for Embedder {
+    fn stream(
+        &self,
+        _: &ProviderDef,
+        _: &str,
+        _: &Request,
+        _: &CancellationToken,
+        _: &mut dyn FnMut(Delta),
+    ) -> Result<()> {
+        Ok(())
+    }
+
+    fn embed(
+        &self,
+        _: &ProviderDef,
+        _: &str,
+        _: &[String],
+        _: &CancellationToken,
+    ) -> Result<crate::model::Embeddings> {
+        let vectors = self.0.lock().expect("answers").remove(0)?;
+        Ok(crate::model::Embeddings { vectors, tokens: 3 })
+    }
+}
+
+#[test]
+fn vectors_are_retried_and_have_to_fit_the_texts() {
+    let ai = Ai::new(Arc::new(Embedder(Mutex::new(vec![
+        Err(Error::new("ai.overloaded")),
+        Ok(vec![vec![1.0, 2.0], vec![3.0, 4.0]]),
+        Ok(vec![vec![1.0, 2.0]]),
+        Ok(vec![vec![1.0, 2.0], vec![3.0]]),
+    ]))))
+    .with_retry(RetryPolicy {
+        attempts: 2,
+        base: Duration::from_millis(1),
+        max: Duration::from_millis(5),
+    });
+    ai.add(provider(true));
+    let texts = ["a".to_string(), "b".to_string()];
+    let token = CancellationToken::new();
+    let mut listed = route();
+    let refused = ai.embed(&listed, &texts, &token).expect_err("m1 cannot");
+    assert_eq!(refused.code(), "ai.embedding-unsupported");
+    listed.model = "vectors".into();
+    let made = ai.embed(&listed, &texts, &token).expect("vectors");
+    assert_eq!((made.vectors.len(), made.tokens), (2, 3));
+    for _ in 0..2 {
+        let odd = ai.embed(&listed, &texts, &token).expect_err("odd");
+        assert_eq!(odd.code(), "ai.stream-invalid");
+    }
+}

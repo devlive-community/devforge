@@ -7,8 +7,8 @@ use devforge_process_sdk::{SendRequest, Sent, StreamEnd, StreamPart, StreamReque
 use serde_json::{Value, json};
 
 use super::{
-    CUSTOM_FIM, CUSTOM_URL, CompatiblePlugin, Env, FimArgs, LOCAL_URL, STEPFUN_BILLING, StreamArgs,
-    accounts, answer, endpoint, fim, host_of,
+    CUSTOM_FIM, CUSTOM_URL, CompatiblePlugin, EMBEDDINGS_URL, EmbedArgs, Env, FimArgs, LOCAL_URL,
+    STEPFUN_BILLING, StreamArgs, accounts, answer, embed, endpoint, fim, host_of,
 };
 
 /// A request as sent: its address, body and headers.
@@ -380,4 +380,40 @@ fn the_step_plan_is_used_at_its_own_address_with_the_same_key() {
     let custom = endpoint(&fake, "custom").expect("custom");
     assert_eq!(custom.base, "https://api.stepfun.com/step_plan/v1");
     assert_eq!(custom.key.as_deref(), Some("k-step"));
+}
+
+#[test]
+fn vectors_come_from_an_address_of_their_own_in_the_order_of_the_texts() {
+    let mut fake = local();
+    let args = EmbedArgs {
+        model: "bge-m3".into(),
+        texts: vec!["a".into(), "b".into()],
+    };
+    assert_eq!(
+        endpoint(&fake, "embeddings")
+            .expect_err("no address")
+            .code(),
+        "ai.not-configured"
+    );
+    fake.settings
+        .insert(EMBEDDINGS_URL.into(), json!("https://vectors.example/v1/"));
+    fake.body = json!({
+        "data": [
+            { "index": 1, "embedding": [3.0] },
+            { "index": 0, "embedding": [1.0] }
+        ],
+        "usage": { "total_tokens": 5 }
+    })
+    .to_string();
+    let service = endpoint(&fake, "embeddings").expect("endpoint");
+    assert_eq!(service.base, "https://vectors.example/v1");
+    assert_eq!(
+        embed(&fake, &service, &args).expect("vectors"),
+        json!({ "vectors": [[1.0], [3.0]], "tokens": 5 })
+    );
+    fake.body = json!({ "data": [{ "index": 0 }] }).to_string();
+    assert_eq!(
+        embed(&fake, &service, &args).expect_err("none").code(),
+        "ai.stream-invalid"
+    );
 }

@@ -11,7 +11,7 @@
 //!
 //! Errors are codes: `ai.not-configured` (`role`), `ai.provider-unknown` (`provider`),
 //! `ai.model-unknown` (`provider`, `model`), `ai.tool-input-invalid` (`tool`, `reason`),
-//! `ai.stream-invalid` (`reason`), `ai.fim-unsupported` (`provider`, `model`), and the
+//! `ai.stream-invalid` (`reason`), `ai.fim-unsupported` and `ai.embedding-unsupported` (`provider`, `model`), and the
 //! providers' own (`ai.unauthorized`,
 //! `ai.rate-limited` with `retryAfterMs`, `ai.overloaded`, `ai.provider-unavailable`, …).
 
@@ -21,6 +21,7 @@ pub mod context;
 pub mod ignore;
 pub mod model;
 pub mod on_demand;
+pub mod pieces;
 pub mod policy;
 pub mod provider;
 pub mod redact;
@@ -35,11 +36,12 @@ pub use context::{
 };
 pub use ignore::Ignore;
 pub use model::{
-    Accumulator, Block, Delta, Effort, FimRequest, Message, Options, Picture, Request, Response,
-    Role, StopReason, SystemPart, ToolDef, Usage,
+    Accumulator, Block, Delta, Effort, Embeddings, FimRequest, Message, Options, Picture, Request,
+    Response, Role, StopReason, SystemPart, ToolDef, Usage,
 };
 pub use policy::{AgentMode, Confinement, Layer, Policy, Sandbox, Source};
 pub use provider::{
-    Ai, AiRole, Backend, Capability, ModelInfo, ProviderDef, RetryPolicy, Route, retriable,
+    Ai, AiRole, Backend, Capability, ModelInfo, ProviderDef, RetryPolicy, Route,
+    embedding_unsupported, retriable,
 };
-pub use redact::{Redactions, redact, redact_fim, redact_request};
+pub use redact::{Redactions, redact, redact_fim, redact_request, redact_texts};

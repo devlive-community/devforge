@@ -193,6 +193,17 @@ pub struct FimRequest {
     pub stop: Vec<String>,
 }
 
+/// What an embedding model answers: a vector for each text, in their order. The closer the
+/// directions of two, the closer what they say.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Embeddings {
+    pub vectors: Vec<Vec<f32>>,
+    /// The tokens read, where the service says.
+    #[serde(default)]
+    pub tokens: u64,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum StopReason {

@@ -71,6 +71,13 @@ title = "provider.custom"
 impl = "provider"
 dynamicModels = true
 
+# A service for vectors only, beside the one that answers: many that chat have none.
+[[extensions."org.devlive.devforge.platform.aiProvider"]]
+id = "embeddings"
+title = "provider.embeddings"
+impl = "provider"
+dynamicModels = true
+
 [[extensions."org.devlive.devforge.platform.account"]]
 id = "openai"
 title = "provider.openai"
@@ -148,6 +155,13 @@ default = false
 title = "settings.customFim"
 description = "settings.customFim.hint"
 
+[[settings.properties]]
+key = "embeddingsUrl"
+type = "string"
+default = ""
+title = "settings.embeddingsUrl"
+description = "settings.embeddingsUrl.hint"
+
 [permissions]
-network = ["api.openai.com", "api.deepseek.com", "dashscope.aliyuncs.com", "api.moonshot.cn", "open.bigmodel.cn", "api.stepfun.com", "@settings:ai-openai-compatible.localUrl", "@settings:ai-openai-compatible.customUrl"]
+network = ["api.openai.com", "api.deepseek.com", "dashscope.aliyuncs.com", "api.moonshot.cn", "open.bigmodel.cn", "api.stepfun.com", "@settings:ai-openai-compatible.localUrl", "@settings:ai-openai-compatible.customUrl", "@settings:ai-openai-compatible.embeddingsUrl"]
 secrets = ["own"]

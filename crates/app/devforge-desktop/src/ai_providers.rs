@@ -29,7 +29,9 @@
 //! stops the answer the plugin gets the event [`CANCEL_EVENT`] (`{stream}`) and should end the
 //! call soon. With `dynamicModels`, the code's `models` method answers `[ModelInfo]`. A model
 //! with the `fim` capability fills in the middle through the code's `fim` method (`{model,
-//! request: {prefix, suffix, maxTokens, stop}}` → `{text}`).
+//! request: {prefix, suffix, maxTokens, stop}}` → `{text}`). A model that turns texts into
+//! vectors does so through the code's `embed` method (`{model, texts}` → `{vectors, tokens?}`,
+//! a vector for each text in their order).
 //!
 //! The page lists providers with `ai/providers`, and a provider's models with `ai/models`
 //! (`{provider}`).
@@ -40,7 +42,10 @@ use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::Duration;
 
-use devforge_ai::{Ai, Backend, Delta, FimRequest, ModelInfo, ProviderDef, Request};
+use devforge_ai::{
+    Ai, Backend, Delta, Embeddings, FimRequest, ModelInfo, ProviderDef, Request,
+    embedding_unsupported,
+};
 use devforge_base::{CancellationToken, Error, PluginId, Result};
 use devforge_plugin_manifest::Manifest;
 use devforge_protocol::Router;
@@ -61,6 +66,8 @@ const STREAM: &str = "stream";
 const ANSWER_TIMEOUT: Duration = Duration::from_secs(60 * 60);
 /// How long a provider may take to end after it was told to stop.
 const STOP_GRACE: Duration = Duration::from_secs(10);
+/// The longest it may take to turn one lot of texts into vectors, also on this computer.
+const EMBED_TIMEOUT: Duration = Duration::from_secs(120);
 /// The longest a fill-in-the-middle answer may take.
 const FIM_TIMEOUT: Duration = Duration::from_secs(30);
 /// The longest listing a provider's models may take.
@@ -286,6 +293,32 @@ impl Backend for PluginBackend {
             .as_str()
             .map(str::to_string)
             .ok_or_else(|| Error::new("ai.stream-invalid").with("reason", "no text"))
+    }
+
+    fn embed(
+        &self,
+        provider: &ProviderDef,
+        model: &str,
+        texts: &[String],
+        token: &CancellationToken,
+    ) -> Result<Embeddings> {
+        token.check()?;
+        let answer = self
+            .plugins()?
+            .call_code_within(
+                &provider.plugin,
+                &provider.implementation,
+                "embed",
+                &json!({ "provider": local_id(provider), "model": model, "texts": texts }),
+                EMBED_TIMEOUT,
+            )
+            .map_err(|error| match error.code() {
+                "plugin.extension.unsupported" => embedding_unsupported(&provider.id, model),
+                _ => error,
+            })?;
+        token.check()?;
+        serde_json::from_value(answer)
+            .map_err(|e| Error::new("ai.stream-invalid").with("reason", e.to_string()))
     }
 
     fn models(&self, provider: &ProviderDef) -> Result<Vec<ModelInfo>> {

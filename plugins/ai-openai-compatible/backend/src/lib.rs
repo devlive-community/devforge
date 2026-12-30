@@ -26,6 +26,7 @@ use crate::wire::{Dialect, Reader};
 pub const LOCAL_URL: &str = "ai-openai-compatible.localUrl";
 pub const CUSTOM_URL: &str = "ai-openai-compatible.customUrl";
 pub const CUSTOM_FIM: &str = "ai-openai-compatible.customFim";
+pub const EMBEDDINGS_URL: &str = "ai-openai-compatible.embeddingsUrl";
 pub const STEPFUN_BILLING: &str = "ai-openai-compatible.stepfunBilling";
 /// Where the Step Plan is used: what it includes does not count at the usual address.
 const STEP_PLAN: &str = "https://api.stepfun.com/step_plan/v1";
@@ -49,7 +50,7 @@ pub struct Service {
     pub key_page: Option<&'static str>,
 }
 
-pub const SERVICES: [Service; 8] = [
+pub const SERVICES: [Service; 9] = [
     Service {
         id: "openai",
         base: "https://api.openai.com/v1",
@@ -108,6 +109,14 @@ pub const SERVICES: [Service; 8] = [
     },
     Service {
         id: "custom",
+        base: "",
+        fim: None,
+        keyless: true,
+        dialect: Dialect { openai: false },
+        key_page: None,
+    },
+    Service {
+        id: "embeddings",
         base: "",
         fim: None,
         keyless: true,
@@ -210,6 +219,7 @@ fn base_of(env: &dyn Env, service: &Service) -> Option<String> {
     match service.id {
         "local" => text_setting(env, LOCAL_URL),
         "custom" => text_setting(env, CUSTOM_URL),
+        "embeddings" => text_setting(env, EMBEDDINGS_URL),
         "stepfun" if text_setting(env, STEPFUN_BILLING).as_deref() == Some("plan") => {
             Some(STEP_PLAN.to_string())
         }
@@ -278,6 +288,13 @@ pub struct StreamArgs {
 pub struct FimArgs {
     pub model: String,
     pub request: FimRequest,
+}
+
+/// What the core sends to turn texts into vectors.
+#[derive(Debug, Deserialize)]
+pub struct EmbedArgs {
+    pub model: String,
+    pub texts: Vec<String>,
 }
 
 /// Streams the answer at `endpoint` to `args`, handing `emit` the deltas of each chunk, until it
@@ -398,6 +415,18 @@ pub fn models(env: &dyn Env, endpoint: &Endpoint) -> Result<Value> {
     )?;
     serde_json::to_value(wire::models(&answer, endpoint.fim.is_some()))
         .map_err(|e| Error::new("ai.stream-invalid").with("reason", e.to_string()))
+}
+
+/// The vectors the endpoint makes of the texts of `args`.
+pub fn embed(env: &dyn Env, endpoint: &Endpoint, args: &EmbedArgs) -> Result<Value> {
+    let answer = send(
+        env,
+        endpoint,
+        "POST",
+        format!("{}/embeddings", endpoint.base),
+        Some(json!({ "model": args.model, "input": args.texts, "encoding_format": "float" })),
+    )?;
+    wire::embeddings(&answer)
 }
 
 /// What the endpoint fills in for `args`. Errors: `ai.fim-unsupported` where it has no
@@ -566,6 +595,10 @@ impl CompatiblePlugin {
                 outcome
             }
             "models" => models(env, &endpoint(env, &id)?),
+            "embed" => {
+                let args: EmbedArgs = serde_json::from_value(args).map_err(invalid)?;
+                embed(env, &endpoint(env, &id)?, &args)
+            }
             "fim" => {
                 let args: FimArgs = serde_json::from_value(args).map_err(invalid)?;
                 fim(env, &endpoint(env, &id)?, &args)

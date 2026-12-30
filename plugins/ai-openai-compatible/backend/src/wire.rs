@@ -7,7 +7,7 @@ use devforge_ai::{
     Block, Capability, Delta, Effort, FimRequest, Message, ModelInfo, Request, Role, StopReason,
     Usage,
 };
-use devforge_base::Error;
+use devforge_base::{Error, Result};
 use serde_json::{Map, Value, json};
 
 /// What a service speaks beyond the common protocol.
@@ -346,6 +346,37 @@ pub fn models(answer: &Value, fim: bool) -> Vec<ModelInfo> {
             }
         })
         .collect()
+}
+
+/// The vectors a `POST …/embeddings` answer holds, in the order of the texts, which the service
+/// may not keep. Errors: `ai.stream-invalid`.
+pub fn embeddings(answer: &Value) -> Result<Value> {
+    let invalid = || Error::new("ai.stream-invalid").with("reason", "no embeddings");
+    let mut listed: Vec<(u64, &Value)> = answer["data"]
+        .as_array()
+        .ok_or_else(invalid)?
+        .iter()
+        .enumerate()
+        .map(|(i, one)| {
+            let place = one["index"]
+                .as_u64()
+                .unwrap_or_else(|| u64::try_from(i).unwrap_or(u64::MAX));
+            (place, &one["embedding"])
+        })
+        .collect();
+    if listed.iter().any(|(_, vector)| !vector.is_array()) {
+        return Err(invalid());
+    }
+    listed.sort_by_key(|(place, _)| *place);
+    let usage = &answer["usage"];
+    let tokens = usage["prompt_tokens"]
+        .as_u64()
+        .or_else(|| usage["total_tokens"].as_u64())
+        .unwrap_or_default();
+    Ok(json!({
+        "vectors": listed.into_iter().map(|(_, vector)| vector).collect::<Vec<_>>(),
+        "tokens": tokens,
+    }))
 }
 
 /// The body of `POST …/completions` filling in between `request`'s prefix and suffix.

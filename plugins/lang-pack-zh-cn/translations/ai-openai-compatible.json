@@ -18,5 +18,8 @@
   "settings.customUrl": "自定义端点地址",
   "settings.customUrl.hint": "其他兼容 OpenAI 对话补全协议的端点地址，写到 /chat/completions 之前",
   "settings.customFim": "自定义端点支持中间填充",
-  "settings.customFim.hint": "行内补全时使用该端点带后缀的 /completions"
+  "settings.customFim.hint": "行内补全时使用该端点带后缀的 /completions",
+  "provider.embeddings": "向量服务",
+  "settings.embeddingsUrl": "向量服务地址",
+  "settings.embeddingsUrl.hint": "按 OpenAI 的方式把文字转成向量的服务地址，写到 /embeddings 之前。用于按含义搜索代码；对话所用的服务没有这类模型时填写。密钥在“账户”页的“自定义端点”中填写。"
 }

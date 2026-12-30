@@ -13,7 +13,7 @@ use std::time::Duration;
 use devforge_base::{CancellationToken, Error, ParamValue, PluginId, Result};
 use serde::{Deserialize, Serialize};
 
-use crate::model::{Accumulator, Delta, Effort, FimRequest, Request, Response};
+use crate::model::{Accumulator, Delta, Effort, Embeddings, FimRequest, Request, Response};
 
 /// What a feature asks a model for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -145,10 +145,27 @@ pub trait Backend: Send + Sync {
             .with("model", model))
     }
 
+    /// The vectors `provider`'s `model` makes of `texts`.
+    fn embed(
+        &self,
+        provider: &ProviderDef,
+        model: &str,
+        _texts: &[String],
+        _token: &CancellationToken,
+    ) -> Result<Embeddings> {
+        Err(embedding_unsupported(&provider.id, model))
+    }
+
     /// The models `provider` lists in code (for one with `dynamic_models`).
     fn models(&self, _provider: &ProviderDef) -> Result<Vec<ModelInfo>> {
         Ok(Vec::new())
     }
+}
+
+pub fn embedding_unsupported(provider: &str, model: &str) -> Error {
+    Error::new("ai.embedding-unsupported")
+        .with("provider", provider)
+        .with("model", model)
 }
 
 /// How often and how long to retry.
@@ -314,6 +331,35 @@ impl Ai {
         self.retrying(token, || {
             self.backend.fim(&provider, &route.model, request, token)
         })
+    }
+
+    /// The vectors `route`'s model makes of `texts`, one for each and all of one length, retried
+    /// like [`Self::run`]. Errors: `ai.embedding-unsupported` for a declared model without the
+    /// `embedding` capability, `ai.stream-invalid` for an answer that does not fit the texts.
+    pub fn embed(
+        &self,
+        route: &Route,
+        texts: &[String],
+        token: &CancellationToken,
+    ) -> Result<Embeddings> {
+        let provider = self.provider(&route.provider)?;
+        let declared = provider.models.iter().find(|m| m.id == route.model);
+        if declared.is_some_and(|m| !m.can(Capability::Embedding)) {
+            return Err(embedding_unsupported(&provider.id, &route.model));
+        }
+        let made = self.retrying(token, || {
+            self.backend.embed(&provider, &route.model, texts, token)
+        })?;
+        let length = made.vectors.first().map_or(0, Vec::len);
+        let fits = made.vectors.len() == texts.len()
+            && (texts.is_empty() || length > 0)
+            && made.vectors.iter().all(|v| v.len() == length);
+        if !fits {
+            return Err(
+                Error::new("ai.stream-invalid").with("reason", "the vectors do not fit the texts")
+            );
+        }
+        Ok(made)
     }
 
     /// Runs `attempt` until it succeeds, fails for good or runs out of attempts.

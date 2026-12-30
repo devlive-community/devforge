@@ -138,6 +138,15 @@ pub fn redact_fim(request: &mut FimRequest) -> Redactions {
     found
 }
 
+/// Takes the secrets out of `texts`.
+pub fn redact_texts(texts: &mut [String]) -> Redactions {
+    let mut found = Redactions::new();
+    for text in texts {
+        clean(text, &mut found);
+    }
+    found
+}
+
 #[cfg(test)]
 #[path = "redact_test.rs"]
 mod tests;

@@ -18,5 +18,8 @@
   "settings.customUrl": "Custom endpoint address",
   "settings.customUrl.hint": "The address of another endpoint speaking the OpenAI chat completions protocol, ending before /chat/completions",
   "settings.customFim": "Custom endpoint fills in the middle",
-  "settings.customFim.hint": "Use the endpoint's /completions with a suffix for inline completion"
+  "settings.customFim.hint": "Use the endpoint's /completions with a suffix for inline completion",
+  "provider.embeddings": "Embedding service",
+  "settings.embeddingsUrl": "Embedding service address",
+  "settings.embeddingsUrl.hint": "The address of a service that turns text into vectors as OpenAI does, ending before /embeddings. For searching the code by meaning, when the service you chat with has no such model. Its key goes to Accounts, under Custom endpoint."
 }
