@@ -5,6 +5,26 @@ import { test } from "node:test";
 
 import { choose, open, openFile } from "./app.ts";
 
+test("every action of a context menu says where it is, so none looks like another", async () => {
+  const app = await open({ "a.txt": "one\n" });
+  const { page } = app;
+  try {
+    await choose(page, "File", "Settings…");
+    const settings = page.getByRole("dialog", { name: "Settings" });
+    await settings.getByRole("button", { name: "Keymap", exact: true }).click();
+    const search = settings.getByPlaceholder("Search actions or keys");
+    await search.fill("edit templates");
+    await settings.getByText("Project View › New › Java", { exact: true }).waitFor();
+    // Each button that adds keys names its action: the names are all different.
+    await search.fill("");
+    const names = await settings.getByRole("button", { name: /^Add keys for / }).evaluateAll((all) => all.map((one) => one.getAttribute("aria-label")));
+    assert.ok(names.length > 200, `${names.length} actions`);
+    assert.deepEqual(names.filter((name, index) => names.indexOf(name) !== index), []);
+  } finally {
+    await app.close();
+  }
+});
+
 test("a key scheme gives the actions its keys, in the text too", async () => {
   const app = await open({ "a.txt": "one\ntwo\n" });
   const { page } = app;

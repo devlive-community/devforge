@@ -11,7 +11,7 @@ import { core, follow } from "../dfp.ts";
 import { errorText } from "../errors.ts";
 import { MAX_CHORD, keystroke } from "./keys.ts";
 import { SchemeSelect } from "./SchemeSelect.tsx";
-import { clashes, conflicting, filterActions, type KeymapAction, type KeymapView } from "./view.ts";
+import { clashes, conflicting, filterActions, nameOf, type KeymapAction, type KeymapView } from "./view.ts";
 
 /** The settings dialog's page id for the keymap; settings pages never take this form. */
 export const KEYMAP_PAGE = ":keymap";
@@ -71,7 +71,7 @@ function Recorder({
       {others.length > 0 && (
         <p className="mt-1.5 flex items-center gap-1 text-xs text-warning">
           <TriangleAlert size={12} />
-          {t("keymap.alsoUsedBy", { actions: others.map((other) => other.text).join(", ") })}
+          {t("keymap.alsoUsedBy", { actions: others.map((other) => nameOf(view.actions, other)).join(", ") })}
         </p>
       )}
       <div className="mt-2 flex justify-end gap-1.5">
@@ -146,7 +146,7 @@ function ActionRow({
               />
             </span>
           ))}
-          <IconButton size="sm" label={t("keymap.addFor", { action: action.text })} icon={<Plus size={13} />} onClick={() => onRecord(!recording)} active={recording} />
+          <IconButton size="sm" label={t("keymap.addFor", { action: nameOf(view.actions, action) })} icon={<Plus size={13} />} onClick={() => onRecord(!recording)} active={recording} />
           <IconButton size="sm" label={t("keymap.reset")} icon={<RotateCcw size={13} />} disabled={!action.customized} onClick={onReset} />
         </div>
       </div>
@@ -202,7 +202,7 @@ export function KeymapPage() {
   };
 
   const shown = useMemo(() => (view ? filterActions(view.actions, query, mac) : []), [view, query, mac]);
-  const texts = useMemo(() => new Map(view?.actions.map((action) => [action.id, action.text]) ?? []), [view]);
+  const texts = useMemo(() => new Map(view?.actions.map((action) => [action.id, nameOf(view.actions, action)]) ?? []), [view]);
 
   if (!view) {
     return (

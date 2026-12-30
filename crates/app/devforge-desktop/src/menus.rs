@@ -278,7 +278,7 @@ pub struct KeymapAction {
     pub id: String,
     pub plugin: PluginId,
     pub text: String,
-    /// The menus it sits in for the window asking, e.g. `File`; empty if in none.
+    /// The menus it sits in, e.g. `File` or `Project View › New`; empty if in none.
     pub location: String,
     pub keybindings: Vec<String>,
     pub defaults: Vec<String>,
@@ -773,6 +773,26 @@ impl Menus {
         Keymap::new(defaults, self.keymap.parsed(os))
     }
 
+    /// The menus action `id` sits in, `word` giving their names: for the actions of context menus
+    /// and those the menu bar does not show now. Many plugins name an action alike.
+    fn place_text(
+        &self,
+        id: &str,
+        word: &mut dyn FnMut(&PluginId, &str) -> String,
+    ) -> Option<String> {
+        let place = self.menus.place(id, MAIN_MENU)?;
+        let menu = match place.menu.as_str() {
+            EDITOR_POPUP => Some("menu.place.editor"),
+            EDITOR_TAB_POPUP => Some("menu.place.editorTab"),
+            PROJECT_VIEW_POPUP => Some("menu.place.projectView"),
+            _ => None,
+        };
+        let platform = PluginId::parse(PLATFORM).ok()?;
+        let mut names: Vec<String> = menu.map(|key| word(&platform, key)).into_iter().collect();
+        names.extend(place.submenus.iter().map(|(plugin, key)| word(plugin, key)));
+        Some(names.join(" › "))
+    }
+
     /// Every action that runs a command, with its bindings, for the keymap page of `window`.
     pub fn keymap_view(&self, window: &str) -> KeymapView {
         let keymap = self.keymap();
@@ -782,6 +802,14 @@ impl Menus {
             .map(|action| (action.id, action.location))
             .collect();
         let mut messages: BTreeMap<PluginId, BTreeMap<String, String>> = BTreeMap::new();
+        let mut word = |plugin: &PluginId, key: &str| {
+            messages
+                .entry(plugin.clone())
+                .or_insert_with(|| self.translations.messages(plugin))
+                .get(key)
+                .cloned()
+                .unwrap_or_else(|| key.to_string())
+        };
         let texts = |sequences: &[KeySequence]| sequences.iter().map(ToString::to_string).collect();
         let mut actions: Vec<KeymapAction> = self
             .menus
@@ -789,18 +817,14 @@ impl Menus {
             .into_iter()
             .filter(|action| action.role.is_none() && !action.command.is_empty())
             .map(|action| {
-                let text = messages
-                    .entry(action.plugin.clone())
-                    .or_insert_with(|| self.translations.messages(&action.plugin))
-                    .get(&action.text)
-                    .cloned()
-                    .unwrap_or_else(|| action.text.clone());
+                let location = locations.get(&action.id).cloned();
+                let location = location.or_else(|| self.place_text(&action.id, &mut word));
                 KeymapAction {
                     keybindings: texts(keymap.effective(&action.id)),
                     defaults: texts(keymap.defaults(&action.id)),
                     customized: keymap.is_customized(&action.id),
-                    location: locations.get(&action.id).cloned().unwrap_or_default(),
-                    text,
+                    location: location.unwrap_or_default(),
+                    text: word(&action.plugin, &action.text),
                     plugin: action.plugin,
                     id: action.id,
                 }

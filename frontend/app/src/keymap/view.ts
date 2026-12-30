@@ -7,7 +7,7 @@ export interface KeymapAction {
   id: string;
   plugin: string;
   text: string;
-  /** The menus it sits in, e.g. `File`; empty if in none. */
+  /** The menus it sits in, e.g. `File` or `Project View › New`; empty if in none. */
   location: string;
   keybindings: string[];
   defaults: string[];
@@ -42,6 +42,12 @@ export function clash(a: string, b: string): boolean {
 /** The other actions `sequence` would clash with if `action` had it. */
 export function clashes(actions: readonly KeymapAction[], action: string, sequence: string): KeymapAction[] {
   return actions.filter((other) => other.id !== action && other.keybindings.some((keys) => clash(keys, sequence)));
+}
+
+/** What to call `action` in a sentence: with its menus when another has the same name. */
+export function nameOf(actions: readonly KeymapAction[], action: KeymapAction): string {
+  const shared = actions.some((other) => other.id !== action.id && other.text === action.text);
+  return shared && action.location ? `${action.text} (${action.location})` : action.text;
 }
 
 /** The actions whose text, menus, id or keys contain `query`, ignoring case. */

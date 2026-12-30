@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { clash, clashes, conflicting, filterActions, type KeymapAction } from "./view.ts";
+import { clash, clashes, conflicting, filterActions, nameOf, type KeymapAction } from "./view.ts";
 
 const action = (id: string, text: string, keybindings: string[], location = "File"): KeymapAction => ({
   id,
@@ -44,4 +44,11 @@ test("filters actions by text, menus, id and keys", () => {
     ["open"],
   );
   assert.equal(filterActions(actions, "  ", false).length, 4);
+});
+
+test("actions of the same name are told apart by their menus", () => {
+  const java = action("java", "Edit Templates…", [], "Project View › New › Java");
+  const all = [java, action("go", "Edit Templates…", [], "Project View › New › Go"), ...actions];
+  assert.equal(nameOf(all, java), "Edit Templates… (Project View › New › Java)");
+  assert.equal(nameOf(all, actions[0]!), "Save All");
 });

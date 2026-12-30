@@ -983,7 +983,12 @@
     "vcs": "VCS",
     "ai": "AI",
     "macros": "宏",
-    "text": "行与命名"
+    "text": "行与命名",
+    "place": {
+      "editor": "编辑器",
+      "editorTab": "编辑器标签页",
+      "projectView": "项目视图"
+    }
   },
   "action": {
     "openProject": "打开…",

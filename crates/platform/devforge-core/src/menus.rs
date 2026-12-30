@@ -126,6 +126,15 @@ struct Inner {
     groups: Vec<GroupDef>,
 }
 
+/// Where an action sits (see [`MenuRegistry::place`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MenuPlace {
+    /// The menu as a whole, such as the menu bar or a context menu.
+    pub menu: String,
+    /// The submenus leading to it, outermost first: whose text, and its translation key.
+    pub submenus: Vec<(PluginId, String)>,
+}
+
 #[derive(Debug, Default)]
 pub struct MenuRegistry {
     inner: RwLock<Inner>,
@@ -182,6 +191,19 @@ impl MenuRegistry {
         inner.actions.iter().find(|a| a.id == id).cloned()
     }
 
+    /// Where action `id` sits, whether it shows there now or not: in the menu `first` if it is
+    /// in that, else in the first it names. `None` for one that is in no menu.
+    pub fn place(&self, id: &str, first: &str) -> Option<MenuPlace> {
+        let inner = self.inner.read().unwrap_or_else(|p| p.into_inner());
+        let action = inner.actions.iter().find(|action| action.id == id)?;
+        let mut places = Vec::new();
+        for placement in &action.placements {
+            climb(&inner, &placement.group, &mut Vec::new(), &mut places);
+        }
+        let at = places.iter().position(|place| place.menu == first);
+        (!places.is_empty()).then(|| places.swap_remove(at.unwrap_or(0)))
+    }
+
     /// The menu of `group` as it shows in `context`.
     pub fn resolve(
         &self,
@@ -201,6 +223,34 @@ fn visible(when: Option<&WhenExpr>, context: &dyn ContextKeys) -> bool {
 }
 
 /// Appends the entries of the last group of `path` (the groups from the root down).
+/// Collects the menus that `group` leads up to, `below` the groups on the way from the action.
+fn climb<'a>(
+    inner: &'a Inner,
+    group: &'a str,
+    below: &mut Vec<&'a GroupDef>,
+    places: &mut Vec<MenuPlace>,
+) {
+    let Some(def) = inner.groups.iter().find(|def| def.id == group) else {
+        // Not a group within another: a menu itself.
+        let named = below.iter().rev().filter(|def| def.popup);
+        places.push(MenuPlace {
+            menu: group.to_string(),
+            submenus: named
+                .filter_map(|def| Some((def.plugin.clone(), def.text.clone()?)))
+                .collect(),
+        });
+        return;
+    };
+    if below.len() >= MAX_DEPTH || below.iter().any(|other| other.id == def.id) {
+        return;
+    }
+    below.push(def);
+    for placement in &def.placements {
+        climb(inner, &placement.group, below, places);
+    }
+    below.pop();
+}
+
 fn children<'a>(
     inner: &'a Inner,
     path: &mut Vec<&'a str>,

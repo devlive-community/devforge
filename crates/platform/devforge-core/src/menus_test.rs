@@ -211,3 +211,35 @@ fn a_command_of_the_plugin_s_ui_is_on() {
         "fetch (other) (gone)"
     );
 }
+
+#[test]
+fn an_action_says_where_it_sits_shown_or_not() {
+    let menus = MenuRegistry::new();
+    menus.add_group(group("New", true, &["Tree"]));
+    menus.add_group(group("New.Languages", false, &["New"]));
+    menus.add_group(group("New.Java", true, &["New.Languages"]));
+    menus.add_group(group("File", true, &["Bar"]));
+    menus.add_group(group("Loop", true, &["Loop"]));
+    let mut hidden = action("java", "x", &["New.Java"]);
+    hidden.when = Some(WhenExpr::parse("never == 'so'").expect("when"));
+    menus.add_action(hidden);
+    menus.add_action(action("both", "x", &["Tree", "File"]));
+    menus.add_action(action("nowhere", "x", &[]));
+    menus.add_action(action("loop", "x", &["Loop"]));
+
+    let shown = |id: &str| {
+        menus.place(id, "Bar").map(|place| {
+            let names: Vec<String> = place.submenus.into_iter().map(|(_, text)| text).collect();
+            (place.menu, names.join(" "))
+        })
+    };
+    assert_eq!(
+        shown("java"),
+        Some(("Tree".into(), "menu.New menu.New.Java".into())),
+        "groups without a name are left out"
+    );
+    assert_eq!(shown("both"), Some(("Bar".into(), "menu.File".into())));
+    assert_eq!(shown("nowhere"), None);
+    assert_eq!(shown("loop"), None);
+    assert_eq!(shown("unknown"), None);
+}

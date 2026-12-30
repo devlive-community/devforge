@@ -983,7 +983,12 @@
     "vcs": "VCS",
     "ai": "AI",
     "macros": "Macros",
-    "text": "Lines and Names"
+    "text": "Lines and Names",
+    "place": {
+      "editor": "Editor",
+      "editorTab": "Editor Tab",
+      "projectView": "Project View"
+    }
   },
   "action": {
     "openProject": "Open…",
