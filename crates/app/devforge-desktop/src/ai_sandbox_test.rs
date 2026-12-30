@@ -145,9 +145,15 @@ fn a_confined_command_reads_no_keys() {
     assert!(!reads(root.join("link/id")), "nor through a link");
 }
 
-#[cfg(target_os = "macos")]
+/// On Linux only where `DEVFORGE_TEST_SERVER` names a `devforge-server`, which is to start
+/// itself again inside: a test program cannot.
+#[cfg(unix)]
 #[test]
 fn a_command_confined_to_hosts_reaches_them_through_the_proxy() {
+    let server = std::env::var("DEVFORGE_TEST_SERVER");
+    if cfg!(not(target_os = "macos")) && server.is_err() {
+        return;
+    }
     let (_temp, root, _beside) = project();
     let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("listen");
     let port = listener.local_addr().expect("address").port();
@@ -165,7 +171,10 @@ fn a_command_confined_to_hosts_reaches_them_through_the_proxy() {
         hosts: vec!["localhost".into()],
     };
     let run = |line: &str| {
-        let (program, arguments) = command(&root, line, &confinement).expect("command");
+        let (program, mut arguments) = command(&root, line, &confinement).expect("command");
+        if let Some(at) = arguments.iter().position(|a| a == crate::ai_bridge::FLAG) {
+            arguments[at - 1] = server.clone().expect("server");
+        }
         let shown = confined(&program, &arguments).expect("shown");
         assert!(!shown.join(" ").contains("PROXY"), "{shown:?}");
         let output = std::process::Command::new(program)
@@ -200,6 +209,11 @@ fn a_console_shows_the_command_without_what_confines_it() {
     );
     assert_eq!(
         shown(SEATBELT, "-p profile /usr/bin/env A=b C=d sh -c x=y"),
+        Some(words("sh -c x=y"))
+    );
+    #[cfg(unix)]
+    assert_eq!(
+        shown(BUBBLEWRAP, "-- app --confined-bridge /tmp/s sh -c x=y"),
         Some(words("sh -c x=y"))
     );
     assert_eq!(shown("sh", "-c x"), None);

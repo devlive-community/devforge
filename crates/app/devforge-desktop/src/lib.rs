@@ -24,6 +24,8 @@ mod ai_egress;
 pub mod ai_eval;
 mod ai_extras;
 mod ai_folder;
+#[cfg(unix)]
+pub mod ai_bridge;
 mod ai_gateway;
 mod ai_goal;
 mod ai_history;

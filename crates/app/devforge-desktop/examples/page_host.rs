@@ -17,6 +17,10 @@ use devforge_desktop::remote::Reach;
 use serde_json::json;
 
 fn main() -> devforge_base::Result<()> {
+    #[cfg(unix)]
+    if let Some(code) = devforge_desktop::ai_bridge::main() {
+        std::process::exit(code.into());
+    }
     let args: Vec<PathBuf> = std::env::args_os().skip(1).map(PathBuf::from).collect();
     let [page, home, project, packages @ ..] = args.as_slice() else {
         eprintln!("page_host <page folder> <home> <project> <plugin packages>...");

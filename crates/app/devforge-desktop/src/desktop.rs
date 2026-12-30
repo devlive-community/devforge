@@ -566,6 +566,10 @@ pub fn run_with(
     context: tauri::Context<tauri::Wry>,
     start: impl FnOnce(&tauri::AppHandle, &Arc<Core>) + Send + 'static,
 ) {
+    #[cfg(unix)]
+    if let Some(code) = crate::ai_bridge::main() {
+        std::process::exit(code.into());
+    }
     // Asks the user's shell early, so nothing started later waits for it.
     std::thread::spawn(devforge_base::programs::search_path);
     let exiting = Arc::new(AtomicBool::new(false));

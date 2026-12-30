@@ -306,6 +306,12 @@ pub fn confined<'a>(program: &str, arguments: &'a [String]) -> Option<&'a [Strin
         BUBBLEWRAP => arguments.iter().position(|a| a == "--")? + 1,
         _ => return None,
     };
+    // Nor what lets it out on Linux: the program, its flag and the socket.
+    #[cfg(unix)]
+    let from = match arguments.get(from + 1) {
+        Some(flag) if flag == crate::ai_bridge::FLAG => from + 3,
+        _ => from,
+    };
     // Nor the variables that name the way out.
     let from = match arguments.get(from) {
         Some(program) if program == ENV => {
@@ -364,7 +370,7 @@ pub fn command(
     let (program, mut arguments) = if cfg!(target_os = "macos") {
         let profile = Places::of(root).profile(sandbox);
         (SEATBELT, vec!["-p".into(), profile])
-    } else if cfg!(target_os = "linux") && sandbox != Sandbox::Hosts {
+    } else if cfg!(target_os = "linux") {
         (BUBBLEWRAP, Places::of(root).wrapping(sandbox))
     } else {
         return Err(Error::new("ai.sandbox-unavailable"));
@@ -374,12 +380,26 @@ pub fn command(
     }
     if sandbox == Sandbox::Hosts {
         let port = crate::ai_gateway::port(&confinement.hosts)?;
-        arguments.push(ENV.into());
-        arguments.extend(
-            crate::ai_gateway::variables(port)
-                .into_iter()
-                .map(|(name, value)| format!("{name}={value}")),
-        );
+        #[cfg(target_os = "linux")]
+        {
+            let unavailable = |_| Error::new("ai.sandbox-unavailable");
+            let own = std::env::current_exe().map_err(unavailable)?;
+            let door = crate::ai_bridge::door(port).map_err(unavailable)?;
+            arguments.extend([
+                own.display().to_string(),
+                crate::ai_bridge::FLAG.into(),
+                door.display().to_string(),
+            ]);
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            arguments.push(ENV.into());
+            arguments.extend(
+                crate::ai_gateway::variables(port)
+                    .into_iter()
+                    .map(|(name, value)| format!("{name}={value}")),
+            );
+        }
     }
     arguments.push(shell.into());
     arguments.extend(shell_arguments);

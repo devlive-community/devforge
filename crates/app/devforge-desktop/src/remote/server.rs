@@ -272,6 +272,10 @@ fn answer(core: &Arc<Core>, bridge: &Bridge, line: &Line, from: &mut impl Read) 
 /// resources are the folder with `plugins` in it, beside the program unless told; everything
 /// it keeps goes to `~/.devforge/server`, or the folder told.
 pub fn main() -> std::process::ExitCode {
+    #[cfg(unix)]
+    if let Some(code) = crate::ai_bridge::main() {
+        return code.into();
+    }
     let mut args = std::env::args_os().skip(1);
     let user =
         std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from);
