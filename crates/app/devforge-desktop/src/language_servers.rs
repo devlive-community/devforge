@@ -27,7 +27,10 @@
 //! most [`MAX_FAILURES`] times.
 //!
 //! `settings` answer the server's `workspace/configuration` (by section) and are sent with
-//! `workspace/didChangeConfiguration` once it runs. The plugin's own process may change them
+//! `workspace/didChangeConfiguration` once it runs. A plugin whose server the user has to install
+//! answers `{missing: <text key>}` instead of `waiting`: the windows of the project are told that
+//! text, with a button to the plugin's settings, until the server starts.
+//! The plugin's own process may change the settings
 //! with `language/configure` (`{project, server, settings}`), and, after answering `waiting`,
 //! has the server started with `language/start` (`{project, server}`), which also starts again
 //! a server that gave up, after the plugin dealt with what stopped it. It runs one of the
@@ -99,6 +102,8 @@ pub const LANGUAGE_SERVER_POINT: &str = "org.devlive.devforge.platform.languageS
 pub const LAUNCH: &str = "launch";
 /// Sent to every session when what a document's servers can do changes: `{id}`.
 pub const CHANGED: &str = "language/changed";
+/// Told of a server, the project and the text that says what is missing; none when nothing is.
+type Missing = dyn Fn(&ServerDef, &Path, Option<&str>) + Send + Sync;
 /// Told to the windows of a project when one of its servers did not start.
 pub const FAILED: &str = "language/failed";
 /// What the user looks for by name and may find nothing of, with what a server offers for it.
@@ -525,6 +530,8 @@ pub struct LanguageServers {
     settings: OnceLock<Arc<SettingsService>>,
     /// The windows told when a server of their project does not start.
     windows: OnceLock<Arc<crate::sessions::Windows>>,
+    /// Tells the windows of a project that a server of it is missing, or no longer; set once.
+    missing: OnceLock<Box<Missing>>,
     /// Where shadow mode keeps what both providers answered; set once.
     shadow_log: OnceLock<Arc<devforge_shadow::Log>>,
     /// The plugin serving a scheme, whose servers take its files; set once.
@@ -600,6 +607,7 @@ impl LanguageServers {
             routes: Routes::default(),
             settings: OnceLock::new(),
             windows: OnceLock::new(),
+            missing: OnceLock::new(),
             shadow_log: OnceLock::new(),
             scheme_owner: OnceLock::new(),
             this: this.clone(),
@@ -617,6 +625,14 @@ impl LanguageServers {
     /// Where the windows are told of servers that do not start; set once.
     pub fn set_windows(&self, windows: Arc<crate::sessions::Windows>) {
         let _ = self.windows.set(windows);
+    }
+
+    /// Who tells the user of servers that have to be installed; set once.
+    pub fn set_missing(
+        &self,
+        missing: impl Fn(&ServerDef, &Path, Option<&str>) + Send + Sync + 'static,
+    ) {
+        let _ = self.missing.set(Box::new(missing));
     }
 
     /// How plugins' code is reached; set once.
@@ -814,9 +830,9 @@ impl LanguageServers {
     }
 
     /// How to start `def` for the project at `root`.
-    fn command(&self, def: &ServerDef, root: &Path) -> Result<Option<Launched>> {
+    fn command(&self, def: &ServerDef, root: &Path) -> Result<Start> {
         match &def.launch {
-            Launch::Program { program, args } => Ok(Some(Launched {
+            Launch::Program { program, args } => Ok(Start::Now(Launched {
                 command: ServerCommand {
                     program: program.clone(),
                     args: args.clone(),
@@ -839,10 +855,18 @@ impl LanguageServers {
     }
 
     fn run(&self, key: Key, def: ServerDef) {
-        let launched = match self.command(&def, &key.0) {
-            Ok(Some(launched)) => Ok(launched),
+        let start = self.command(&def, &key.0);
+        if let Some(tell) = self.missing.get() {
+            let text = match &start {
+                Ok(Start::Missing(text)) => Some(text.as_str()),
+                _ => None,
+            };
+            tell(&def, &key.0, text);
+        }
+        let launched = match start {
+            Ok(Start::Now(launched)) => Ok(launched),
             // The plugin starts it when it can.
-            Ok(None) => {
+            Ok(Start::Later | Start::Missing(_)) => {
                 let mut state = lock(&self.state);
                 if state.servers.contains_key(&key) {
                     state.parked.insert(key);
@@ -3257,8 +3281,18 @@ struct Launched {
     settings: Value,
 }
 
-/// The start of `def` its plugin's code answered; `None` to wait for the plugin.
-fn launch_answer(def: &ServerDef, root: &Path, answer: &Value) -> Result<Option<Launched>> {
+/// What a plugin's code answers when its server is to start.
+#[derive(Debug, Clone, PartialEq)]
+enum Start {
+    Now(Launched),
+    /// The plugin sees to it: it asks, downloads or offers what is needed.
+    Later,
+    /// The user has to install it, as the text of this key says.
+    Missing(String),
+}
+
+/// The start of `def` its plugin's code answered.
+fn launch_answer(def: &ServerDef, root: &Path, answer: &Value) -> Result<Start> {
     #[derive(Deserialize)]
     #[serde(rename_all = "camelCase")]
     struct Answer {
@@ -3274,8 +3308,11 @@ fn launch_answer(def: &ServerDef, root: &Path, answer: &Value) -> Result<Option<
         #[serde(default)]
         settings: Value,
     }
+    if let Some(text) = answer["missing"].as_str() {
+        return Ok(Start::Missing(text.to_string()));
+    }
     if answer["waiting"] == json!(true) {
-        return Ok(None);
+        return Ok(Start::Later);
     }
     let parsed: Answer = serde_json::from_value(answer.clone()).map_err(|e| {
         Error::new("language.launch-invalid")
@@ -3289,7 +3326,7 @@ fn launch_answer(def: &ServerDef, root: &Path, answer: &Value) -> Result<Option<
     }
     let mut env: Vec<(String, String)> = parsed.env.into_iter().collect();
     env.sort();
-    Ok(Some(Launched {
+    Ok(Start::Now(Launched {
         command: ServerCommand {
             program: parsed.command,
             args: parsed.args,

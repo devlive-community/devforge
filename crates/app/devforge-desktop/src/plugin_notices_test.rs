@@ -192,3 +192,26 @@ fn a_question_about_a_project_is_only_asked_in_its_windows() {
     notices.plugin_notification(&plugin(), "ui/clearNotice", clear);
     assert_eq!(count("w2"), 0);
 }
+
+#[test]
+fn a_missing_server_is_told_until_it_is_there_or_the_user_has_heard() {
+    let (notices, _page) = fixture();
+    notices.set_projects(|window| Some(std::path::PathBuf::from("/work").join(window)));
+    let tell = |project: &str, text: Option<&str>| {
+        notices.missing_server(&plugin(), "toy", std::path::Path::new(project), text);
+    };
+    tell("/work/w1", Some("missing.server"));
+    let shown = notices.list("w1");
+    assert_eq!(shown.len(), 1);
+    assert_eq!(shown[0].message, "missing.server");
+    assert!(shown[0].own_settings);
+    assert!(notices.list("w2").is_empty(), "another project");
+
+    tell("/work/w1", None);
+    assert!(notices.list("w1").is_empty(), "it is there now");
+
+    tell("/work/w1", Some("missing.server"));
+    notices.dismiss("w1", &plugin(), &shown[0].id);
+    tell("/work/w1", Some("missing.server"));
+    assert!(notices.list("w1").is_empty(), "heard already");
+}

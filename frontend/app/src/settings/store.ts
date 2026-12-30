@@ -54,6 +54,11 @@ interface SettingsStore {
 export const useSettings = create<SettingsStore>()(() => ({ values: {}, open: false, page: null, part: null }));
 
 export const openSettings = (page: string | null = null, part: string | null = null) => useSettings.setState({ open: true, page, part });
+/** Opens the settings at the page of `plugin`. */
+export async function openPluginSettings(plugin: string): Promise<void> {
+  const pages = await (await core())?.request<{ id: string; plugin: string }[]>("settings/pages").catch(() => []);
+  openSettings(pages?.find((page) => page.plugin === plugin)?.id ?? null);
+}
 /** Saves the user's value of a setting. */
 export async function saveSetting(key: string, value: unknown): Promise<void> {
   const client = await core();

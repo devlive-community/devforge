@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 import { core } from "../dfp.ts";
 import { errorText } from "../errors.ts";
 import { loadNamespaces, pluginText } from "../i18n.ts";
-import { openSettings } from "../settings/store.ts";
+import { openPluginSettings, openSettings } from "../settings/store.ts";
 
 interface NoticeAction {
   id: string;
@@ -24,6 +24,8 @@ interface Notice {
   message: string;
   params: Record<string, unknown>;
   actions: NoticeAction[];
+  /** Whether a button leads to the plugin's settings. */
+  ownSettings: boolean;
 }
 
 async function call<T>(method: string, params: unknown = null): Promise<T | undefined> {
@@ -72,7 +74,7 @@ export function NoticeBar() {
           tone={notice.tone}
           closeLabel={t("common.close")}
           onClose={() => void call("notices/dismiss", { plugin: notice.plugin, id: notice.id })}
-          actions={notice.actions.map((action) => (
+          actions={[...notice.actions.map((action) => (
             <Button
               key={action.id}
               size="sm"
@@ -85,7 +87,11 @@ export function NoticeBar() {
             >
               {pluginText(notice.plugin, action.label, notice.params)}
             </Button>
-          ))}
+          )), ...(notice.ownSettings ? [
+            <Button key="own-settings" size="sm" variant="secondary" onClick={() => void openPluginSettings(notice.plugin)}>
+              {t("places.absent.settings")}
+            </Button>,
+          ] : [])]}
         >
           {pluginText(notice.plugin, notice.message, notice.params)}
         </Banner>

@@ -998,6 +998,12 @@ impl Core {
         notices.set_plugins(Arc::downgrade(&plugins));
         let asked_shell = Arc::clone(projects.shell());
         notices.set_projects(move |window| asked_shell.project_of(window));
+        let told = Arc::downgrade(&notices);
+        language_servers.set_missing(move |def, project, text| {
+            if let Some(notices) = told.upgrade() {
+                notices.missing_server(&def.plugin, &def.id, project, text);
+            }
+        });
         let (weak_plugins, kept_notices) = (Arc::downgrade(&plugins), Arc::downgrade(&notices));
         plugins.observe(move || {
             if let (Some(plugins), Some(notices)) = (weak_plugins.upgrade(), kept_notices.upgrade())

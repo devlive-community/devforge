@@ -9,7 +9,7 @@ import { create } from "zustand";
 import { core } from "../dfp.ts";
 import { errorText } from "../errors.ts";
 import { loadNamespaces, pluginText } from "../i18n.ts";
-import { openSettings } from "../settings/store.ts";
+import { openPluginSettings } from "../settings/store.ts";
 import { sizeText } from "../sizes.ts";
 
 interface Component {
@@ -104,8 +104,7 @@ function Asking({ question }: { question: Question }) {
   };
   const none = components.map(() => false);
   const own = async () => {
-    const pages = await (await core())?.request<{ id: string; plugin: string }[]>("settings/pages").catch(() => []);
-    if (await answer(none)) openSettings(pages?.find((page) => page.plugin === plugin)?.id ?? null);
+    if (await answer(none)) await openPluginSettings(plugin);
   };
   const Fold = details ? ChevronDown : ChevronRight;
   return (

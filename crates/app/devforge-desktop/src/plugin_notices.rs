@@ -9,7 +9,11 @@
 //! `window` (a project, or anything in it) it shows in the windows of that project, or in all
 //! when no window shows it. `message` and `label` are
 //! keys in the plugin's messages, `params` fill their placeholders. An action with
-//! `settings: <page id>` opens that settings page and leaves the notice where it is.
+//! `settings: <page id>` opens that settings page and leaves the notice where it is; with
+//! `ownSettings` the page adds a button to the plugin's own settings.
+//!
+//! A language server the user has to install is told by the core ([`Notices::missing_server`])
+//! for every plugin alike; closed once, it is not told again until the program starts anew.
 //!
 //! The page lists them with `notices/list` (`[{plugin, id, tone, message, params, actions}]`)
 //! and hears of changes from `notices/changed`. A button press is `notices/act`
@@ -17,7 +21,7 @@
 //! the notice away and tells its plugin with [`ACTION_EVENT`] (`{window, id, action}`) or
 //! [`DISMISSED_EVENT`] (`{window, id}`). A plugin that stops takes its notices with it.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 
@@ -39,6 +43,8 @@ pub const DISMISSED_EVENT: &str = "platform.notice.dismissed";
 pub const MAX_ACTIONS: usize = 3;
 /// Where notices shown in every window are kept.
 const EVERYWHERE: &str = "";
+/// Begins the ids of the notices about missing language servers.
+const SERVER: &str = "missing-server:";
 /// Begins the place where those of a project are kept; no window is called so.
 const PROJECT: &str = "project:";
 
@@ -85,6 +91,9 @@ pub struct Notice {
     pub message: String,
     pub params: Map<String, Value>,
     pub actions: Vec<NoticeAction>,
+    /// Whether there is a button to the plugin's settings.
+    #[serde(default)]
+    pub own_settings: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -103,6 +112,8 @@ struct Shown {
     params: Map<String, Value>,
     #[serde(default)]
     actions: Vec<NoticeAction>,
+    #[serde(default)]
+    own_settings: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -134,6 +145,8 @@ pub struct Notices {
     /// For telling plugins what the user did; weak, as the plugins hold this.
     plugins: Mutex<Weak<Plugins>>,
     shown: Mutex<BTreeMap<String, Vec<Notice>>>,
+    /// The missing servers the user does not want to hear of again.
+    refused: Mutex<BTreeSet<(PluginId, String)>>,
 }
 
 impl std::fmt::Debug for Notices {
@@ -151,6 +164,7 @@ impl Notices {
             projects: OnceLock::new(),
             plugins: Mutex::new(Weak::new()),
             shown: Mutex::new(BTreeMap::new()),
+            refused: Mutex::default(),
         }
     }
 
@@ -216,6 +230,7 @@ impl Notices {
             message: shown.message,
             params: shown.params,
             actions: shown.actions,
+            own_settings: shown.own_settings,
         };
         let window = place(shown.window, self.shown_project(shown.project).as_deref());
         {
@@ -231,6 +246,33 @@ impl Notices {
         }
         self.changed(&window);
         Ok(())
+    }
+
+    /// Tells the windows of `project` that `plugin`'s language server `server` has to be
+    /// installed, as the text `message` says; without one it is there now.
+    pub fn missing_server(
+        &self,
+        plugin: &PluginId,
+        server: &str,
+        project: &Path,
+        message: Option<&str>,
+    ) {
+        let id = format!("{SERVER}{server}");
+        let outcome = match message {
+            Some(_) if lock(&self.refused).contains(&(plugin.clone(), id.clone())) => Ok(()),
+            Some(message) => self.show(
+                plugin,
+                json!({ "project": project, "id": id, "message": message, "ownSettings": true }),
+            ),
+            None => {
+                self.remove(EVERYWHERE, plugin, &id);
+                self.remove(&place(None, Some(project)), plugin, &id);
+                Ok(())
+            }
+        };
+        if let Err(error) = outcome {
+            tracing::warn!(%plugin, %error, "a missing server was not told");
+        }
     }
 
     /// Takes a notice away; whether there was one.
@@ -300,6 +342,15 @@ impl Notices {
 
     /// The user closed a notice in `window`.
     pub fn dismiss(&self, window: &str, plugin: &PluginId, id: &str) {
+        if id.starts_with(SERVER) {
+            lock(&self.refused).insert((plugin.clone(), id.to_string()));
+            // Told once for all: the other projects lack the same program.
+            let places: Vec<String> = lock(&self.shown).keys().cloned().collect();
+            for at in places {
+                self.remove(&at, plugin, id);
+            }
+            return;
+        }
         let holders = self.holders(window, plugin, id).into_iter();
         if holders.filter(|at| self.remove(at, plugin, id)).count() > 0 {
             self.tell(

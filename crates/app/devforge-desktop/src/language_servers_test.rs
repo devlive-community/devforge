@@ -365,8 +365,10 @@ fn what_plugin_code_answers_is_checked() {
         &json!({"command": &program, "env": {"B": "2", "A": "1"},
                 "initializationOptions": {"x": 1}, "settings": {"a": {"b": 2}}}),
     )
-    .expect("launch")
-    .expect("a command");
+    .expect("launch");
+    let Start::Now(launched) = launched else {
+        panic!("a command");
+    };
     assert_eq!(launched.command.program, program);
     assert_eq!(launched.command.cwd, root);
     assert_eq!(
@@ -378,7 +380,12 @@ fn what_plugin_code_answers_is_checked() {
     assert_eq!(section(&launched.settings, Some("a.c")), Value::Null);
     assert_eq!(section(&launched.settings, None), launched.settings);
     let waiting = launch_answer(&def(), root, &json!({"waiting": true})).expect("waiting");
-    assert_eq!(waiting, None);
+    assert_eq!(waiting, Start::Later);
+    let missing = launch_answer(&def(), root, &json!({"missing": "missing.server"}));
+    assert_eq!(
+        missing.expect("missing"),
+        Start::Missing("missing.server".into())
+    );
     let relative =
         launch_answer(&def(), root, &json!({"command": "server"})).expect_err("relative");
     assert_eq!(relative.code(), "language.launch-invalid");
@@ -404,13 +411,21 @@ fn a_plugin_starts_and_configures_its_server_when_it_can() {
             let mut asked = count.lock().expect("asked");
             *asked += 1;
             if *asked == 1 {
-                return Ok(json!({ "waiting": true }));
+                return Ok(json!({ "missing": "missing.server" }));
             }
             Ok(json!({
                 "command": fake_language_server(),
                 "settings": { "fake": { "x": 1 } },
             }))
         });
+    let told: Arc<Mutex<Vec<Option<String>>>> = Arc::default();
+    let heard = Arc::clone(&told);
+    f.servers.set_missing(move |_, _, text| {
+        heard
+            .lock()
+            .expect("told")
+            .push(text.map(ToString::to_string));
+    });
     let file = f.dir.path().join("a.txt");
     std::fs::write(&file, "x").expect("write");
     let info = f.documents.open(WINDOW, &file).expect("open");
@@ -441,6 +456,8 @@ fn a_plugin_starts_and_configures_its_server_when_it_can() {
         json!({ "started": true })
     );
     let running = ready(&f.servers, info.id);
+    let expected = [Some("missing.server".to_string()), None];
+    assert_eq!(*told.lock().expect("told"), expected);
     assert_eq!(f.servers.info(info.id)["absent"], json!([]));
     // The server asks for its configuration after `initialized`; the answer may still be on
     // its way.
