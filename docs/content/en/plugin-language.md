@@ -13,6 +13,7 @@ Texts such as `run.test` are keys of the plugin's `locales/en.json`, see [UI, se
 ```toml
 [[extensions."org.devlive.devforge.platform.language"]]
 id = "toy"
+product = "Toy"
 extensions = [".toy"]
 lineComments = ["#"]
 strings = ['"']
@@ -23,6 +24,15 @@ scopeName = "source.toy"
 grammar = "grammars/toy.tmLanguage.json"
 extensions = [".toy"]
 ```
+
+The core has no list of languages. What it says or does for one comes from this declaration, so give these where they apply:
+
+| Field | What it does |
+| --- | --- |
+| `product` | The name users read, such as `C#`; the `id` with a capital letter without it. It is offered for scratch files and heads the language in **Settings** |
+| `sourceFolders` | Folders below which folders name packages, such as `kotlin` in `src/main/kotlin`. `$PACKAGE$` in templates of new files comes from there when no build tool tells it |
+| `namedIn` | Endings of files that write full names of the language (`a.b.Order`), such as `.xml`. Renaming changes the name there too |
+| `importedIn` | The same for files that import the full name and then write the simple one; both change |
 
 ## Run and test with rules
 

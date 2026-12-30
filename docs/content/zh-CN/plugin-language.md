@@ -13,6 +13,7 @@ cargo run -p devforge-cli -- plugin new ./toy --id com.example.toy
 ```toml
 [[extensions."org.devlive.devforge.platform.language"]]
 id = "toy"
+product = "Toy"
 extensions = [".toy"]
 lineComments = ["#"]
 strings = ['"']
@@ -23,6 +24,15 @@ scopeName = "source.toy"
 grammar = "grammars/toy.tmLanguage.json"
 extensions = [".toy"]
 ```
+
+核心中没有语言清单，与某种语言有关的显示和行为都来自这份声明。适用时请写明：
+
+| 字段 | 作用 |
+| --- | --- |
+| `product` | 显示给用户的名称，如 `C#`；省略时为首字母大写的 `id`。新建草稿文件的列表和**设置**中的语言标签使用它 |
+| `sourceFolders` | 其下级文件夹对应包名的文件夹，如 `src/main/kotlin` 中的 `kotlin`。构建工具没有说明时，新建文件模板的 `$PACKAGE$` 由此得出 |
+| `namedIn` | 会写出该语言全名（`a.b.Order`）的文件后缀，如 `.xml`。重命名时同步修改这些文件 |
+| `importedIn` | 同上，用于先导入全名、再写简单名称的文件，两种写法都会修改 |
 
 ## 用规则运行和测试
 
