@@ -206,6 +206,12 @@ Always say when the server is missing. A file that is only colored, with no word
 
 DevForge shows the text in the windows of the project, with a button to your settings. It takes it away once the server starts, and does not repeat it after the user closed it. With `"action": {"id": "download", "label": "<text key>"}` it shows a second button; clicking it sends you the event `platform.notice.action` with `{id: "missing-server:<server>", action}`. Answer `{ "waiting": true }` while you ask or download.
 
+A project may hold several builds, or have its build in a folder below. If the server only reads the folder it is given, add `folders` to the answer of `launch`, the absolute paths of the builds. The `kotlin` plugin does so.
+
+What the server reports with `$/progress` is a background task of the project, with its messages as the log. If they come in a notification other than `window/logMessage`, name it in `logs`. A jump that finds nothing meanwhile says that the project is still being read, or could not be.
+
+A server with `workspace.textDocumentContent` shows files of libraries by itself. `shownAs` gives them an ending that is colored, such as `{ ".class" = ".toy" }`.
+
 In Rust, `devforge_fetched::Servers` does all of this: the question, the download as a visible task, the start afterwards, and the banner after a refusal.
 
 The same holds for the SDK. A provider of the toolchains plugin offers it for download: `devforge_fetched::Releases` for packages of the makers, `devforge_fetched::Managed` for those the system’s package manager installs. `cargo xtask rules` refuses a language plugin without either.

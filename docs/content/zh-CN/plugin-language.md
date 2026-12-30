@@ -206,6 +206,12 @@ impl = "server"
 
 DevForge 会在该项目的窗口里显示这段文字和打开插件设置的按钮。服务器启动后提示自动消失，用户关掉后也不会重复出现。加上 `"action": {"id": "download", "label": "<文字的键>"}` 会多一个按钮，点击后插件会收到事件 `platform.notice.action`，内容为 `{id: "missing-server:<服务器>", action}`。询问或下载期间返回 `{ "waiting": true }`。
 
+一个项目可能包含多个工程，或者工程在子目录里。如果服务器只读取交给它的目录，就在 `launch` 的回答里加上 `folders`，写出各工程的绝对路径。`kotlin` 插件就是这样做的。
+
+服务器用 `$/progress` 报告的工作会显示为项目的后台任务，它发出的消息就是日志。如果消息不是通过 `window/logMessage` 发出的，在 `logs` 中写明通知的名称。这期间跳转没有结果时，会提示项目还在读取，或者没能读完。
+
+支持 `workspace.textDocumentContent` 的服务器可以直接显示依赖库里的文件。用 `shownAs` 指定显示时的后缀，才能正确着色，如 `{ ".class" = ".toy" }`。
+
 用 Rust 编写时，`devforge_fetched::Servers` 已包含这些：询问、以可见任务下载、完成后启动，以及拒绝后的提示条。
 
 SDK 也一样，由工具链插件的提供者提供下载：官方有安装包时用 `devforge_fetched::Releases`，由系统包管理器安装时用 `devforge_fetched::Managed`。两者都没有的语言插件通不过 `cargo xtask rules`。
