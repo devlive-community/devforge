@@ -31,8 +31,8 @@ test("a project's Prettier formats its files once it is allowed", async () => {
   try {
     await openFile(page, "a.js");
     await choose(page, "Edit", "Reformat Code");
-    await page.getByText("Allow the project’s tools first, then format again").waitFor();
-    const ask = page.getByText("brings tools of its own");
+    await page.getByText("Allow the project’s Prettier first, then format again").waitFor();
+    const ask = page.getByText("brings its own Prettier");
     await ask.waitFor();
     await page.locator(".cm-line:visible", { hasText: 'let one = "1";' }).waitFor();
     await page.getByRole("button", { name: "Allow", exact: true }).click();
@@ -53,7 +53,7 @@ test("a component of a project without vue-tsc says what it needs", async () => 
   try {
     await openFile(app.page, "App.vue");
     await app.page.getByText("uses the project’s vue-tsc").waitFor({ timeout: 30_000 });
-    assert.equal(await app.page.getByText("brings tools of its own").count(), 0);
+    assert.equal(await app.page.getByText("brings vue-tsc").count(), 0);
   } finally {
     await app.close();
   }

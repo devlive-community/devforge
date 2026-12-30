@@ -1491,6 +1491,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "devforge-eslint-backend"
+version = "0.1.0"
+dependencies = [
+ "devforge-base",
+ "devforge-node",
+ "devforge-process-sdk",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "devforge-ext"
 version = "0.3.0"
 dependencies = [
@@ -1802,6 +1814,7 @@ version = "0.1.0"
 dependencies = [
  "devforge-base",
  "devforge-native",
+ "devforge-node",
  "devforge-process-sdk",
  "flate2",
  "serde",
@@ -2077,6 +2090,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "devforge-node"
+version = "0.3.0"
+dependencies = [
+ "devforge-base",
+ "devforge-native",
+ "devforge-process-sdk",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "devforge-parser-kit"
 version = "0.3.0"
 dependencies = [
@@ -2177,6 +2201,18 @@ dependencies = [
  "sha2 0.10.9",
  "tempfile",
  "tracing",
+]
+
+[[package]]
+name = "devforge-prettier-backend"
+version = "0.1.0"
+dependencies = [
+ "devforge-base",
+ "devforge-node",
+ "devforge-process-sdk",
+ "serde",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]
@@ -2604,6 +2640,18 @@ dependencies = [
  "tempfile",
  "tracing",
  "zip",
+]
+
+[[package]]
+name = "devforge-vue-backend"
+version = "0.1.0"
+dependencies = [
+ "devforge-base",
+ "devforge-node",
+ "devforge-process-sdk",
+ "serde",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]

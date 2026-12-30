@@ -1,4 +1,4 @@
 {
   "plugin.pack-web.name": "Web Development Pack",
-  "plugin.pack-web.description": "JavaScript, TypeScript, Vue, CSS, JSON, YAML and nginx configuration"
+  "plugin.pack-web.description": "JavaScript, TypeScript, Vue, HTML, CSS, JSON, YAML, ESLint, Prettier and nginx configuration"
 }

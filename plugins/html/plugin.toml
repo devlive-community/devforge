@@ -1,0 +1,19 @@
+schema = 1
+
+# HTML pages: a page to start with. It has no code; the colors are those of the grammars plugin.
+[plugin]
+id = "org.devlive.devforge.html"
+name = "plugin.html.name"
+version = "0.1.0"
+license = "Apache-2.0"
+
+[compatibility]
+platform = ">=0.2.0, <2.0.0"
+
+# What New in the project view makes.
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "html"
+text = "template.html"
+extension = "html"
+icon = "file-code"
+body = "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"UTF-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n  <title>$NAME$</title>\n</head>\n<body>\n$END$\n</body>\n</html>\n"

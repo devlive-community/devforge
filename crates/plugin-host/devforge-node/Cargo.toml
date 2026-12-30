@@ -1,0 +1,22 @@
+[package]
+name = "devforge-node"
+description = "The Node.js a project uses and the tools it brings, for the plugins that run them"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+homepage.workspace = true
+publish.workspace = true
+
+[dependencies]
+devforge-base.workspace = true
+devforge-native.workspace = true
+devforge-process-sdk.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

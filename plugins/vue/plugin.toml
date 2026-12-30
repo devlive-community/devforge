@@ -1,0 +1,49 @@
+schema = 1
+
+# Vue components: checked, completed and followed with the `vue-tsc` a project installed.
+[plugin]
+id = "org.devlive.devforge.vue"
+name = "plugin.vue.name"
+version = "0.1.0"
+license = "Apache-2.0"
+# The plugin's own process (backend/), built into the package for each target.
+runtime = "process"
+entry = "bin/{target}/devforge-vue{exe}"
+
+[compatibility]
+platform = ">=0.2.0, <2.0.0"
+
+# Says which Node.js a project uses; the one on the PATH without it.
+[optional-dependencies]
+"org.devlive.devforge.toolchains" = ">=0.1.0, <1.0.0"
+
+# Started with a project that has packages, to hear which windows show it: they are asked
+# whether its vue-tsc may run.
+[activation]
+on = ["workspaceContains:package.json", "workspaceContains:**/package.json"]
+
+# With the `vue-tsc` and the TypeScript the project installed, in projects the user allowed
+# that for.
+[[extensions."org.devlive.devforge.platform.languageServer"]]
+id = "vue"
+languageId = "vue"
+extensions = [".vue"]
+impl = "vue"
+
+[settings]
+
+[[settings.properties]]
+key = "enabled"
+"x-sync" = false
+type = "boolean"
+default = true
+title = "settings.enabled"
+description = "settings.enabled.hint"
+
+# What New in the project view makes.
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "vue"
+text = "template.vue"
+extension = "vue"
+icon = "file-code"
+body = "<script setup lang=\"ts\">\n$END$\n</script>\n\n<template>\n  <div></div>\n</template>\n\n<style scoped>\n</style>\n"

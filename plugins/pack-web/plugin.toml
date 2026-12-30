@@ -15,6 +15,10 @@ platform = ">=0.1.0, <2.0.0"
 [pack]
 members = [
   { id = "org.devlive.devforge.javascript", version = ">=0.1.0, <1.0.0" },
+  { id = "org.devlive.devforge.vue", version = ">=0.1.0, <1.0.0" },
+  { id = "org.devlive.devforge.html", version = ">=0.1.0, <1.0.0" },
+  { id = "org.devlive.devforge.eslint", version = ">=0.1.0, <1.0.0" },
+  { id = "org.devlive.devforge.prettier", version = ">=0.1.0, <1.0.0" },
   { id = "org.devlive.devforge.css", version = ">=0.1.0, <1.0.0" },
   { id = "org.devlive.devforge.json", version = ">=0.1.0, <1.0.0" },
   { id = "org.devlive.devforge.yaml", version = ">=0.1.0, <1.0.0" },

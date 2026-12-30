@@ -1,12 +1,12 @@
 //! Formatting files with the Prettier a project has installed, by its configuration. It runs code
-//! of the project, so only where the user allowed it (see [`crate::consent`]).
+//! of the project, so only where the user allowed it (see [`devforge_node::tool`]).
 
 use std::path::{Path, PathBuf};
 
 use devforge_base::{Error, Result};
 use serde_json::{Value, json};
 
-use crate::worker::{Program, Stop, Workers};
+use devforge_node::worker::{Program, Stop, Workers};
 
 const SCRIPT: &str = include_str!("prettier.js");
 
@@ -66,15 +66,13 @@ impl Formatters {
             .0
             .ask(node, &program, &question)
             .map_err(|stop| match stop {
-                Stop::Slow => Error::new("javascript.prettier-slow"),
-                Stop::Failed(reason) => {
-                    Error::new("javascript.prettier-failed").with("reason", reason)
-                }
+                Stop::Slow => Error::new("prettier.slow"),
+                Stop::Failed(reason) => Error::new("prettier.failed").with("reason", reason),
             })?;
         Ok(if answer["text"].is_string() {
             json!({ "text": answer["text"] })
         } else if answer["syntax"] == json!(true) {
-            json!({ "reason": "prettier.syntax" })
+            json!({ "reason": "syntax" })
         } else {
             json!({ "pass": true })
         })
@@ -87,5 +85,5 @@ impl Formatters {
 }
 
 #[cfg(test)]
-#[path = "prettier_test.rs"]
+#[path = "format_test.rs"]
 mod tests;

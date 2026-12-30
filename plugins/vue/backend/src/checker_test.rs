@@ -31,5 +31,5 @@ fn the_checker_of_a_package_of_the_project_is_found() {
     let script = fs::read_to_string(answer["args"][0].as_str().expect("path")).expect("script");
     assert!(script.contains("textDocument/completion"));
     let missing = super::answer(root, Path::new("/p"), &|_| None).expect_err("no Node.js");
-    assert_eq!(missing.code(), "javascript.program-missing");
+    assert_eq!(missing.code(), "vue.node-missing");
 }

@@ -1,4 +1,4 @@
-//! Tools a project brings, kept loaded: each is a script of this plugin that Node.js runs and
+//! Tools a project brings, kept loaded: each is a script of the plugin that Node.js runs and
 //! that is asked one thing after another, a line of JSON each. An answer is a line of [`MARK`]
 //! and JSON, so that what the project's code prints is not taken for one.
 
@@ -17,7 +17,7 @@ const MARK: &str = "\u{1}devforge ";
 /// How long an answer may take; the first one loads the tool.
 const PATIENCE: Duration = Duration::from_secs(60);
 
-pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+pub fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 

@@ -1,8 +1,8 @@
 //! Checking files with the ESLint a project has installed, and its fixes.
 //!
 //! ESLint runs code of the project: its configuration, plugins and ESLint itself. So it runs
-//! only in projects the user allowed (see [`crate::consent`]). It stays loaded between files
-//! (see [`crate::worker`]).
+//! only in projects the user allowed (see [`devforge_node::tool`]). It stays loaded between files
+//! (see [`devforge_node::worker`]).
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -12,7 +12,7 @@ use devforge_base::{Error, Result};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::worker::{Program, Stop, Workers, lock};
+use devforge_node::worker::{Program, Stop, Workers, lock};
 
 const SCRIPT: &str = include_str!("eslint.js");
 /// How many files' findings are kept for their fixes.
@@ -122,7 +122,7 @@ struct Answer {
 }
 
 fn failed(reason: impl ToString) -> Error {
-    Error::new("javascript.eslint-failed").with("reason", reason.to_string())
+    Error::new("eslint.failed").with("reason", reason.to_string())
 }
 
 /// A file as it was checked.
@@ -156,7 +156,7 @@ impl Linters {
             .workers
             .ask(node, &program, &json!(file))
             .map_err(|stop| match stop {
-                Stop::Slow => Error::new("javascript.eslint-slow"),
+                Stop::Slow => Error::new("eslint.slow"),
                 Stop::Failed(reason) => failed(reason),
             })?;
         let Answer { messages } = serde_json::from_value(answer).map_err(failed)?;
@@ -192,13 +192,13 @@ impl Linters {
             .filter(|(_, m)| m.fix.is_some() && marks(text, m, offset))
             .map(|(index, m)| {
                 let rule = m.rule_id.as_deref().unwrap_or("ESLint");
-                json!({ "id": index.to_string(), "title": "eslint.fix", "params": { "rule": rule } })
+                json!({ "id": index.to_string(), "title": "fix", "params": { "rule": rule } })
             })
             .collect();
         if fixes.is_empty() {
             return Value::Null;
         }
-        fixes.push(json!({ "id": ALL, "title": "eslint.fixAll", "params": {} }));
+        fixes.push(json!({ "id": ALL, "title": "fixAll", "params": {} }));
         json!({ "fixes": fixes })
     }
 
@@ -234,7 +234,7 @@ impl Linters {
             edits.push(json!({ "start": from, "end": to, "old": old, "text": fix.text }));
         }
         json!({
-            "title": "eslint.fixAll",
+            "title": "fixAll",
             "titleParams": {},
             "changes": [{ "path": path, "kind": "edit", "edits": edits }],
             "conflicts": [],
@@ -307,5 +307,5 @@ fn finding(text: &str, message: &Message) -> Option<Value> {
 }
 
 #[cfg(test)]
-#[path = "eslint_test.rs"]
+#[path = "lint_test.rs"]
 mod tests;

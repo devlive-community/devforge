@@ -62,6 +62,7 @@ devforge-lsp-bridge = { path = "crates/lang/devforge-lsp-bridge" }
 devforge-dap-bridge = { path = "crates/lang/devforge-dap-bridge" }
 devforge-classes = { path = "crates/lang/devforge-classes" }
 devforge-native = { path = "crates/lang/devforge-native" }
+devforge-node = { path = "crates/plugin-host/devforge-node" }
 devforge-pythons = { path = "crates/lang/devforge-pythons" }
 devforge-json-schema = { path = "crates/lang/devforge-json-schema" }
 devforge-syntax = { path = "crates/lang/devforge-syntax" }

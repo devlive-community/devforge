@@ -4,6 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use devforge_base::{Error, Result};
+use devforge_node::node::Find;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
@@ -42,21 +43,6 @@ pub struct NodeOptions {
     pub node_options: Vec<String>,
     pub working_directory: String,
     pub environment: Vec<String>,
-}
-
-/// Finds a program by its name.
-pub type Find<'a> = dyn Fn(&str) -> Option<PathBuf> + 'a;
-
-/// The program `name` on the `PATH`.
-pub fn on_path(name: &str) -> Option<PathBuf> {
-    let endings: &[&str] = if cfg!(windows) {
-        &[".exe", ".cmd"]
-    } else {
-        &[""]
-    };
-    std::env::split_paths(&std::env::var_os("PATH")?)
-        .flat_map(|dir| endings.iter().map(move |e| dir.join(format!("{name}{e}"))))
-        .find(|candidate| candidate.is_file())
 }
 
 pub(crate) fn found(find: &Find<'_>, name: &str) -> Result<PathBuf> {

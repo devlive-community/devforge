@@ -1,6 +1,6 @@
-//! The projects whose own tools may run (ESLint, Prettier, and Vue's), which the user is asked
-//! once for each: they run code that came with the project. The answers are kept in the plugin's
-//! data folder, where no project can write its own.
+//! The projects whose own tool may run, which the user is asked once for each: it runs code that
+//! came with the project. The answers are kept in the plugin's data folder, where no project can
+//! write its own.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -8,14 +8,14 @@ use std::path::{Path, PathBuf};
 use serde_json::{Value, json};
 
 /// The notice's id and its buttons.
-pub const NOTICE: &str = "project-tools";
+pub const NOTICE: &str = "project-tool";
 pub const ALLOW: &str = "allow";
 pub const NEVER: &str = "never";
-/// The notice that tells why ESLint does not work.
-pub const FAILED: &str = "eslint-failed";
+/// The notice that tells why the tool does not work.
+pub const FAILED: &str = "tool-failed";
 
-/// The notice that tells what Vue components need.
-pub const WITHOUT_VUE: &str = "vue-missing";
+/// The notice that tells what the project needs for the tool.
+pub const MISSING: &str = "tool-missing";
 
 const FILE: &str = "allowed-projects.json";
 
@@ -32,11 +32,11 @@ pub struct Consent {
     allowed: BTreeSet<PathBuf>,
     /// The project each window shows.
     windows: BTreeMap<String, PathBuf>,
-    /// The projects with a file for one of its tools, not answered yet.
+    /// The projects with a file for the tool, not answered yet.
     asking: BTreeSet<PathBuf>,
     /// The projects the notice was closed for: asked again when the IDE starts next.
     closed: BTreeSet<PathBuf>,
-    /// Why ESLint failed last in a project, to tell it once.
+    /// Why the tool failed last in a project, to tell it once.
     failed: BTreeMap<PathBuf, String>,
 }
 
@@ -48,11 +48,11 @@ fn question(project: &Path) -> Value {
     json!({
         "id": NOTICE,
         "tone": "info",
-        "message": "tools.ask",
+        "message": "tool.ask",
         "params": { "project": name },
         "actions": [
-            { "id": ALLOW, "label": "tools.allow", "primary": true },
-            { "id": NEVER, "label": "tools.never" },
+            { "id": ALLOW, "label": "tool.allow", "primary": true },
+            { "id": NEVER, "label": "tool.never" },
         ],
     })
 }
@@ -80,7 +80,7 @@ impl Consent {
             .map_or(Ok(()), std::fs::create_dir_all)
             .and_then(|()| std::fs::write(file, json!(self.allowed).to_string()));
         if let Err(error) = written {
-            eprintln!("devforge-javascript: the allowed projects were not kept: {error}");
+            eprintln!("the allowed projects were not kept: {error}");
         }
     }
 
@@ -92,7 +92,7 @@ impl Consent {
             .collect()
     }
 
-    /// Whether the tools of `project` may run; if that is not known, what asks for it.
+    /// Whether the tool of `project` may run; if that is not known, what asks for it.
     pub fn ask(&mut self, project: &Path) -> (bool, Vec<Change>) {
         if self.allowed.contains(project) {
             return (true, Vec::new());
@@ -115,9 +115,9 @@ impl Consent {
         around.max_by_key(|p| p.as_os_str().len()).cloned()
     }
 
-    /// Tells the windows of `project` what is missing for its Vue components.
-    pub fn without_vue(&self, project: &Path) -> Vec<Change> {
-        let notice = json!({ "id": WITHOUT_VUE, "tone": "info", "message": "vue.missing" });
+    /// Tells the windows of `project` what is missing for the tool.
+    pub fn missing(&self, project: &Path) -> Vec<Change> {
+        let notice = json!({ "id": MISSING, "tone": "info", "message": "tool.missing" });
         let tell = |window| Change::Show(window, notice.clone());
         self.showing(project).into_iter().map(tell).collect()
     }
@@ -132,7 +132,7 @@ impl Consent {
             return vec![
                 Change::Clear(window.into(), NOTICE),
                 Change::Clear(window.into(), FAILED),
-                Change::Clear(window.into(), WITHOUT_VUE),
+                Change::Clear(window.into(), MISSING),
             ];
         }
         Vec::new()
@@ -163,7 +163,7 @@ impl Consent {
         shown.into_iter().map(clear).collect()
     }
 
-    /// Forgets every answer, as no project's tools are used any more.
+    /// Forgets every answer, as no project's tool is used any more.
     pub fn forget(&mut self) -> Vec<Change> {
         let kept = !self.allowed.is_empty();
         self.allowed.clear();
@@ -179,7 +179,7 @@ impl Consent {
             .collect()
     }
 
-    /// ESLint checked a file of `project`, or failed for `reason`, which is told once.
+    /// The tool worked in `project`, or failed for `reason`, which is told once.
     pub fn outcome(&mut self, project: &Path, reason: Option<&str>) -> Vec<Change> {
         let before = match reason {
             Some(reason) => self.failed.insert(project.into(), reason.into()),
@@ -194,7 +194,7 @@ impl Consent {
                 json!({
                     "id": FAILED,
                     "tone": "warning",
-                    "message": "eslint.failed",
+                    "message": "tool.failed",
                     "params": { "reason": reason },
                 }),
             ),

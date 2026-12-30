@@ -12,7 +12,9 @@ use devforge_process_sdk::test_folder::TestFolder;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::run::{Find, environment, found, relative};
+use devforge_node::node::Find;
+
+use crate::run::{environment, found, relative};
 
 const REPORTER: &str = include_str!("reporter.mjs");
 
@@ -462,13 +464,8 @@ fn address(path: &Path) -> String {
 
 /// The script `name`, written to `data`.
 pub(crate) fn keep(data: &Path, name: &str, script: &str) -> Result<PathBuf> {
-    let io = |e: std::io::Error| Error::new("javascript.io").with("reason", e.to_string());
-    let file = data.join(name);
-    if std::fs::read_to_string(&file).ok().as_deref() != Some(script) {
-        std::fs::create_dir_all(data).map_err(io)?;
-        std::fs::write(&file, script).map_err(io)?;
-    }
-    Ok(file)
+    devforge_node::keep(data, name, script)
+        .map_err(|e| Error::new("javascript.io").with("reason", e.to_string()))
 }
 
 /// What a run is told besides its configuration.

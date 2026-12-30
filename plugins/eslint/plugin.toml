@@ -1,0 +1,69 @@
+schema = 1
+
+# Checks files with the ESLint a project installed, and offers its fixes.
+[plugin]
+id = "org.devlive.devforge.eslint"
+name = "plugin.eslint.name"
+version = "0.1.0"
+license = "Apache-2.0"
+# The plugin's own process (backend/), built into the package for each target.
+runtime = "process"
+entry = "bin/{target}/devforge-eslint{exe}"
+
+[compatibility]
+platform = ">=0.2.0, <2.0.0"
+
+# Says which Node.js a project uses; the one on the PATH without it.
+[optional-dependencies]
+"org.devlive.devforge.toolchains" = ">=0.1.0, <1.0.0"
+
+# Started with a project that has packages, to hear which windows show it: they are asked
+# whether its ESLint may run.
+[activation]
+on = ["workspaceContains:package.json", "workspaceContains:**/package.json"]
+
+# In projects the user allowed it for: it runs their code.
+[[extensions."org.devlive.devforge.platform.fileChecker"]]
+id = "eslint"
+extensions = [".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx", ".vue"]
+impl = "eslint"
+
+[[extensions."org.devlive.devforge.platform.languageService"]]
+id = "eslint-javascript"
+language = "javascript"
+impl = "eslint"
+extensions = [".js", ".mjs", ".cjs", ".jsx"]
+capabilities = ["quickFix"]
+
+[[extensions."org.devlive.devforge.platform.languageService"]]
+id = "eslint-typescript"
+language = "typescript"
+impl = "eslint"
+extensions = [".ts", ".mts", ".cts", ".tsx"]
+capabilities = ["quickFix"]
+
+[[extensions."org.devlive.devforge.platform.languageService"]]
+id = "eslint-vue"
+language = "vue"
+impl = "eslint"
+extensions = [".vue"]
+capabilities = ["quickFix"]
+
+[settings]
+
+[[settings.properties]]
+key = "enabled"
+"x-sync" = false
+type = "boolean"
+default = true
+title = "settings.enabled"
+description = "settings.enabled.hint"
+
+# What New in the project view makes.
+[[extensions."org.devlive.devforge.platform.fileTemplate"]]
+id = "eslintignore"
+text = "template.eslintignore"
+file = ".eslintignore"
+icon = "file-text"
+append = true
+body = "# Not checked\ndist/\nbuild/\ncoverage/\n"

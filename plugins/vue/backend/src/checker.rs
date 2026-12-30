@@ -1,17 +1,17 @@
 //! The language server for Vue components: a script of this plugin that Node.js runs with the
 //! `vue-tsc` and the TypeScript the project installed, so that components are understood as the
 //! project's own type check does. It runs code of the project, so only where the user allowed it
-//! (see [`crate::consent`]).
+//! (see [`devforge_node::tool`]).
 
 use std::path::{Path, PathBuf};
 
-use devforge_base::Result;
+use devforge_base::{Error, Result};
 use serde_json::{Value, json};
 
-use crate::run::{Find, found};
-use crate::testing::keep;
+use devforge_node::keep;
+use devforge_node::node::Find;
 
-const SERVER: &str = include_str!("vue-server.js");
+const SERVER: &str = include_str!("server.js");
 /// The first major version of `vue-tsc` the script works with.
 const OLDEST: u32 = 2;
 /// How deep below the project a package with Vue is looked for, and in how many folders.
@@ -57,10 +57,12 @@ fn major(package: &Path) -> Option<u32> {
 
 /// How the IDE starts the server with `checker`; `data` is the plugin's folder.
 pub fn answer(data: &Path, checker: &Path, find: &Find<'_>) -> Result<Value> {
-    let program = keep(data, "vue-server.js", SERVER)?;
-    Ok(json!({ "command": found(find, "node")?, "args": [program, checker] }))
+    let program = keep(data, "server.js", SERVER)
+        .map_err(|e| Error::new("vue.io").with("reason", e.to_string()))?;
+    let node = find("node").ok_or_else(|| Error::new("vue.node-missing"))?;
+    Ok(json!({ "command": node, "args": [program, checker] }))
 }
 
 #[cfg(test)]
-#[path = "vue_test.rs"]
+#[path = "checker_test.rs"]
 mod tests;

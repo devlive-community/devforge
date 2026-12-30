@@ -51,7 +51,7 @@ fn only_a_prettier_the_project_uses_formats_its_files() {
         "not the project's"
     );
 
-    let Some(node) = crate::run::on_path("node") else {
+    let Some(node) = devforge_node::node::on_path("node") else {
         eprintln!("skipped: no Node.js here");
         return;
     };
@@ -61,15 +61,12 @@ fn only_a_prettier_the_project_uses_formats_its_files() {
         format("a.ts", "  let a = \"\u{2028}é\"\n\n").expect("formatted")["text"],
         "let a = \"\u{2028}é\"\n"
     );
-    assert_eq!(
-        format("a.ts", "f(").expect("answer")["reason"],
-        "prettier.syntax"
-    );
+    assert_eq!(format("a.ts", "f(").expect("answer")["reason"], "syntax");
     assert_eq!(format("a.bin", "x").expect("answer")["pass"], true);
     fs::write(root.join(".prettierignore"), "c.ts\n").expect("ignore");
     assert_eq!(format("c.ts", "x").expect("answer")["pass"], true);
     let error = format("a.ts", "!").expect_err("broken");
-    assert_eq!(error.code(), "javascript.prettier-failed");
+    assert_eq!(error.code(), "prettier.failed");
     assert!(error.to_string().contains("plugin x") || error.params().contains_key("reason"));
     assert!(format("a.ts", "x").is_ok(), "started again");
 }

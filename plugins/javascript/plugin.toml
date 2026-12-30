@@ -24,13 +24,8 @@ impl = "sdk"
 kind = "node"
 product = "Node.js"
 # Projects with one of these have to do with it; the others are not asked about.
-files = ["package.json", "*.js", "*.mjs", "*.cjs", "*.jsx", "*.ts", "*.mts", "*.cts", "*.tsx", "*.vue", ".nvmrc", ".node-version"]
+files = ["package.json", "*.js", "*.mjs", "*.cjs", "*.jsx", "*.ts", "*.mts", "*.cts", "*.tsx", ".nvmrc", ".node-version"]
 downloads = false
-
-# Started with a project that has packages, to hear which windows show it: they are asked
-# whether its own tools may run.
-[activation]
-on = ["workspaceContains:package.json", "workspaceContains:**/package.json"]
 
 # TypeScript's own language server, for JavaScript as well.
 [[extensions."org.devlive.devforge.platform.languageServer"]]
@@ -39,48 +34,6 @@ languageId = "typescript"
 languageIds = { ".tsx" = "typescriptreact", ".jsx" = "javascriptreact", ".js" = "javascript", ".mjs" = "javascript", ".cjs" = "javascript" }
 extensions = [".ts", ".mts", ".cts", ".tsx", ".js", ".mjs", ".cjs", ".jsx"]
 impl = "server"
-
-# Vue components, with the `vue-tsc` and the TypeScript the project installed, in projects the
-# user allowed that for.
-[[extensions."org.devlive.devforge.platform.languageServer"]]
-id = "vue"
-languageId = "vue"
-extensions = [".vue"]
-impl = "vue"
-
-# The project's own Prettier; files of projects without one are left to other formatters.
-[[extensions."org.devlive.devforge.platform.formatter"]]
-id = "prettier"
-extensions = [".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx", ".vue", ".css", ".scss", ".less", ".html", ".htm", ".json", ".jsonc", ".json5", ".md", ".yaml", ".yml", ".graphql", ".hbs"]
-impl = "prettier"
-first = true
-
-# The project's own ESLint, in projects the user allowed it for: it runs their code.
-[[extensions."org.devlive.devforge.platform.fileChecker"]]
-id = "eslint"
-extensions = [".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx", ".vue"]
-impl = "eslint"
-
-[[extensions."org.devlive.devforge.platform.languageService"]]
-id = "eslint-javascript"
-language = "javascript"
-impl = "eslint"
-extensions = [".js", ".mjs", ".cjs", ".jsx"]
-capabilities = ["quickFix"]
-
-[[extensions."org.devlive.devforge.platform.languageService"]]
-id = "eslint-typescript"
-language = "typescript"
-impl = "eslint"
-extensions = [".ts", ".mts", ".cts", ".tsx"]
-capabilities = ["quickFix"]
-
-[[extensions."org.devlive.devforge.platform.languageService"]]
-id = "eslint-vue"
-language = "vue"
-impl = "eslint"
-extensions = [".vue"]
-capabilities = ["quickFix"]
 
 # A script of a package.json, run with the project's package manager.
 [[extensions."org.devlive.devforge.platform.runConfigurationType"]]
@@ -187,14 +140,6 @@ default = ""
 title = "settings.server"
 description = "settings.server.hint"
 
-[[settings.properties]]
-key = "projectTools"
-"x-sync" = false
-type = "boolean"
-default = true
-title = "settings.projectTools"
-description = "settings.projectTools.hint"
-
 # TypeScript's language server is downloaded the first time a file needs it.
 [permissions]
 network = ["registry.npmjs.org"]
@@ -236,22 +181,6 @@ group = "ProjectView.Popup.New.Javascript"
 body = "export function $NAME$() {\n  return <div>$END$</div>;\n}\n"
 
 [[extensions."org.devlive.devforge.platform.fileTemplate"]]
-id = "vue"
-text = "template.vue"
-extension = "vue"
-icon = "file-code"
-group = "ProjectView.Popup.New.Javascript"
-body = "<script setup lang=\"ts\">\n$END$\n</script>\n\n<template>\n  <div></div>\n</template>\n\n<style scoped>\n</style>\n"
-
-[[extensions."org.devlive.devforge.platform.fileTemplate"]]
-id = "html"
-text = "template.html"
-extension = "html"
-icon = "file-code"
-group = "ProjectView.Popup.New.Javascript"
-body = "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"UTF-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n  <title>$NAME$</title>\n</head>\n<body>\n$END$\n</body>\n</html>\n"
-
-[[extensions."org.devlive.devforge.platform.fileTemplate"]]
 id = "package-json"
 text = "template.package-json"
 file = "package.json"
@@ -276,20 +205,3 @@ group = "ProjectView.Popup.New.Javascript"
 append = true
 body = "# Not published\nsrc/\ntest/\ncoverage/\n*.log\n.env\n"
 
-[[extensions."org.devlive.devforge.platform.fileTemplate"]]
-id = "prettierignore"
-text = "template.prettierignore"
-file = ".prettierignore"
-icon = "file-text"
-group = "ProjectView.Popup.New.Javascript"
-append = true
-body = "# Not formatted\ndist/\nbuild/\ncoverage/\npnpm-lock.yaml\npackage-lock.json\nyarn.lock\n"
-
-[[extensions."org.devlive.devforge.platform.fileTemplate"]]
-id = "eslintignore"
-text = "template.eslintignore"
-file = ".eslintignore"
-icon = "file-text"
-group = "ProjectView.Popup.New.Javascript"
-append = true
-body = "# Not checked\ndist/\nbuild/\ncoverage/\n"

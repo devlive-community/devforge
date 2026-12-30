@@ -8,7 +8,9 @@ use std::process::Command;
 use devforge_base::{Error, Result};
 use serde_json::{Value, json};
 
-use crate::run::{Find, found};
+use devforge_node::node::Find;
+
+use crate::run::found;
 use crate::testing::keep;
 
 const ADAPTER: &str = include_str!("debugger.mjs");

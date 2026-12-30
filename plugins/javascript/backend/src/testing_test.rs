@@ -141,9 +141,15 @@ fn run(
     options: &TestOptions,
     only: &[String],
 ) -> Option<BTreeMap<String, (String, Value)>> {
-    crate::run::on_path("node")?;
+    devforge_node::node::on_path("node")?;
     let data = project.join("data of the plugin");
-    let answer = launch(project, options, &how(only, &data), &crate::run::on_path).expect("launch");
+    let answer = launch(
+        project,
+        options,
+        &how(only, &data),
+        &devforge_node::node::on_path,
+    )
+    .expect("launch");
     let args = answer["args"].as_array().expect("args");
     let mut command = Command::new(answer["command"].as_str().expect("command"));
     command

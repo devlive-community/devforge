@@ -1,16 +1,10 @@
-//! The Node.js runtimes on this computer, and the programs of the one a project uses.
+//! The Node.js runtimes on this computer.
 
 use std::path::{Path, PathBuf};
 
 use devforge_native::chosen::within;
-use devforge_native::programs::{Variable, home, path_with, variable};
+use devforge_native::programs::{Variable, home};
 use devforge_native::sdk::{self, Place, Sdk};
-use serde_json::{Value, json};
-
-use crate::run::on_path;
-
-/// The kind of toolchain they are.
-pub const KIND: &str = "node";
 
 const ASK: &str = "console.log(JSON.stringify([process.version, process.execPath, process.arch]))";
 
@@ -86,47 +80,3 @@ pub fn describe(program: &Path) -> Option<Sdk> {
         programs,
     })
 }
-
-/// The Node.js of a project.
-#[derive(Debug, Clone, Default)]
-pub struct Node {
-    /// Of the runtime chosen for it; none for the one on the `PATH`.
-    program: Option<PathBuf>,
-}
-
-impl Node {
-    /// The one `bound` says, the registry's answer.
-    pub fn of(bound: &Value) -> Self {
-        Self {
-            program: sdk::program(bound, "node"),
-        }
-    }
-
-    /// The program `name`: one beside its `node`, else one on the `PATH`.
-    pub fn find(&self, name: &str) -> Option<PathBuf> {
-        if name == "node" && self.program.is_some() {
-            return self.program.clone();
-        }
-        let folder = self.program.as_deref().and_then(Path::parent);
-        let beside = folder.map(|folder| within(&[name], [folder.to_path_buf()]));
-        beside
-            .and_then(|found| found.into_iter().next())
-            .or_else(|| on_path(name))
-    }
-
-    /// `launch` with the `PATH` on which what it starts finds the same `node`, unless the
-    /// configuration says its own.
-    pub fn first(&self, mut launch: Value) -> Value {
-        let path = self.program.as_deref();
-        if let Some(path) = path.and_then(|node| path_with(node, &variable))
-            && launch["env"]["PATH"].is_null()
-        {
-            launch["env"]["PATH"] = json!(path);
-        }
-        launch
-    }
-}
-
-#[cfg(test)]
-#[path = "sdks_test.rs"]
-mod tests;

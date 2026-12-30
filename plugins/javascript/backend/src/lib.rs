@@ -1,20 +1,13 @@
 //! The JavaScript and TypeScript plugin's own code: how the IDE starts TypeScript's language
 //! server (see [`server`]), how it runs scripts and files (see [`run`]) and tests (see
-//! [`testing`]), how it debugs them (see [`debugging`]), and how the project's own tools check
-//! files (see [`eslint`]), format them (see [`prettier`]) and understand Vue components (see
-//! [`vue`]).
+//! [`testing`]) and how it debugs them (see [`debugging`]).
 
-pub mod consent;
 pub mod debugging;
-pub mod eslint;
-pub mod prettier;
 pub mod run;
 pub mod sdks;
 pub mod server;
 pub mod testing;
-pub mod vue;
 pub mod wanted;
-pub mod worker;
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -24,18 +17,11 @@ use devforge_base::{Error, Result};
 use devforge_native::chosen::{asked, chosen, detected};
 use devforge_native::programs::variable;
 use devforge_native::sdk::{self, REGISTRY, REGISTRY_TIMEOUT};
-use devforge_process_sdk::{
-    Component, Cx, DownloadRequest, Host, NOTICE_ACTION, NOTICE_DISMISSED, PROJECT_OPENED, Plugin,
-    SERVICE_NOTE, SETTINGS_CHANGED, TASK_RETRY,
-};
+use devforge_node::node::{KIND, Node, on_path};
+use devforge_process_sdk::{Component, Cx, DownloadRequest, Host, Plugin, TASK_RETRY};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
-
-use crate::consent::{Change, Consent};
-use crate::eslint::Linters;
-use crate::prettier::Formatters;
-use crate::sdks::{KIND, Node};
 
 /// The language server's id in the manifest, and its implementation's.
 const SERVER: &str = "typescript";
@@ -50,14 +36,6 @@ const DEBUGGER: &str = "debugger";
 const SETTINGS: &str = "settings";
 /// The implementation that provides the runtimes to the toolchains plugin.
 const SDK: &str = "sdk";
-/// The implementation that checks files with ESLint and offers its fixes.
-const ESLINT: &str = "eslint";
-/// The implementation that formats files with Prettier.
-const PRETTIER: &str = "prettier";
-/// The language server for Vue components: its id, and its implementation's.
-const VUE: &str = "vue";
-/// The setting that turns the projects' own tools off.
-const TOOLS_ON: &str = "javascript.projectTools";
 /// The task that shows the download.
 const TASK: &str = "prepare";
 /// The setting naming the user's own program.
@@ -68,12 +46,6 @@ struct State {
     /// The projects whose server starts once the program is there.
     waiting: BTreeSet<PathBuf>,
     preparing: bool,
-    /// The projects whose Vue server starts once the user allows it.
-    components: BTreeSet<PathBuf>,
-    /// Those whose Vue server was started.
-    started: BTreeSet<PathBuf>,
-    /// The projects told that Vue components need more than they have.
-    without_vue: BTreeSet<PathBuf>,
     /// Why the program could not be had, told to each project that waited, once.
     failed: Option<(Error, BTreeSet<PathBuf>)>,
     /// Those that go on without it until the download is started again.
@@ -84,9 +56,6 @@ struct State {
 pub struct JavaScriptPlugin {
     data: Option<PathBuf>,
     state: Arc<Mutex<State>>,
-    consent: Arc<Mutex<Consent>>,
-    linters: Arc<Linters>,
-    formatters: Arc<Formatters>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -117,61 +86,9 @@ struct SourceArgs {
     line: usize,
 }
 
-#[derive(Debug, Deserialize)]
-struct CheckArgs {
-    project: PathBuf,
-    path: PathBuf,
-}
-
-#[derive(Debug, Deserialize)]
-struct FormatArgs {
-    path: PathBuf,
-    text: String,
-}
-
-#[derive(Debug, Deserialize)]
-struct FixArgs {
-    path: PathBuf,
-    text: String,
-    #[serde(default)]
-    offset: usize,
-    #[serde(default)]
-    fix: String,
-}
-
-fn uses_tools(host: &Host) -> bool {
-    !matches!(host.setting(TOOLS_ON), Ok(Some(Value::Bool(false))))
-}
-
-fn show(host: &Host, changes: Vec<Change>) {
-    for change in changes {
-        let told = match change {
-            Change::Show(window, notice) => host.notice(&window, notice),
-            Change::Clear(window, id) => host.clear_notice(&window, id),
-        };
-        if let Err(error) = told {
-            eprintln!("devforge-javascript: a window was not told: {error}");
-        }
-    }
-}
-
 fn parse<T: DeserializeOwned>(args: Value) -> Result<T> {
     serde_json::from_value(args)
         .map_err(|e| Error::new("plugin.params.invalid").with("reason", e.to_string()))
-}
-
-/// The SDK the project at `project` uses, as the toolchains plugin says: its own, else the
-/// default; null for none.
-fn sdk(host: &Host, project: &Path) -> Value {
-    let ask = |method: &str, args: Value| {
-        host.call_service(REGISTRY, method, args, REGISTRY_TIMEOUT)
-            .unwrap_or_default()
-    };
-    let own = ask("bound", json!({ "project": project, "kind": KIND }));
-    if own.is_null() {
-        return ask("default", json!({ "kind": KIND }));
-    }
-    own
 }
 
 /// What the project of `args` asks for that it does not get by itself.
@@ -187,15 +104,8 @@ fn requirements(host: &Host, args: &Value) -> Value {
         .unwrap_or_default()
     };
     devforge_native::wanted::answer(KIND, wanted::wanted(project), || {
-        devforge_native::wanted::own(&default(), run::on_path("node"), &sdks::describe)
+        devforge_native::wanted::own(&default(), on_path("node"), &sdks::describe)
     })
-}
-
-/// The project of a note of the toolchains plugin that says it uses another SDK.
-fn another_sdk(event: &Value) -> Option<PathBuf> {
-    let data = &event["data"];
-    let project = data["project"].as_str().filter(|_| data["kind"] == KIND)?;
-    Some(project.into())
 }
 
 impl JavaScriptPlugin {
@@ -206,7 +116,6 @@ impl JavaScriptPlugin {
 
     pub fn with_data(data: Option<PathBuf>) -> Self {
         Self {
-            consent: Arc::new(Mutex::new(Consent::load(data.as_deref()))),
             data,
             ..Self::default()
         }
@@ -270,7 +179,7 @@ impl JavaScriptPlugin {
         debug: bool,
     ) -> Result<Value> {
         let options = args.configuration.options;
-        let node = Node::of(&sdk(host, &args.project));
+        let node = Node::of_project(host, &args.project);
         let find = &|name: &str| node.find(name);
         let launch = if implementation == NODE {
             run::node(&args.project, &parse(options)?, find)?
@@ -288,115 +197,6 @@ impl JavaScriptPlugin {
         } else {
             Ok(launch)
         }
-    }
-
-    fn consent(&self) -> MutexGuard<'_, Consent> {
-        self.consent.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    /// Whether the tools of `project` may run; asks the user when that is not known.
-    fn may_run(&self, host: &Host, project: &Path) -> bool {
-        if !uses_tools(host) {
-            return false;
-        }
-        let (allowed, changes) = self.consent().ask(project);
-        show(host, changes);
-        allowed
-    }
-
-    /// A file as the project's Prettier writes it; files of projects without one are left to
-    /// other formatters.
-    fn format(&self, host: &Host, args: &FormatArgs) -> Result<Value> {
-        let pass = json!({ "pass": true });
-        let Some(project) = self.consent().project_of(&args.path) else {
-            return Ok(pass);
-        };
-        let Some(folder) = prettier::installed(&project, &args.path) else {
-            return Ok(pass);
-        };
-        if !self.may_run(host, &project) {
-            let asking = self.consent().asking(&project);
-            return Ok(if asking && uses_tools(host) {
-                json!({ "reason": "prettier.asked" })
-            } else {
-                pass
-            });
-        }
-        let own = Node::of(&sdk(host, &project));
-        let node = run::found(&|name| own.find(name), "node")?;
-        self.formatters
-            .format(&node, &folder, &args.path, &args.text)
-    }
-
-    /// How to start the server for the Vue components of `project`, once its tools may run.
-    fn components(&self, host: &Host, project: &Path) -> Result<Value> {
-        let waiting = json!({ "waiting": true });
-        let Some(checker) = vue::checker(project) else {
-            if uses_tools(host) && self.lock().without_vue.insert(project.to_path_buf()) {
-                let changes = self.consent().without_vue(project);
-                show(host, changes);
-            }
-            return Ok(waiting);
-        };
-        // Told first, so that the answer finds it.
-        self.lock().components.insert(project.to_path_buf());
-        if !self.may_run(host, project) {
-            return Ok(waiting);
-        }
-        {
-            let mut state = self.lock();
-            state.components.remove(project);
-            state.started.insert(project.to_path_buf());
-        }
-        let own = Node::of(&sdk(host, project));
-        vue::answer(self.data()?, &checker, &|name| own.find(name))
-    }
-
-    /// `project` uses another Node.js: what runs on the one before starts anew.
-    fn another_runtime(&self, host: &Host, project: PathBuf) {
-        self.linters.stop();
-        self.formatters.stop();
-        if self.lock().started.contains(&project) {
-            let args = json!({ "project": project, "server": VUE });
-            if let Err(error) = host.request("language/start", args) {
-                eprintln!("devforge-javascript: {error}");
-            }
-        }
-        if let Err(error) = host.check_files() {
-            eprintln!("devforge-javascript: open files are not checked again: {error}");
-        }
-    }
-
-    /// Starts the Vue servers that waited for the user.
-    fn start_components(&self, host: &Host) {
-        let waiting = std::mem::take(&mut self.lock().components);
-        for project in waiting {
-            let args = json!({ "project": project, "server": VUE });
-            if let Err(error) = host.request("language/start", args) {
-                eprintln!("devforge-javascript: {error}");
-            }
-        }
-    }
-
-    /// What the project's ESLint finds in a file, once the user allowed it to run.
-    fn check(&self, host: &Host, args: &CheckArgs) -> Result<Value> {
-        let Some(setup) = eslint::setup(&args.project, &args.path) else {
-            return Ok(Value::Null);
-        };
-        if !self.may_run(host, &args.project) {
-            return Ok(Value::Null);
-        }
-        let outcome = Node::of(&sdk(host, &args.project))
-            .find("node")
-            .ok_or_else(|| Error::new("javascript.program-missing").with("program", "node"))
-            .and_then(|node| self.linters.check(&node, &setup, &args.path));
-        let reason = outcome.as_ref().err().map(|error| {
-            let reason = error.params().get("reason");
-            reason.map_or_else(|| error.to_string(), ToString::to_string)
-        });
-        let changes = self.consent().outcome(&args.project, reason.as_deref());
-        show(host, changes);
-        outcome
     }
 
     /// Downloads the program, then starts the servers that wait for it.
@@ -495,27 +295,13 @@ impl Plugin for JavaScriptPlugin {
                     sdk.ok_or_else(|| Error::new("native.program-not-found").with("path", dir))?;
                 Ok(json!({ "toolchain": sdk.toolchain(KIND, "") }))
             }
-            (VUE, "launch") => {
-                let LaunchArgs { project } = parse(args)?;
-                self.components(host, &project)
-            }
-            (PRETTIER, "format") => self.format(host, &parse(args)?),
-            (ESLINT, "check") => self.check(host, &parse(args)?),
-            (ESLINT, "quickFixes") => {
-                let args: FixArgs = parse(args)?;
-                Ok(self.linters.fixes(&args.path, &args.text, args.offset))
-            }
-            (ESLINT, "quickFix") => {
-                let args: FixArgs = parse(args)?;
-                Ok(self.linters.fix(&args.path, &args.text, &args.fix))
-            }
             (SCRIPT, "launch") => {
                 let RunArgs {
                     project,
                     configuration,
                     ..
                 } = parse(args)?;
-                let own = Node::of(&sdk(host, &project));
+                let own = Node::of_project(host, &project);
                 let find = &|name: &str| own.find(name);
                 let launch = run::script(&project, &parse(configuration.options)?, find)?;
                 Ok(own.first(launch))
@@ -526,7 +312,7 @@ impl Plugin for JavaScriptPlugin {
             }
             (NODE | TEST, "sdk") => {
                 let args: RunArgs = parse(args)?;
-                let own = Node::of(&sdk(host, &args.project));
+                let own = Node::of_project(host, &args.project);
                 own.find("node")
                     .map(|_| Value::Null)
                     .ok_or_else(|| Error::new("javascript.program-missing").with("program", "node"))
@@ -546,7 +332,7 @@ impl Plugin for JavaScriptPlugin {
             }
             (DEBUGGER, "adapter") => {
                 let project = PathBuf::from(args["project"].as_str().unwrap_or_default());
-                let own = Node::of(&sdk(host, &project));
+                let own = Node::of_project(host, &project);
                 debugging::adapter(self.data()?, &|name| own.find(name))
             }
             (SCRIPT, "produce") => {
@@ -581,65 +367,19 @@ impl Plugin for JavaScriptPlugin {
     }
 
     fn event(&self, cx: &Cx, topic: &str, event: Value) {
-        let host = cx.host();
-        let text = |key: &str| event.get(key).and_then(Value::as_str).unwrap_or_default();
-        let (window, about) = (text("window"), text("id"));
-        let mut again = false;
-        if topic == SERVICE_NOTE {
-            if let Some(project) = another_sdk(&event) {
-                self.another_runtime(host, project);
-            }
+        if topic != TASK_RETRY || event["key"] != TASK {
             return;
         }
-        if topic == TASK_RETRY && text("key") == TASK {
-            let projects = {
-                let mut state = self.lock();
-                state.failed = None;
-                std::mem::take(&mut state.without)
-            };
-            for project in projects {
-                let args = json!({ "project": project, "server": SERVER });
-                if let Err(error) = host.request("language/start", args) {
-                    eprintln!("devforge-javascript: {error}");
-                }
-            }
-            return;
-        }
-        let changes = match topic {
-            PROJECT_OPENED => self.consent().opened(window, Path::new(text("project"))),
-            NOTICE_DISMISSED if about == consent::NOTICE => self.consent().close(window),
-            NOTICE_ACTION if about == consent::NOTICE && text("action") == consent::ALLOW => {
-                again = true;
-                self.consent().allow(window)
-            }
-            NOTICE_ACTION if about == consent::NOTICE && text("action") == consent::NEVER => {
-                if let Err(error) = host.set_setting(TOOLS_ON, Value::Bool(false)) {
-                    eprintln!("devforge-javascript: the tools were not turned off: {error}");
-                }
-                self.consent().close(window)
-            }
-            SETTINGS_CHANGED
-                if event["keys"]
-                    .as_array()
-                    .is_some_and(|keys| keys.iter().any(|key| key == TOOLS_ON)) =>
-            {
-                again = true;
-                if uses_tools(host) {
-                    Vec::new()
-                } else {
-                    self.linters.stop();
-                    self.formatters.stop();
-                    self.consent().forget()
-                }
-            }
-            _ => return,
+        let projects = {
+            let mut state = self.lock();
+            state.failed = None;
+            std::mem::take(&mut state.without)
         };
-        show(host, changes);
-        if again {
-            self.start_components(host);
-        }
-        if again && let Err(error) = host.check_files() {
-            eprintln!("devforge-javascript: open files are not checked again: {error}");
+        for project in projects {
+            let args = json!({ "project": project, "server": SERVER });
+            if let Err(error) = cx.host().request("language/start", args) {
+                eprintln!("devforge-javascript: {error}");
+            }
         }
     }
 }

@@ -1,0 +1,13 @@
+{
+  "plugin.vue.name": "Vue",
+  "plugin.vue.description": "Checks, completes and follows Vue components with the vue-tsc your project installed",
+  "settings.enabled": "Understand components with the project’s vue-tsc",
+  "settings.enabled.hint": "Each project is asked for first, since this runs code of the project. Turning it off forgets the projects you allowed",
+  "tool.ask": "{project} brings vue-tsc, which checks Vue components. Using it runs code from the project, so allow it only if you trust the project.",
+  "tool.allow": "Allow",
+  "tool.never": "Turn Off",
+  "tool.missing": "To complete and check Vue components, DevForge uses the project’s vue-tsc, version 2 or later. Add it with “npm install -D vue-tsc typescript”.",
+  "error.vue.node-missing": "Vue components need Node.js, which was not found on this computer. Install it and try again",
+  "error.vue.io": "A file could not be written: {reason}",
+  "template.vue": "Vue Component…"
+}

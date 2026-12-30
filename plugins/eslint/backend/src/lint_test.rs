@@ -55,7 +55,7 @@ fn a_file_is_checked_by_the_nearest_configuration_of_its_project() {
 
 #[test]
 fn files_are_checked_and_mended() {
-    let Some(node) = crate::run::on_path("node") else {
+    let Some(node) = devforge_node::node::on_path("node") else {
         eprintln!("skipped: no Node.js here");
         return;
     };
@@ -101,7 +101,7 @@ fn files_are_checked_and_mended() {
 
     fs::write(root.join("broken"), "").expect("broken");
     let error = linters.check(&node, &setup, &file).expect_err("broken");
-    assert_eq!(error.code(), "javascript.eslint-failed");
+    assert_eq!(error.code(), "eslint.failed");
     assert!(format!("{error:?}").contains("Cannot find plugin x"));
     fs::remove_file(root.join("broken")).expect("mended");
     assert!(linters.check(&node, &setup, &file).is_ok());

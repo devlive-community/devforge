@@ -1,0 +1,15 @@
+{
+  "plugin.prettier.name": "Prettier",
+  "plugin.prettier.description": "Formats files with the Prettier your project installed, by its configuration",
+  "settings.enabled": "Format with the project’s Prettier",
+  "settings.enabled.hint": "Each project is asked for first, since this runs code of the project. Turning it off forgets the projects you allowed",
+  "tool.ask": "{project} brings its own Prettier. Using it runs code from the project, so allow it only if you trust the project.",
+  "tool.allow": "Allow",
+  "tool.never": "Turn Off",
+  "asked": "Allow the project’s Prettier first, then format again",
+  "syntax": "Prettier cannot read this file: it has a syntax error",
+  "error.prettier.node-missing": "Prettier needs Node.js, which was not found on this computer. Install it and try again",
+  "error.prettier.failed": "Prettier failed: {reason}",
+  "error.prettier.slow": "Prettier took more than a minute",
+  "template.prettierignore": ".prettierignore"
+}

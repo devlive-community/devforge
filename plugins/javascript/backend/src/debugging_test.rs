@@ -3,7 +3,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::process::Stdio;
 
 use super::*;
-use crate::run::on_path;
+use devforge_node::node::on_path;
 
 #[test]
 fn versions_are_read() {

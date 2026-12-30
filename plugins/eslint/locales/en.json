@@ -1,0 +1,16 @@
+{
+  "plugin.eslint.name": "ESLint",
+  "plugin.eslint.description": "Checks JavaScript, TypeScript and Vue files with the ESLint your project installed, and offers its fixes",
+  "settings.enabled": "Check files with the project’s ESLint",
+  "settings.enabled.hint": "Each project is asked for first, since this runs code of the project. Turning it off forgets the projects you allowed",
+  "tool.ask": "{project} brings its own ESLint. Using it runs code from the project, so allow it only if you trust the project.",
+  "tool.allow": "Allow",
+  "tool.never": "Turn Off",
+  "tool.failed": "ESLint could not check the files: {reason}",
+  "fix": "Fix with ESLint: {rule}",
+  "fixAll": "Fix all ESLint problems in the file",
+  "error.eslint.node-missing": "ESLint needs Node.js, which was not found on this computer. Install it and try again",
+  "error.eslint.failed": "ESLint failed: {reason}",
+  "error.eslint.slow": "ESLint took more than a minute",
+  "template.eslintignore": ".eslintignore"
+}
