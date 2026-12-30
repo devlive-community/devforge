@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use crate::projects::ProjectInfo;
 
 /// What both ends have to agree on.
-pub const VERSION: u32 = 1;
+pub const VERSION: u32 = 2;
 /// The most a frame may hold. More is not a frame but something else on the line.
 const MOST: u32 = 256 * 1024 * 1024;
 /// Before the first frame: what a login prints comes first, and is skipped.
@@ -38,6 +38,9 @@ pub enum Kind {
     Errand = 6,
     /// The main menu, for a system with a menu bar; and the action chosen in it, by its id.
     Menu = 7,
+    /// A sign-in in the user's browser: a [`Visit`](super::visit::Visit) from the window, an
+    /// [`Answer`](super::visit::Answer) from there.
+    Visit = 8,
 }
 
 impl Kind {
@@ -50,6 +53,7 @@ impl Kind {
             Self::File,
             Self::Errand,
             Self::Menu,
+            Self::Visit,
         ]
         .into_iter()
         .find(|kind| *kind as u8 == byte)
@@ -106,6 +110,12 @@ pub struct FileHead {
 pub enum Errand {
     OpenUrl {
         url: String,
+    },
+    /// Opens `url`, where the user signs in, once the window waits at `port` of its computer for
+    /// the browser to come back.
+    SignIn {
+        url: String,
+        port: u16,
     },
     Notify {
         title: String,

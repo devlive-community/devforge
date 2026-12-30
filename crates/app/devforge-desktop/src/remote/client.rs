@@ -2,9 +2,10 @@
 
 use std::collections::{HashMap, VecDeque};
 use std::io::{BufRead, BufReader, Read, Write};
+use std::net::TcpListener;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak, mpsc};
 use std::time::{Duration, Instant};
 
 use devforge_base::{Error, Result};
@@ -14,6 +15,7 @@ use serde_json::{Value, json};
 
 use super::Reach;
 use super::link::{self, Errand, FileAsked, FileHead, Hello, Kind, Ready, Start};
+use super::visit::{self, Answer, Visit};
 use crate::Outbound;
 use crate::projects::ProjectInfo;
 
@@ -73,6 +75,9 @@ pub struct Link {
     page: Mutex<Option<Deliver>>,
     menu: Mutex<Vec<MenuNode>>,
     files: Mutex<HashMap<u64, mpsc::Sender<Option<File>>>>,
+    visits: Mutex<HashMap<u64, mpsc::Sender<String>>>,
+    /// Counts the sign-ins: a new one ends the wait for the one before.
+    signing: AtomicU64,
     next: AtomicU64,
 }
 
@@ -223,6 +228,8 @@ impl Link {
             page: Mutex::new(None),
             menu: Mutex::new(Vec::new()),
             files: Mutex::new(HashMap::new()),
+            visits: Mutex::new(HashMap::new()),
+            signing: AtomicU64::new(0),
             next: AtomicU64::new(1),
         });
         link.follow(opened);
@@ -252,7 +259,7 @@ impl Link {
         });
     }
 
-    fn heard(&self, kind: Kind, content: Vec<u8>) {
+    fn heard(self: &Arc<Self>, kind: Kind, content: Vec<u8>) {
         match kind {
             Kind::Message => {
                 if let Ok(text) = String::from_utf8(content) {
@@ -269,7 +276,20 @@ impl Link {
             }
             Kind::Errand => {
                 if let Ok(errand) = link::parse::<Errand>(&content) {
-                    self.here.errand(errand);
+                    match errand {
+                        Errand::SignIn { url, port } => {
+                            let link = Arc::downgrade(self);
+                            std::thread::spawn(move || Self::sign_in(&link, url, port));
+                        }
+                        errand => self.here.errand(errand),
+                    }
+                }
+            }
+            Kind::Visit => {
+                if let Ok(Answer { id, response }) = link::parse(&content)
+                    && let Some(asked) = lock(&self.visits).remove(&id)
+                {
+                    let _ = asked.send(response);
                 }
             }
             Kind::Menu => {
@@ -282,6 +302,47 @@ impl Link {
         }
     }
 
+    /// Waits at `port` for the browser that signs in at `url`, for the core of `link`.
+    fn sign_in(link: &Weak<Self>, url: String, port: u16) {
+        let say = |visit: &Visit| {
+            let content = serde_json::to_vec(visit).ok()?;
+            link.upgrade()?.send(Kind::Visit, &content).ok()
+        };
+        let listener = match TcpListener::bind(("127.0.0.1", port)) {
+            Ok(listener) if port >= 1024 => listener,
+            _ => {
+                say(&Visit::Taken { port });
+                return;
+            }
+        };
+        let Some(round) = link
+            .upgrade()
+            .map(|link| link.signing.fetch_add(1, Ordering::SeqCst) + 1)
+        else {
+            return;
+        };
+        if say(&Visit::Waiting { port }).is_none() {
+            return;
+        }
+        if let Some(link) = link.upgrade() {
+            link.here.errand(Errand::OpenUrl { url });
+        }
+        let over = || {
+            link.upgrade()
+                .is_none_or(|link| link.signing.load(Ordering::SeqCst) != round)
+        };
+        visit::wait(&listener, over, |request| {
+            let link = link.upgrade()?;
+            let id = link.next.fetch_add(1, Ordering::Relaxed);
+            let (tell, told) = mpsc::channel();
+            lock(&link.visits).insert(id, tell);
+            say(&Visit::Came { id, port, request })?;
+            let response = told.recv_timeout(FILE_PATIENCE).ok();
+            lock(&link.visits).remove(&id);
+            response.filter(|response| !response.is_empty())
+        });
+    }
+
     fn tell(&self, outbound: Outbound) {
         let mut page = lock(&self.page);
         if page.as_ref().is_some_and(|deliver| !deliver(outbound)) {
@@ -292,6 +353,7 @@ impl Link {
     fn lost(&self, words: &mpsc::Receiver<String>) {
         *lock(&self.running) = None;
         lock(&self.files).clear();
+        lock(&self.visits).clear();
         let reason = words
             .recv_timeout(Duration::from_secs(1))
             .unwrap_or_default();

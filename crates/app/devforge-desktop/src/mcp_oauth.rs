@@ -526,7 +526,7 @@ impl SignIns {
         Ok((id.to_string(), secret))
     }
 
-    /// Has the user sign in to the server at `url`: `open` opens their browser, and this returns
+    /// Has the user sign in to the server at `url`: `open` opens their browser, which comes back to the port named, and this returns
     /// once they are done. Errors: `cancelled`, `mcp.sign-in-timeout`, `mcp.sign-in-refused`,
     /// `mcp.sign-in-unsupported`, `mcp.sign-in-insecure` (`url`), `mcp.sign-in-mismatch` (`name`),
     /// `mcp.sign-in-client`, `mcp.sign-in-failed`.
@@ -536,7 +536,7 @@ impl SignIns {
         config: &OauthConfig,
         told: &Told,
         token: &CancellationToken,
-        open: impl FnOnce(&str) -> Result<()>,
+        open: impl FnOnce(&str, u16) -> Result<()>,
     ) -> Result<()> {
         let authority = self.authority(url)?;
         token.check()?;
@@ -572,11 +572,8 @@ impl SignIns {
             '?'
         };
         token.check()?;
-        open(&format!(
-            "{}{joined}{}",
-            authority.authorization,
-            form(&pairs)
-        ))?;
+        let page = format!("{}{joined}{}", authority.authorization, form(&pairs));
+        open(&page, port)?;
         let code = come_back(&listener, &state, &authority.issuer, told, token)?;
 
         let mut pairs = vec![

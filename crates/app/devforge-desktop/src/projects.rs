@@ -66,6 +66,12 @@ pub trait Shell: Send + Sync + Debug {
     }
     /// Opens `url` (an `http` or `https` address, checked before) in the user's browser.
     fn open_url(&self, url: &str) -> Result<()>;
+
+    /// Opens `url`, where the user signs in; their browser comes back to `port` of this
+    /// computer, which a window elsewhere has to pass on.
+    fn open_sign_in(&self, url: &str, _port: u16) -> Result<()> {
+        self.open_url(url)
+    }
     /// Tells the user of something in `window` while they look elsewhere: the system's own
     /// notice, and its sign that a window wants attention. Where there is none, nothing.
     fn notify(&self, _window: &str, _title: &str, _body: &str) -> Result<()> {
@@ -298,6 +304,18 @@ impl Projects {
     /// Opens `url` in the user's browser: `http` and `https` addresses only, so a page cannot
     /// start programs through other schemes. Errors: `shell.url-invalid` (`url`).
     pub fn open_url(&self, url: &str) -> Result<()> {
+        Self::web(url)?;
+        self.shell.open_url(url)
+    }
+
+    /// [`Projects::open_url`] for a sign-in that comes back to `port` of this computer. Errors:
+    /// `shell.url-invalid` (`url`), and in a remote project `mcp.sign-in-port` (`port`).
+    pub fn open_sign_in(&self, url: &str, port: u16) -> Result<()> {
+        Self::web(url)?;
+        self.shell.open_sign_in(url, port)
+    }
+
+    fn web(url: &str) -> Result<()> {
         let lower = url.to_ascii_lowercase();
         let web = (lower.starts_with("https://") || lower.starts_with("http://"))
             && devforge_plugin_manifest::url_host(url).is_some()
@@ -305,7 +323,7 @@ impl Projects {
         if !web {
             return Err(Error::new("shell.url-invalid").with("url", url));
         }
-        self.shell.open_url(url)
+        Ok(())
     }
 }
 

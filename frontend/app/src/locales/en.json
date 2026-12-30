@@ -924,6 +924,7 @@
       "config-invalid": "The MCP server {server} is not set up right: {reason}",
       "sign-in-required": "This MCP server wants you to sign in: do so in the agent's list of MCP servers",
       "sign-in-refused": "You were not signed in: {reason}",
+      "sign-in-port": "The browser could not come back from the sign-in: port {port} of this computer is in use. Try again",
       "sign-in-timeout": "Nobody signed in within five minutes. Try again",
       "sign-in-client": "This MCP server lets no application register itself. Register DevForge there and set its ID as oauth.clientId of the server",
       "sign-in-unsupported": "This MCP server does not offer a way to sign in that DevForge supports",

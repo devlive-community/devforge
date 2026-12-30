@@ -161,7 +161,7 @@ fn sign_in(signs: &SignIns, world: &World, answer: &'static str) -> Result<()> {
         &OauthConfig::default(),
         &Told::default(),
         &token,
-        |url| {
+        |url, _| {
             world.browse(url, answer);
             Ok(())
         },
@@ -251,7 +251,7 @@ fn a_sign_in_ends_when_it_is_refused_or_stopped() {
 
     let token = CancellationToken::new();
     let (config, told) = (OauthConfig::default(), Told::default());
-    let stopped = signs.sign_in(SERVER, &config, &told, &token, |_| {
+    let stopped = signs.sign_in(SERVER, &config, &told, &token, |_, _| {
         token.cancel();
         Ok(())
     });
@@ -313,7 +313,7 @@ fn a_server_that_wants_a_sign_in_says_so_and_works_after_it() {
     assert_eq!(shown(true)[0]["error"]["code"], "mcp.sign-in-required");
     assert_eq!(shown(false)[0]["signedIn"], false);
 
-    let browse = |url: &str| {
+    let browse = |url: &str, _: u16| {
         world.browse(url, "code=the%20code");
         Ok(())
     };

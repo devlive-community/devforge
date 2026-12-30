@@ -457,6 +457,8 @@ impl Here for LinkedWindow {
             let shell = Arc::clone(app.state::<Arc<TauriShell>>().inner());
             let done = match errand {
                 Errand::OpenUrl { url } => core.projects().open_url(&url),
+                // The link has taken it already.
+                Errand::SignIn { .. } => Ok(()),
                 Errand::Notify { title, body } => shell.notify(&label, &title, &body),
                 Errand::OpenProject { path } => match shell.link(&label) {
                     Some(link) => shell.show_remote(&link.reach, &path),

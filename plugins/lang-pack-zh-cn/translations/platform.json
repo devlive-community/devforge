@@ -924,6 +924,7 @@
       "config-invalid": "MCP 服务 {server} 的配置有误：{reason}",
       "sign-in-required": "此 MCP 服务需要登录：请在 Agent 的 MCP 服务列表中登录",
       "sign-in-refused": "登录未完成：{reason}",
+      "sign-in-port": "登录后浏览器无法返回：本机端口 {port} 已被占用，请重试",
       "sign-in-timeout": "五分钟内没有完成登录，请重试",
       "sign-in-client": "此 MCP 服务不允许应用自行注册。请先在该服务中注册 DevForge，再把得到的 ID 填入该服务的 oauth.clientId",
       "sign-in-unsupported": "此 MCP 服务没有提供 DevForge 支持的登录方式",

@@ -10,6 +10,7 @@ use devforge_base::{Error, Result};
 use devforge_settings::MemorySecretStore;
 
 use super::link::{self, Errand, FileAsked, FileHead, Hello, Kind, Ready, Start};
+use super::visit::Door;
 use crate::projects::{ProjectInfo, Shell};
 use crate::startup::{self, Folders};
 use crate::{Bridge, Core, Outbound};
@@ -46,6 +47,8 @@ impl Line {
 struct Far {
     project: PathBuf,
     line: Line,
+    /// Where a sign-in in the browser at the window comes back to.
+    door: Arc<Door>,
 }
 
 impl Shell for Far {
@@ -89,6 +92,13 @@ impl Shell for Far {
     fn open_url(&self, url: &str) -> Result<()> {
         let url = url.to_string();
         self.line.json(Kind::Errand, &Errand::OpenUrl { url })
+    }
+
+    fn open_sign_in(&self, url: &str, port: u16) -> Result<()> {
+        let url = url.to_string();
+        let errand = Errand::SignIn { url, port };
+        let ask = || self.line.json(Kind::Errand, &errand);
+        self.door.open(port, ask)
     }
 
     fn notify(&self, _window: &str, title: &str, body: &str) -> Result<()> {
@@ -138,7 +148,12 @@ fn settle(folders: &Folders, start: &Start) {
     }
 }
 
-fn open(folders: &Folders, start: &Start, line: &Line) -> Result<(Arc<Core>, ProjectInfo)> {
+fn open(
+    folders: &Folders,
+    start: &Start,
+    line: &Line,
+    door: &Arc<Door>,
+) -> Result<(Arc<Core>, ProjectInfo)> {
     let asked = folder(&start.path, folders.home.as_deref());
     let missing = || Error::new("project.not-found").with("path", start.path.as_str());
     let project = devforge_base::path::canonical(&asked).map_err(|_| missing())?;
@@ -147,6 +162,7 @@ fn open(folders: &Folders, start: &Start, line: &Line) -> Result<(Arc<Core>, Pro
     let shell = Arc::new(Far {
         project: project.clone(),
         line: line.clone(),
+        door: Arc::clone(door),
     });
     let core = startup::start_core(
         folders,
@@ -185,7 +201,8 @@ pub fn serve(
     let Some((Kind::Greeting, start)) = link::read(&mut from)? else {
         return Ok(());
     };
-    let core = match open(folders, &link::parse(&start)?, &line) {
+    let door = Arc::new(Door::default());
+    let core = match open(folders, &link::parse(&start)?, &line, &door) {
         Ok((core, project)) => {
             line.json(Kind::Greeting, &Ready::Project(project))?;
             core
@@ -205,7 +222,7 @@ pub fn serve(
     };
     menu();
     core.menus().observe(menu);
-    let served = answer(&core, &bridge, &line, &mut from);
+    let served = answer(&core, &bridge, &line, &door, &mut from);
     core.hot_exit().flush();
     bridge.disconnect(WINDOW);
     core.window_closed(WINDOW);
@@ -213,7 +230,13 @@ pub fn serve(
     served
 }
 
-fn answer(core: &Arc<Core>, bridge: &Bridge, line: &Line, from: &mut impl Read) -> Result<()> {
+fn answer(
+    core: &Arc<Core>,
+    bridge: &Bridge,
+    line: &Line,
+    door: &Arc<Door>,
+    from: &mut impl Read,
+) -> Result<()> {
     while let Some((kind, content)) = link::read(from)? {
         match kind {
             Kind::Connect => {
@@ -260,6 +283,15 @@ fn answer(core: &Arc<Core>, bridge: &Bridge, line: &Line, from: &mut impl Read) 
                 std::thread::spawn(move || {
                     if let Err(error) = core.menus().run_native(WINDOW, &id) {
                         tracing::warn!(code = error.code(), %error, action = id, "a menu action failed");
+                    }
+                });
+            }
+            Kind::Visit => {
+                let visit = link::parse(&content)?;
+                let (door, line) = (Arc::clone(door), line.clone());
+                std::thread::spawn(move || {
+                    if let Some(answer) = door.hear(visit) {
+                        let _ = line.json(Kind::Visit, &answer);
                     }
                 });
             }

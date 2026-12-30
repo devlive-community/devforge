@@ -489,7 +489,7 @@ impl McpServers {
         root: &Path,
         name: &str,
         told: &Told,
-        open: impl FnOnce(&str) -> Result<()>,
+        open: impl FnOnce(&str, u16) -> Result<()>,
     ) -> Result<()> {
         let (url, config) = self.signing_in(root, name)?;
         let token = CancellationToken::new();
@@ -781,8 +781,8 @@ pub fn serve(
     router.request("aiMcp/signIn", move |params, _context| {
         let params: SignInParams = crate::sessions::from_value(params)?;
         let root = &params.workspace;
-        this.sign_in(root, &params.name, &params.told, |url| {
-            browser.open_url(url)
+        this.sign_in(root, &params.name, &params.told, |url, port| {
+            browser.open_sign_in(url, port)
         })?;
         crate::sessions::to_value(&this.list(root, false))
     })?;
