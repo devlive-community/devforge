@@ -1,10 +1,11 @@
 // The capability routes: for each language with more than one provider, which one answers
 // each capability (`language/routes`). The value is `{<language>: {<capability>: choice}}`.
 
-import { Select, Switch, Tabs, toast } from "@devforge/ui";
+import { Select, Switch, Tabs } from "@devforge/ui";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { Loading } from "../chrome/Loading.tsx";
 import { core } from "../dfp.ts";
 import { errorText } from "../errors.ts";
 import { loadNamespaces, pluginText } from "../i18n.ts";
@@ -88,6 +89,7 @@ const LANGUAGE_NAMES: Record<string, string> = {
 export function CapabilityRoutes({ value, disabled, onChange }: { value: unknown; disabled: boolean; onChange: (value: unknown) => void }) {
   const { t } = useTranslation();
   const [languages, setLanguages] = useState<Language[] | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
   const [current, setCurrent] = useState("");
   /** Whether languages with a single provider are listed too. */
   const [all, setAll] = useState(false);
@@ -103,7 +105,7 @@ export function CapabilityRoutes({ value, disabled, onChange }: { value: unknown
         await loadNamespaces(client, [...new Set(plugins)]);
         if (live) setLanguages(found.languages);
       } catch (reason) {
-        toast({ title: errorText(reason), tone: "danger" });
+        if (live) setFailure(errorText(reason));
       }
     })();
     return () => {
@@ -112,7 +114,8 @@ export function CapabilityRoutes({ value, disabled, onChange }: { value: unknown
     // The choices shown come from `value`; the providers only change with plugins.
   }, []);
 
-  if (!languages) return null;
+  if (failure !== null) return <p role="alert" className="w-80 text-xs text-danger">{failure}</p>;
+  if (!languages) return <Loading className="min-w-0 flex-1" />;
   const choices = value as Record<string, Record<string, string>> | null;
   const changed = (language: Language) => Object.values(choices?.[language.id] ?? {}).some((choice) => choice !== "auto");
   const languageName = (id: string) => (id === "text" ? t("settings.languages.text") : (LANGUAGE_NAMES[id] ?? id));

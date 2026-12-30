@@ -6,6 +6,7 @@ import { Select, toast } from "@devforge/ui";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { Loading } from "../chrome/Loading.tsx";
 import { core } from "../dfp.ts";
 import { errorText } from "../errors.ts";
 import { loadNamespaces, pluginText } from "../i18n.ts";
@@ -29,6 +30,7 @@ const NONE = "";
 export function AiRoles({ value, disabled, onChange }: { value: unknown; disabled: boolean; onChange: (value: unknown) => void }) {
   const { t, i18n } = useTranslation();
   const [providers, setProviders] = useState<Provider[] | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
   const [models, setModels] = useState<Record<string, Model[]>>({});
   // A provider chosen before its model, by role.
   const [pending, setPending] = useState<Record<string, string>>({});
@@ -57,7 +59,7 @@ export function AiRoles({ value, disabled, onChange }: { value: unknown; disable
         await loadNamespaces(client, [...new Set(found.map((p) => p.plugin))]);
         if (live) setProviders(found);
       } catch (reason) {
-        toast({ title: errorText(reason), tone: "danger" });
+        if (live) setFailure(errorText(reason));
       }
     })();
     return () => {
@@ -69,7 +71,8 @@ export function AiRoles({ value, disabled, onChange }: { value: unknown; disable
     // Models are asked for once per provider shown.
   }, [value]);
 
-  if (!providers) return null;
+  if (failure !== null) return <p role="alert" className="w-80 text-xs text-danger">{failure}</p>;
+  if (!providers) return <Loading className="w-80" />;
   if (providers.length === 0) return <p className="w-80 text-xs text-fg-muted">{t("settings.ai.noProviders")}</p>;
 
   const chooseProvider = (role: string, chosen: string) => {

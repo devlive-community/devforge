@@ -4,6 +4,7 @@ import { useEffect, useState, type MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 
 import { call } from "../ai/host.ts";
+import { Loading } from "../chrome/Loading.tsx";
 import { openMenu } from "../chrome/contextMenu.tsx";
 import { openFile } from "../editor/store.ts";
 import { errorText } from "../errors.ts";
@@ -86,7 +87,7 @@ export function PersonalFolder({ value, disabled, onCommit }: Props) {
         <IconButton label={t("settings.path.browse")} icon={<FolderOpen size={15} />} disabled={disabled} onClick={browse} />
       </div>
       <Tooltip content={line}>
-        <p className={`mt-1 h-4 truncate text-xs ${problem || invalid ? "text-warning" : "text-fg-muted"}`}>{line}</p>
+        <p className={`mt-1 h-4 truncate text-xs ${problem || invalid ? "text-warning" : "text-fg-muted"}`}>{look || problem ? line : <Loading>{line}</Loading>}</p>
       </Tooltip>
       <Button size="sm" className="mt-2" disabled={invalid || look === null} onClick={() => void rules()}>
         {t("settings.ai.personal.editRules")}

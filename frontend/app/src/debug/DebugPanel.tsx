@@ -378,7 +378,7 @@ function StateText({ session }: { session: Session | undefined }) {
   const { t } = useTranslation();
   if (!session) return <Empty icon={<Bug size={24} strokeWidth={1.5} />} title={t("debug.panel.empty")} />;
   const text = session.state === "starting" ? t("debug.panel.starting") : t("debug.panel.running");
-  return <Empty title={text} />;
+  return <Empty icon={session.state === "starting" ? <Spinner className="size-6" /> : undefined} title={text} />;
 }
 
 /** The platform's debug tool window. */

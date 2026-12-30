@@ -4,6 +4,7 @@ import { CircleAlert, CircleCheck, Download, RefreshCw, RotateCw } from "lucide-
 import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
+import { Loading } from "../chrome/Loading.tsx";
 import { core, follow } from "../dfp.ts";
 import { errorMessage, errorText } from "../errors.ts";
 import i18n from "../i18n.ts";
@@ -107,7 +108,7 @@ export function UpdateChannel({
           );
         break;
       case "downloading":
-        line = t("update.downloading");
+        line = <Loading>{t("update.downloading")}</Loading>;
         break;
       case "ready":
         line = release && t("update.ready", { version: release.version });

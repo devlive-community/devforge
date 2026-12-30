@@ -3,6 +3,7 @@
 // with the system's dialog… Where choices and paths come from is the form's business.
 
 import {
+  Button,
   Checkbox,
   Combobox,
   IconButton,
@@ -17,6 +18,7 @@ import { FolderOpen, Search } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { Loading } from "../chrome/Loading.tsx";
 import { errorText } from "../errors.ts";
 import { pluginText } from "../i18n.ts";
 import { controlFor, parseText, textOf, type Control } from "../settings/schema.ts";
@@ -70,9 +72,11 @@ function FieldInput({
   );
 }
 
-/** Loads the choices of `field` when asked, dropping answers that came too late. */
+/** Loads the choices of `field` when asked, dropping answers that came too late; `choices` is
+ *  `null` until there are any, `failure` why the last try gave none. */
 function useChoices(field: Field, options: Record<string, unknown>, sources: FieldSources) {
-  const [choices, setChoices] = useState<Choice[]>([]);
+  const [choices, setChoices] = useState<Choice[] | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const asked = useRef(0);
   const load = async () => {
@@ -80,14 +84,16 @@ function useChoices(field: Field, options: Record<string, unknown>, sources: Fie
     setLoading(true);
     try {
       const found = await sources.choices(field.key, options);
-      if (ask === asked.current) setChoices(found ?? []);
+      if (ask !== asked.current) return;
+      setChoices(found ?? []);
+      setFailure(null);
     } catch (reason) {
-      if (ask === asked.current) toast({ title: errorText(reason), tone: "danger" });
+      if (ask === asked.current) setFailure(errorText(reason));
     } finally {
       if (ask === asked.current) setLoading(false);
     }
   };
-  return { choices, loading, load };
+  return { choices, failure, loading, load };
 }
 
 /** A field whose choices the plugin gives: typed, or picked from the list it loads. */
@@ -105,8 +111,11 @@ function ChoiceInput({
   onChange: (value: unknown) => void;
 }) {
   const { t } = useTranslation();
-  const { choices, loading, load } = useChoices(field, options, sources);
-  const shown: ComboboxOption[] = choices.map((c) => ({ value: c.value, label: c.label ?? undefined, detail: c.detail ?? undefined }));
+  const { choices, failure, loading, load } = useChoices(field, options, sources);
+  useEffect(() => {
+    if (failure) toast({ title: failure, tone: "danger" });
+  }, [failure]);
+  const shown: ComboboxOption[] = (choices ?? []).map((c) => ({ value: c.value, label: c.label ?? undefined, detail: c.detail ?? undefined }));
   return (
     <Combobox
       value={typeof value === "string" ? value : ""}
@@ -137,7 +146,7 @@ function MultiChoiceInput({
   onChange: (value: unknown) => void;
 }) {
   const { t } = useTranslation();
-  const { choices, loading, load } = useChoices(field, options, sources);
+  const { choices, failure, loading, load } = useChoices(field, options, sources);
   const [query, setQuery] = useState("");
   const picked = useMemo(
     () => (Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : []),
@@ -148,10 +157,10 @@ function MultiChoiceInput({
   useEffect(() => {
     void load();
   }, [depends]);
-  const groups = useMemo(() => groupChoices(choices, query), [choices, query]);
+  const groups = useMemo(() => groupChoices(choices ?? [], query), [choices, query]);
   const toggle = (choice: string, on: boolean) =>
     onChange(on ? [...picked.filter((p) => p !== choice), choice] : picked.filter((p) => p !== choice));
-  const labelOf = (v: string) => choices.find((c) => c.value === v)?.label ?? v;
+  const labelOf = (v: string) => choices?.find((c) => c.value === v)?.label ?? v;
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex items-center gap-2">
@@ -169,8 +178,17 @@ function MultiChoiceInput({
         <p className="text-xs text-fg-muted">{t("form.picked", { count: picked.length, names: picked.map(labelOf).join(", ") })}</p>
       )}
       <div className="h-52 overflow-auto rounded-control border border-border px-2 py-1">
-        {loading && choices.length === 0 ? (
-          <p className="py-2 text-xs text-fg-muted">{t("form.loading")}</p>
+        {choices === null && failure !== null && !loading ? (
+          <div role="alert" className="flex h-full flex-col items-center justify-center gap-2 px-4 text-center text-xs text-danger">
+            {failure}
+            <Button size="sm" onClick={() => void load()}>
+              {t("view.retry")}
+            </Button>
+          </div>
+        ) : choices === null ? (
+          <div className="flex h-full items-center justify-center">
+            <Loading>{t("form.loading")}</Loading>
+          </div>
         ) : groups.length === 0 ? (
           <p className="py-2 text-xs text-fg-muted">{t("form.noChoices")}</p>
         ) : (

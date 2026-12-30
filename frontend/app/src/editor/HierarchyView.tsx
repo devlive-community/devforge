@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { create } from "zustand";
 
+import { Loading } from "../chrome/Loading.tsx";
 import { type Children, hierarchyRows, type HierarchyRow, parentKey, rowTarget } from "./hierarchyRows.ts";
 import { OutlineIcon } from "./OutlineIcon.tsx";
 
@@ -189,7 +190,7 @@ export function HierarchyView() {
               {(row.item.calls?.length ?? 0) > 1 && (
                 <span className="shrink-0 text-xs text-fg-subtle">{t("hierarchy.calls", { count: row.item.calls?.length ?? 0 })}</span>
               )}
-              {row.state === "loading" && <span className="shrink-0 text-xs text-fg-subtle">{t("hierarchy.loading")}</span>}
+              {row.state === "loading" && <Loading className="shrink-0">{t("hierarchy.loading")}</Loading>}
               {row.state === "failed" && <span className="shrink-0 text-xs text-danger">{t("hierarchy.failed")}</span>}
             </li>
           ))}

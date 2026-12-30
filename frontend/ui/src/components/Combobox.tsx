@@ -148,7 +148,7 @@ export function Combobox({
       {open && (
         <FloatingPortal>
           <div ref={refs.setFloating} style={floatingStyles} {...getFloatingProps()} className={popupPanel}>
-            {shown.length === 0 && <div className={cn(popupMuted, "px-2 py-1.5")}>{loading ? "…" : emptyText}</div>}
+            {shown.length === 0 && <div className={cn(popupMuted, "px-2 py-1.5")}>{loading ? <Spinner className="size-3.5" /> : emptyText}</div>}
             {shown.map((option, index) => (
               <div
                 key={option.value}

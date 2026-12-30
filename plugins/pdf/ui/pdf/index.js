@@ -366,7 +366,7 @@ export default function define(sdk) {
       })),
       act("up", "pdf.previous", () => void look(true), { disabled: !wanted.trim() }),
       act("down", "pdf.next", () => void look(false), { disabled: !wanted.trim() }),
-      h("span", { role: "status", style: { color: "var(--df-fg-muted)", whiteSpace: "nowrap" } }, note),
+      h("span", { role: "status", style: { display: "flex", alignItems: "center", gap: 6, color: "var(--df-fg-muted)", whiteSpace: "nowrap" } }, busy ? h(ui.Spinner, { className: "size-3.5" }) : null, note),
       h("span", { style: { flex: 1 } }),
       sdk.ai?.toAgent
         ? h(ui.Popover, {

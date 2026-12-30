@@ -3,6 +3,7 @@ import { FolderOpen } from "lucide-react";
 import { useEffect, useState, type MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 
+import { Loading } from "../chrome/Loading.tsx";
 import { openMenu } from "../chrome/contextMenu.tsx";
 import { core } from "../dfp.ts";
 import { errorText } from "../errors.ts";
@@ -100,7 +101,7 @@ export function PathField({ settingKey, value, want, detects, disabled, onCommit
       </div>
       {detects && (
         <Tooltip content={line}>
-          <p className={`mt-1 h-4 truncate text-xs ${warns ? "text-warning" : "text-fg-muted"}`}>{line}</p>
+          <p className={`mt-1 h-4 truncate text-xs ${warns ? "text-warning" : "text-fg-muted"}`}>{status.kind === "looking" && !problem ? <Loading>{line}</Loading> : line}</p>
         </Tooltip>
       )}
     </div>

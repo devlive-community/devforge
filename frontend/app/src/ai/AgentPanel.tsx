@@ -899,6 +899,7 @@ export function AgentPanel() {
           {busy || current === null ? null : <UsageLine session={session} steps={steps} />}
           {busy ? (
             <p className="flex items-center gap-1.5 text-[11px] text-fg-subtle">
+              {summarizing(steps) ? null : <Spinner className="size-3" />}
               {t("ai.agent.running")}
               <Elapsed from={beganAt(steps)} />
               <LivePace draft={draft} />

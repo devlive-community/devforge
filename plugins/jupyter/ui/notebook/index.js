@@ -229,7 +229,7 @@ export default function define(sdk) {
   function Problem({ session }) {
     const { error, kernel, state } = session.kernel;
     const problem = session.failure ?? error;
-    if (session.installing) return h(ui.Banner, { tone: "info" }, sdk.t("kernel.installing"));
+    if (session.installing) return h(ui.Banner, { tone: "info" }, h("span", { style: { display: "flex", alignItems: "center", gap: 8 } }, h(ui.Spinner, { className: "size-3.5" }), sdk.t("kernel.installing")));
     if (!problem) return state === "gone" ? h(ui.Banner, { tone: "warning" }, sdk.t("kernel.ended")) : null;
     const missing = problem.code === "jupyter.ipykernel-missing" && kernel;
     const install = missing && h(ui.Button, { size: "sm", onClick: () => session.install(kernel.id) }, sdk.t("kernel.install"));

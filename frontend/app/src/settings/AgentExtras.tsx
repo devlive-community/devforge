@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 
 import { within } from "../ai/fileNames.ts";
 import { call, workspace } from "../ai/host.ts";
+import { Loading } from "../chrome/Loading.tsx";
 import { follow } from "../dfp.ts";
 import { openFile } from "../editor/store.ts";
 import { errorText } from "../errors.ts";
@@ -87,7 +88,7 @@ export function AgentExtras({
   const items = extras?.items ?? [];
   const other = extras?.elsewhere[0];
   const folder = extras?.folder ?? "";
-  const line = problem ?? (extras ? (scope && within(scope, folder)) || folder : t("settings.path.looking"));
+  const line = problem ?? (extras ? (scope && within(scope, folder)) || folder : "");
   return (
     <div className="flex w-[26rem] flex-col gap-2">
       <div className="flex items-center gap-1.5">
@@ -107,6 +108,11 @@ export function AgentExtras({
         <IconButton size="sm" label={t("settings.ai.extra.take")} icon={<FolderInput size={14} />} disabled={disabled || busy} onClick={() => void take()} />
       </div>
       <ul aria-label={t("settings.ai.extras")} className="h-44 overflow-y-auto rounded-md border border-border">
+        {!extras && !problem ? (
+          <li className="flex h-full items-center justify-center">
+            <Loading />
+          </li>
+        ) : null}
         {extras && items.length === 0 ? <li className="p-2 text-xs text-fg-muted">{t("settings.ai.extra.empty")}</li> : null}
         {items.map((item) => (
           <li key={item.path} className="flex h-8 items-center gap-2 pr-1 pl-2 text-xs">
