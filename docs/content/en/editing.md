@@ -363,7 +363,9 @@ Under Settings › AI › Confine the agent’s commands, choose how far the com
 - **Also only listed hosts**: they also reach only your own computer and the hosts under “Hosts commands may reach”, such as `registry.npmjs.org` or `*.example.com`. Programs get there through a proxy DevForge runs on your computer and names in `HTTP_PROXY`, `HTTPS_PROXY`, and `JAVA_TOOL_OPTIONS`; one that ignores these reaches nothing. If you need a proxy to reach the internet yourself, this does not go through it.
 - **Also without network**: they also reach no other computer. Servers on your own computer still work.
 
-This works on macOS, and on Linux with bubblewrap installed and allowed to make user namespaces, which recent Ubuntu versions do not do by default. On other systems, commands do not run if you chose to confine them. A project (`sandbox = "project"`, `"hosts"` with a list `sandboxHosts`, or `"offline"` in `.devforge/ai.toml`) or your organization can make it stricter, never looser.
+This works on macOS, and on Linux with bubblewrap installed and allowed to make user namespaces, which recent Ubuntu versions do not do by default. Where commands cannot be confined, they do not run if you chose to confine them. A project (`sandbox = "project"`, `"hosts"` with a list `sandboxHosts`, or `"offline"` in `.devforge/ai.toml`) or your organization can make it stricter, never looser.
+
+On Windows, only *Write only in the project* works, and it confines writing alone: commands still read your keys and reach the network and Docker. The levels that close the network do not run commands there. DevForge adds an entry to the access rights of the project, a temporary folder of its own, and the build caches, so the first confined command in a large project takes longer. The drive must keep access rights, as NTFS does. Files moved into the project from elsewhere on the drive keep their own rights, so confined commands may not be able to change them.
 
 It guards against mistakes, and is no perfect barrier. Commands still read your files. Your run configurations, the commands that run along, and MCP servers are not confined.
 
