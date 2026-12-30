@@ -140,6 +140,8 @@ impl = "server"
 
 Without a server, `languageStructure` (colors, folding, the outline), `languageService` (completion, definitions, hover) and `fileChecker` (problems from a tool, when a file is opened or saved) are answered by your code.
 
+The `kind` of a completion or of an entry of the outline chooses its icon: `class`, `struct`, `interface`, `enum`, `record`, `annotation`, `typeParameter`, `method`, `function`, `constructor`, `field`, `property`, `variable`, `constant`, `enumMember`, `value`, `unit`, `operator`, `module`, `package`, `keyword`, `snippet`, `element`, `event`, `color`, `reference`, `file`, `folder`. The icons take their colors from the theme.
+
 A `formatter` is called with `{path, version, text}` and answers `{text}`. Where the project says how the file is indented, the arguments also have `indentation` (`{tabs, size, tabWidth}`, each only if it is said); follow it before your own settings. In Rust, `Indentation::of(&args)` reads it.
 
 To read such rules from a file of your own, contribute a `fileStyle`:

@@ -140,6 +140,8 @@ impl = "server"
 
 没有服务器时，可由插件代码提供 `languageStructure`（着色、折叠、文件结构）、`languageService`（补全、跳转、悬停）和 `fileChecker`（打开或保存文件时由工具检查问题）。
 
+补全项和文件结构条目的 `kind` 决定图标：`class`、`struct`、`interface`、`enum`、`record`、`annotation`、`typeParameter`、`method`、`function`、`constructor`、`field`、`property`、`variable`、`constant`、`enumMember`、`value`、`unit`、`operator`、`module`、`package`、`keyword`、`snippet`、`element`、`event`、`color`、`reference`、`file`、`folder`。图标颜色取自当前主题。
+
 `formatter` 收到 `{path, version, text}`，返回 `{text}`。项目规定了缩进时，参数中还有 `indentation`（`{tabs, size, tabWidth}`，只包含写明的项），应优先于插件自己的设置。Rust 中用 `Indentation::of(&args)` 读取。
 
 如果要从自己的文件中读取这类规则，声明 `fileStyle`：
