@@ -409,6 +409,12 @@ The agent can leave a server or a watcher running while it goes on, reads later 
 
 The name of the session at the top of the window opens the list of the project's sessions. What you type there is looked for in everything you and the agent said, not only in the titles. The arrow beside it saves the session as a Markdown file: what was said and which tools were used, without the contents the tools returned. Point at an answer to copy it.
 
+### Tasks that start by themselves
+
+With DevForge Ultimate, open **Settings > AI > Scheduled tasks** to have the agent start a task at a time of day, every few hours, or when a branch has new commits. Choose whether it only reads or works on its own. Each run works in a copy of the project and is listed under **Background tasks** in the agent’s window, where you read the answer and apply its changes; nothing comes into your project before that.
+
+The tasks start while DevForge is open. One that was missed runs once when you open DevForge again, and none starts while its last run still goes on. Runs that changed no file are cleared away after a while.
+
 ### Running the agent without a window
 
 For scripts and CI, the agent also takes a task on the command line:
