@@ -140,6 +140,19 @@ impl = "server"
 
 没有服务器时，可由插件代码提供 `languageStructure`（着色、折叠、文件结构）、`languageService`（补全、跳转、悬停）和 `fileChecker`（打开或保存文件时由工具检查问题）。
 
+`formatter` 收到 `{path, version, text}`，返回 `{text}`。项目规定了缩进时，参数中还有 `indentation`（`{tabs, size, tabWidth}`，只包含写明的项），应优先于插件自己的设置。Rust 中用 `Indentation::of(&args)` 读取。
+
+如果要从自己的文件中读取这类规则，声明 `fileStyle`：
+
+```toml
+[[extensions."org.devlive.devforge.platform.fileStyle"]]
+id = "toystyle"
+impl = "style"
+sources = [".toystyle"]
+```
+
+当 `sources` 中的文件位于某个文件的同级或上级目录时，会以 `{path}` 调用 `style`。返回规则写明的项，其余省略：`tabs`、`size`、`tabWidth`、`lineSeparator`（`lf`、`crLf`、`cr`）、`encoding`、`bom`、`trimTrailingWhitespace` 和 `finalNewline`。编辑器、格式化和保存都会遵循它。
+
 ## 新建文件与控制台链接
 
 ```toml

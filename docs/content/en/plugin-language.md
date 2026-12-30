@@ -140,6 +140,19 @@ impl = "server"
 
 Without a server, `languageStructure` (colors, folding, the outline), `languageService` (completion, definitions, hover) and `fileChecker` (problems from a tool, when a file is opened or saved) are answered by your code.
 
+A `formatter` is called with `{path, version, text}` and answers `{text}`. Where the project says how the file is indented, the arguments also have `indentation` (`{tabs, size, tabWidth}`, each only if it is said); follow it before your own settings. In Rust, `Indentation::of(&args)` reads it.
+
+To read such rules from a file of your own, contribute a `fileStyle`:
+
+```toml
+[[extensions."org.devlive.devforge.platform.fileStyle"]]
+id = "toystyle"
+impl = "style"
+sources = [".toystyle"]
+```
+
+Where a file named in `sources` is beside a file or in a folder above it, `style` is called with `{path}`. Answer what the rules say, and leave out the rest: `tabs`, `size`, `tabWidth`, `lineSeparator` (`lf`, `crLf`, `cr`), `encoding`, `bom`, `trimTrailingWhitespace`, and `finalNewline`. The editor, the formatters, and saving follow it.
+
 ## New files and links in the console
 
 ```toml

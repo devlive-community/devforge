@@ -64,6 +64,8 @@ Right-click in an editor to run or debug the test or program the cursor is in, u
 
 The project view presents directories and files as a tree. A single click opens a preview, and double-clicking the tab pins it. Enabled plugins can contribute tool windows at the left, right, or bottom. Drag the splitters to resize panels or arrange editor tabs side by side or one above another.
 
+When the lower buttons at the left edge do not fit, scroll them with the mouse wheel. **More tool windows** (**…**) above lists what has no room and what you hid.
+
 Select several files with Shift or Cmd/Ctrl and a click, or with Shift and the arrow keys, and drag, cut, copy or delete them together. Cut, copy and paste have their usual shortcuts there, F2 renames and Delete moves to the trash. A copy whose name is taken is called `name-copy`.
 
 Renaming or moving a file or folder also changes what names it, so the project still builds: packages and imports in Java, import paths where the language server supports it (TypeScript does), and full class or package names in XML, YAML, properties, `META-INF/services` and strings. Dragging, and cutting and pasting, do the same. Names of artifacts in build files, such as a `groupId`, stay.

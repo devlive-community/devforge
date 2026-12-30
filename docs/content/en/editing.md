@@ -532,6 +532,17 @@ The GitHub Actions and GitLab CI plugin, from the marketplace, knows what the fi
 
 If a GitLab pipeline includes files from another project, a template, or a URL, jobs and stages that are not found are not marked, because they may be declared there.
 
+## Follow a project's .editorconfig
+
+With the **.editorconfig** plugin, the editor follows the `.editorconfig` files of a project. It indents as they say while you type. When you save a file you changed, it also sets the line ends and the encoding, removes spaces at the ends of lines, and ends the file with a line end. The formatters of Java, JSON, XML, YAML, and SQL use the size of a level too; Java and JSON also use tabs.
+
+- What the file does not mention is as in **Settings > Editor**.
+- A file in an encoding that is not Unicode keeps it. Choose the encoding in the status bar to change it.
+- When files are saved after a pause in typing, the text under your cursor is left alone; the rest is done when you turn to something else.
+- In an `.editorconfig` file, the keys and their values are offered as you type, and pointing at a key explains it. **New > .editorconfig** in the project view makes one; change what it starts with under **Settings > .editorconfig**.
+
+Turn the plugin off to ignore these files.
+
 ## Edit JSON and YAML files
 
 JSON and YAML files are checked by their schema: keys that are not allowed, missing keys, and wrong values are marked. Keys and values are completed as you type, and pointing at a key shows what it is for. Schemas for `package.json`, GitHub Actions workflows, Compose files, and other common files come from [schemastore.org](https://www.schemastore.org); turn this off with **Download schemas** in the plugin's settings.

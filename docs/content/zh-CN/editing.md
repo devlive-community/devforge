@@ -532,6 +532,17 @@ Agent 使用 AI 设置里为它选择的模型。在输入框下方可以为单�
 
 如果 GitLab 流水线包含其他项目的文件、模板或网址，找不到的任务和阶段不会被标注，因为它们可能在那里声明。
 
+## 遵循项目的 .editorconfig
+
+启用 **.editorconfig** 插件后，编辑器会遵循项目中的 `.editorconfig`：输入时使用其中规定的缩进；保存修改过的文件时，按规定设置换行符和编码、去掉行尾空格，并在文件末尾保留换行。Java、JSON、XML、YAML 和 SQL 的格式化也使用规定的缩进宽度，其中 Java 和 JSON 还支持用制表符缩进。
+
+- 文件中没有写到的项目，按**设置 > 编辑器**处理。
+- 非 Unicode 编码的文件保持原编码。需要更改时，在状态栏中选择编码。
+- 停止输入后自动保存时，不会改动光标处的内容；切换到其他地方后再处理。
+- 编辑 `.editorconfig` 时会提示可用的键和值，鼠标停在键上会显示说明。在项目视图中选择**新建 > .editorconfig** 可以创建该文件，初始内容在**设置 > .editorconfig** 中修改。
+
+停用该插件后，不再遵循这些文件。
+
 ## 编辑 JSON 和 YAML 文件
 
 JSON 和 YAML 文件会按各自的 schema 检查：不允许的键、缺少的键和错误的值会被标出。输入时会补全键和值，指向键时显示它的用途。`package.json`、GitHub Actions 工作流、Compose 文件等常见文件的 schema 来自 [schemastore.org](https://www.schemastore.org)，可以在插件设置里用**下载 schema** 关闭。
