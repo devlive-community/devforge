@@ -50,7 +50,7 @@ extensions = [".toy"]`,
       initializationOptions: ["Sent to the server as it starts; what goes in is the server’s matter.", "启动时发送给服务器的选项，内容由服务器规定。"],
     },
     methods: [
-      { name: "launch", given: "{project, server}", answers: "{command, args?, env?, cwd?, initializationOptions?, settings?}", does: ["How to start it, `command` an absolute path. `{waiting: true}` while something it needs is not there yet; `language/start` starts it later. `settings` answer the server’s questions about its configuration.", "如何启动，`command` 为绝对路径。所需内容还没有准备好时返回 `{waiting: true}`，之后用 `language/start` 启动。`settings` 用来回答服务器对配置的询问。"] },
+      { name: "launch", given: "{project, server}", answers: "{command, args?, env?, cwd?, initializationOptions?, settings?}", does: ["How to start it, `command` an absolute path. `{missing: \"<text key>\"}` when the user has to install it: the project’s windows show that text, with a button to your settings, until it starts. `{waiting: true}` while you see to it yourself, by asking, downloading or offering it; `language/start` starts it later. `settings` answer the server’s questions about its configuration.", "如何启动，`command` 为绝对路径。需要用户自己安装时返回 `{missing: \"<文字的键>\"}`：项目的窗口会显示这段文字和打开插件设置的按钮，直到服务器启动。由插件自己询问、下载或提供安装时返回 `{waiting: true}`，之后用 `language/start` 启动。`settings` 用来回答服务器对配置的询问。"] },
     ],
   },
   languageService: {

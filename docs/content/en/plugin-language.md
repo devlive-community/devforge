@@ -147,6 +147,14 @@ extensions = [".toy"]
 impl = "server"
 ```
 
+Always say when the server is missing. A file that is only colored, with no word why, looks like a fault. If the user has to install it, answer `launch` with a text of yours, and ask for the start again with `language/start` when your setting changes:
+
+```json
+{ "missing": "missing.server" }
+```
+
+DevForge shows the text in the windows of the project, with a button to your settings. It takes it away once the server starts, and does not repeat it after the user closed it. If you can download the server, answer `{ "waiting": true }` and ask the user first.
+
 A server that offers `documentSymbolProvider` also gives the file structure and breadcrumbs, unless your `languageStructure` answers an outline of its own.
 
 Without a server, `languageStructure` (colors, folding, the outline), `languageService` (completion, definitions, hover) and `fileChecker` (problems from a tool, when a file is opened or saved) are answered by your code.

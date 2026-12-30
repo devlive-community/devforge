@@ -147,6 +147,14 @@ extensions = [".toy"]
 impl = "server"
 ```
 
+缺少服务器时一定要告诉用户。文件只有着色又不说明原因，看起来就像出了故障。需要用户自己安装时，让 `launch` 返回一段自己的文字，并在设置改变后用 `language/start` 再次请求启动：
+
+```json
+{ "missing": "missing.server" }
+```
+
+DevForge 会在该项目的窗口里显示这段文字和打开插件设置的按钮。服务器启动后提示自动消失，用户关掉后也不会重复出现。如果插件可以下载服务器，就返回 `{ "waiting": true }`，并先询问用户。
+
 服务器如果声明了 `documentSymbolProvider`，文件结构和面包屑也由它提供；插件自己的 `languageStructure` 返回了大纲时，以插件的为准。
 
 没有服务器时，可由插件代码提供 `languageStructure`（着色、折叠、文件结构）、`languageService`（补全、跳转、悬停）和 `fileChecker`（打开或保存文件时由工具检查问题）。
