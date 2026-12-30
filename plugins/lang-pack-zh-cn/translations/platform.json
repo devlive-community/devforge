@@ -1578,6 +1578,7 @@
       "groups": {
         "models": "模型与密钥",
         "agent": "Agent",
+        "limits": "花费上限",
         "tools": "工具与 MCP",
         "organization": "组织策略"
       },
@@ -1669,6 +1670,14 @@
       "contextInvalid": "请填写不小于 16k 的数字",
       "prices": "模型价格",
       "pricesHint": "在你使用的服务中每百万 token 的价格。填写后，Agent 会话会显示大约花费。全部留空即可删除价格。",
+      "sessionTokens": "每个 Agent 会话的 token 上限",
+      "sessionTokensHint": "会话用量达到上限后，Agent 会先询问你再继续。输入、缓存输入和输出都计入。0 表示不限制。",
+      "dayTokens": "每天的 token 上限",
+      "dayTokensHint": "当天所有 Agent 会话合计。0 表示不限制。",
+      "sessionCost": "每个 Agent 会话的金额上限",
+      "sessionCostHint": "按你填写的模型价格及其货币计算，没有填写价格的模型不计入。0 表示不限制。",
+      "dayCost": "每天的金额上限",
+      "dayCostHint": "当天所有 Agent 会话合计。0 表示不限制。",
       "price": {
         "currency": "货币",
         "input": "输入",
@@ -2789,6 +2798,14 @@
         "failed": "失败",
         "told": "以下命令运行失败，已告知 Agent：",
         "stopped": "已停止"
+      },
+      "limit": {
+        "title": "已达到花费上限",
+        "session": "本会话已使用 {spent}，你设置的会话上限是 {limit}。",
+        "day": "Agent 今天已使用 {spent}，你设置的每日上限是 {limit}。",
+        "tokens": "{count, plural, other {# token}}",
+        "more": "继续，最多再用 {limit}",
+        "stop": "到此为止"
       },
       "goal": {
         "open": "命令成功才算完成",
