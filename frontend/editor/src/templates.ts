@@ -62,7 +62,7 @@ export function templateOptions(items: TemplateItem[]): Completion[] {
   return items.map((item) => ({
     label: item.abbreviation,
     detail: item.description,
-    type: "keyword",
+    type: "snippet",
     // Below what the language suggests for the same text.
     boost: -1,
     apply: snippet(item.snippet),

@@ -59,10 +59,10 @@ test("items with edits of their own apply them; an incomplete list is asked agai
 });
 
 test("kinds map to the list's icons", () => {
-  assert.equal(completionType("constructor"), "method");
-  assert.equal(completionType("struct"), "class");
-  assert.equal(completionType("enumMember"), "constant");
-  assert.equal(completionType("snippet"), "text");
+  assert.equal(completionType("constructor"), "constructor");
+  assert.equal(completionType("struct"), "struct");
+  assert.equal(completionType("enumMember"), "enumMember");
+  assert.equal(completionType("nonsense"), "text");
   assert.equal(completionType("folder"), "folder");
   assert.equal(completionType(undefined), undefined);
 });

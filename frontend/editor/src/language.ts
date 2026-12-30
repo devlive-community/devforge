@@ -24,7 +24,8 @@ import {
   showTooltip,
 } from "@codemirror/view";
 
-import { type FilePicture, fileIconTheme, fileIcons } from "./fileIcon.ts";
+import { type FilePicture, completionIconTheme, completionIcons } from "./completionIcon.ts";
+import { isSymbol } from "./symbolIcon.ts";
 import { type InlayHint, inlayHints } from "./inlay.ts";
 import { linkPath, renderMarkdown, renderDocumentMarkdown, renderModelMarkdown } from "./markdown.ts";
 import { type SignatureHelpAnswer, signatureHelp, signatureSource } from "./signature.ts";
@@ -198,45 +199,10 @@ function unchanged(sync: DocumentSync, version: number): boolean {
 
 const WORD = /[\p{L}\p{N}_$]+$/u;
 
-/** The CodeMirror completion type of a kind, so the list shows its icon. */
+/** The CodeMirror completion type of a kind: the one its icon is drawn by. */
 export function completionType(kind: string | undefined): string | undefined {
-  switch (kind) {
-    case "method":
-    case "constructor":
-      return "method";
-    case "function":
-      return "function";
-    case "field":
-    case "property":
-      return "property";
-    case "variable":
-    case "value":
-    case "reference":
-      return "variable";
-    case "class":
-    case "struct":
-      return "class";
-    case "interface":
-      return "interface";
-    case "module":
-      return "namespace";
-    case "folder":
-    case "file":
-      return kind;
-    case "enum":
-      return "enum";
-    case "enumMember":
-    case "constant":
-      return "constant";
-    case "keyword":
-    case "operator":
-      return "keyword";
-    case "typeParameter":
-    case "unit":
-      return "type";
-    default:
-      return kind ? "text" : undefined;
-  }
+  if (!kind) return undefined;
+  return kind === "file" || kind === "folder" || isSymbol(kind) ? kind : "text";
 }
 
 /** The CodeMirror result for `answer`, asked at `offset`. */
@@ -687,11 +653,11 @@ export function language(provider: LanguageProvider, sync: DocumentSync, onError
     autocompletion({
       override: [completionSource(provider, sync), templateSource(() => provider.templates, () => settled(sync))],
       activateOnTyping: true,
-      icons: true,
-      addToOptions: fileIcons(provider.filePicture),
+      icons: false,
+      addToOptions: completionIcons(provider.filePicture),
       maxRenderedOptions: 200,
     }),
-    fileIconTheme,
+    completionIconTheme,
     hoverTooltip(hoverSource(provider, sync), { hideOnChange: true, hoverTime: 400 }),
     documentation,
     signatureHelp(signatureSource(provider, () => settled(sync)), onError),

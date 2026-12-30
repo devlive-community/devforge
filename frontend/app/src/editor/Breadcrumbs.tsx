@@ -20,7 +20,7 @@ export function Breadcrumbs({ path, onGo }: { path: OutlineNode[]; onGo: (node: 
             className="flex min-w-0 shrink items-center gap-1 rounded-control px-1 outline-none transition-colors duration-150 hover:text-fg focus-visible:text-fg"
           >
             <span className="shrink-0">
-              <OutlineIcon kind={node.kind} size={12} />
+              <OutlineIcon kind={node.kind} size={14} />
             </span>
             <span className="truncate">{node.name}</span>
           </button>

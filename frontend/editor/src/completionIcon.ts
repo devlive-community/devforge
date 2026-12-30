@@ -1,7 +1,9 @@
-// The icon of a completion that names a file or a folder: the one the rest of the IDE draws it
-// with, or a plain one.
+// The icon before each completion: a file or folder has the one the rest of the IDE draws it
+// with, or a plain one; anything else that of its kind.
 import { type Completion, autocompletion } from "@codemirror/autocomplete";
 import { EditorView } from "@codemirror/view";
+
+import { symbolIcon } from "./symbolIcon.ts";
 
 /** The picture of the file or folder called `name`, as the address of an image; null: none. */
 export type FilePicture = (name: string, folder: boolean) => string | null;
@@ -27,20 +29,27 @@ function plain(kind: "file" | "folder"): SVGElement {
   return svg;
 }
 
-/** Where the completion list draws its icons; ours take the place of its own. */
+/** Where the completion list would draw icons of its own. */
 const POSITION = 20;
 
-export function fileIcons(picture: FilePicture | undefined): NonNullable<NonNullable<Parameters<typeof autocompletion>[0]>["addToOptions"]> {
+export function completionIcons(picture: FilePicture | undefined): NonNullable<NonNullable<Parameters<typeof autocompletion>[0]>["addToOptions"]> {
   return [
     {
       position: POSITION,
       render(completion) {
-        const name = fileNamed(completion);
-        if (name === null) return null;
-        const kind = completion.type === "folder" ? "folder" : "file";
         const icon = document.createElement("span");
-        icon.className = `cm-df-fileIcon cm-df-fileIcon-${kind}`;
         icon.setAttribute("aria-hidden", "true");
+        const name = fileNamed(completion);
+        if (name === null) {
+          icon.className = "cm-df-completionIcon";
+          if (completion.type) {
+            icon.dataset.kind = completion.type;
+            icon.append(symbolIcon(completion.type, 16));
+          }
+          return icon;
+        }
+        const kind = completion.type === "folder" ? "folder" : "file";
+        icon.className = `cm-df-completionIcon cm-df-fileIcon-${kind}`;
         const source = picture?.(name, kind === "folder");
         if (source) {
           const image = document.createElement("img");
@@ -55,10 +64,8 @@ export function fileIcons(picture: FilePicture | undefined): NonNullable<NonNull
   ];
 }
 
-export const fileIconTheme = EditorView.baseTheme({
-  // More exact than the rule of the list itself.
-  ".cm-completionIcon.cm-completionIcon-file, .cm-completionIcon.cm-completionIcon-folder": { display: "none" },
-  ".cm-df-fileIcon": {
+export const completionIconTheme = EditorView.baseTheme({
+  ".cm-df-completionIcon": {
     display: "inline-flex",
     alignItems: "center",
     justifyContent: "center",

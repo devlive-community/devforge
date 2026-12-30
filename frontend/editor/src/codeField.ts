@@ -8,6 +8,7 @@ import { setDiagnostics } from "@codemirror/lint";
 import { Compartment, EditorState, Prec, StateEffect, StateField } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, drawSelection, keymap, placeholder } from "@codemirror/view";
 
+import { completionIconTheme, completionIcons } from "./completionIcon.ts";
 import { highlightClass } from "./decorations.ts";
 import { theme } from "./editor.ts";
 import { completionResult, definitionKey } from "./language.ts";
@@ -175,7 +176,8 @@ export function createCodeField(parent: HTMLElement, options: CodeFieldOptions):
         drawSelection(),
         bracketMatching(),
         closeBrackets(),
-        autocompletion({ override: [source], icons: true, maxRenderedOptions: 200 }),
+        autocompletion({ override: [source], icons: false, addToOptions: completionIcons(undefined), maxRenderedOptions: 200 }),
+        completionIconTheme,
         keymap.of([...closeBracketsKeymap, ...completionKeymap, ...historyKeymap, ...defaultKeymap, indentWithTab]),
         EditorView.lineWrapping,
         EditorView.contentAttributes.of({ "aria-label": options.label, spellcheck: "false" }),
