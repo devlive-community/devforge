@@ -90,9 +90,14 @@ fn db(error: rusqlite::Error) -> Error {
     Error::new("history.database").with("reason", error.to_string())
 }
 
-/// The key of a file in the database: its path as text.
+/// The key of a file in the database: its path as text, on Windows with one kind of slash.
 fn key(path: &Path) -> String {
-    path.to_string_lossy().into_owned()
+    let text = path.to_string_lossy();
+    if cfg!(windows) {
+        text.replace('/', "\\")
+    } else {
+        text.into_owned()
+    }
 }
 
 /// The snapshots kept in a folder.
