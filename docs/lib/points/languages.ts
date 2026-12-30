@@ -36,7 +36,7 @@ grammar = "grammars/toy.tmLanguage.json"
 extensions = [".toy"]`,
   },
   languageServer: {
-    does: ["Starts a language server (LSP) for the files of a project. It may bring completion, going to declarations, hover, renaming and problems at once. Give `command` or `impl`.", "为项目中的文件启动语言服务器（LSP），可一次提供补全、跳转、悬停、重命名和问题检查。`command` 与 `impl` 二选一。"],
+    does: ["Starts a language server (LSP) for the files of a project. It may bring completion, going to declarations, hover, renaming, the file structure and problems at once. Give `command` or `impl`.", "为项目中的文件启动语言服务器（LSP），可一次提供补全、跳转、悬停、重命名、文件结构和问题检查。`command` 与 `impl` 二选一。"],
     sources: [desktop("language_servers", "ServerPayload")],
     fields: {
       id: ["Names the server; `<plugin id>/<id>` in the routes of capabilities.", "服务器的标识，在功能分配中写作 `<插件 id>/<id>`。"],

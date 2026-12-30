@@ -147,6 +147,8 @@ extensions = [".toy"]
 impl = "server"
 ```
 
+服务器如果声明了 `documentSymbolProvider`，文件结构和面包屑也由它提供；插件自己的 `languageStructure` 返回了大纲时，以插件的为准。
+
 没有服务器时，可由插件代码提供 `languageStructure`（着色、折叠、文件结构）、`languageService`（补全、跳转、悬停）和 `fileChecker`（打开或保存文件时由工具检查问题）。
 
 补全项和文件结构条目的 `kind` 决定图标：`class`、`struct`、`interface`、`enum`、`record`、`annotation`、`typeParameter`、`method`、`function`、`constructor`、`field`、`property`、`variable`、`constant`、`enumMember`、`value`、`unit`、`operator`、`module`、`package`、`keyword`、`snippet`、`element`、`event`、`color`、`reference`、`file`、`folder`。图标来自用户选择的图标集，参见[开发图标插件](../plugin-icons/)。

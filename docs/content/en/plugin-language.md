@@ -147,6 +147,8 @@ extensions = [".toy"]
 impl = "server"
 ```
 
+A server that offers `documentSymbolProvider` also gives the file structure and breadcrumbs, unless your `languageStructure` answers an outline of its own.
+
 Without a server, `languageStructure` (colors, folding, the outline), `languageService` (completion, definitions, hover) and `fileChecker` (problems from a tool, when a file is opened or saved) are answered by your code.
 
 The `kind` of a completion or of an entry of the outline chooses its icon: `class`, `struct`, `interface`, `enum`, `record`, `annotation`, `typeParameter`, `method`, `function`, `constructor`, `field`, `property`, `variable`, `constant`, `enumMember`, `value`, `unit`, `operator`, `module`, `package`, `keyword`, `snippet`, `element`, `event`, `color`, `reference`, `file`, `folder`. The pictures come from the set of icons the user chose, see [Icon plugins](../plugin-icons/).

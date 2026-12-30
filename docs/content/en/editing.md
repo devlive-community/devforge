@@ -2,7 +2,7 @@
 
 The editor supports tabs and splits. You can open a project file in a preview tab and double-click the tab to pin it. The editor shows line numbers and syntax highlighting, matches brackets, and folds source. Structure providers supply fold ranges, paired tags, and outline entries.
 
-Open the current file’s structure with `Cmd/Ctrl+F12` by default and select an item to jump to it. When a file has an outline, breadcrumbs below the editor show the declarations the cursor is in; select one to jump to it. `Alt+Up` and `Alt+Down` expand and shrink the selection through the file’s structure.
+Open the current file’s structure with `Cmd/Ctrl+F12` by default and select an item to jump to it. When a file has an outline, breadcrumbs below the editor show the declarations the cursor is in; select one to jump to it. The outline comes from the plugin of the language, or from its language server; from a server it appears once the server has started. `Alt+Up` and `Alt+Down` expand and shrink the selection through the file’s structure.
 
 **Edit > Lines and Names** joins lines (`Ctrl+Shift+J`), sorts them (the other way when they are sorted already) and removes the ones that are there twice, in the whole file when nothing is selected. It also switches between capitals and small letters (`Cmd/Ctrl+Shift+U`), and writes the name at the cursor in the next style: camelCase, PascalCase, snake_case, SCREAMING_SNAKE_CASE, kebab-case.
 
