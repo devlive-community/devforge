@@ -19,10 +19,21 @@ fn a_server_started_by_code_is_told_when_missing() {
     let silent = check(&plugin(&own, "json!({ \"waiting\": true })"));
     assert_eq!(silent.len(), 1);
     assert_eq!(silent[0].line, 3);
-    for tells in ["json!({ \"missing\": \"text\" })", "host.download(&asked)"] {
+    for tells in [
+        "Servers::new(ID, KEY)",
+        "json!({ \"missing\": \"text\" })",
+        "host.download(&asked)",
+    ] {
         assert!(check(&plugin(&own, tells)).is_empty(), "{tells}");
     }
     // One in the package is always there.
     let packed = format!("{POINT}\nid = \"toy\"\ncommand = \"bin/toy\"\n\n[other]\nimpl = \"x\"\n");
     assert!(check(&plugin(&packed, "")).is_empty());
+}
+
+#[test]
+fn an_sdk_is_offered_for_download() {
+    let provider = |more: &str| format!("{PROVIDER}\nid = \"toy\"\nkind = \"toy\"\n{more}\n[x]\n");
+    assert_eq!(check(&plugin(&provider("downloads = false"), "")).len(), 1);
+    assert!(check(&plugin(&provider(""), "")).is_empty());
 }

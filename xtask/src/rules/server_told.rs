@@ -4,6 +4,9 @@
 //! Without it a file of that language is silently only colored, which looks like a fault. The
 //! code answers `{"missing": "<text key>"}` and the core does the rest, or it offers the server
 //! itself: it downloads it after asking, or shows a notice with a button.
+//!
+//! The same holds for an SDK: a provider of the toolchains plugin offers it for download, from
+//! its makers or through the package manager of the system, and is no `downloads = false`.
 
 use std::path::Path;
 
@@ -12,10 +15,13 @@ use super::{SourceFile, Violation, is_allowed};
 pub const RULE: &str = "server-told";
 
 const POINT: &str = "[[extensions.\"org.devlive.devforge.platform.languageServer\"]]";
+const PROVIDER: &str = "[[extensions.\"org.devlive.devforge.toolchains.provider\"]]";
 
 /// What the code has that tells or offers.
 const TELLS: &[&str] = &[
     "\"missing\":",
+    // Asks, downloads, and says it after a refusal.
+    "Servers::new(",
     ".notice(",
     ".notice_project(",
     ".download(",
@@ -40,6 +46,21 @@ pub fn check(files: &[SourceFile]) -> Vec<Violation> {
         let tells = || code().any(|file| TELLS.iter().any(|tell| file.text.contains(tell)));
         let lines: Vec<&str> = manifest.text.lines().collect();
         for (index, line) in lines.iter().enumerate() {
+            let mut own = lines.iter().skip(index + 1);
+            let mut own = own.by_ref().take_while(|line| !line.starts_with('['));
+            if line.starts_with(PROVIDER)
+                && !is_allowed(line, RULE)
+                && own.any(|line| line.starts_with("downloads = false"))
+            {
+                violations.push(Violation {
+                    rule: RULE,
+                    path: manifest.path.clone(),
+                    line: index + 1,
+                    message: "this SDK is left for the user to find: offer it for download \
+                              (`devforge_fetched::Releases` or `Managed`)"
+                        .into(),
+                });
+            }
             if !line.starts_with(POINT) || is_allowed(line, RULE) {
                 continue;
             }
