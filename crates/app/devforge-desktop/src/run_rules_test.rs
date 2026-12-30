@@ -76,7 +76,7 @@ fn a_command_is_filled_in_and_run_where_the_language_wants_it() {
         json!([]),
     );
     let one = one.expect("launch");
-    let path = Path::new("tests").join("a.toy").display().to_string();
+    let path = "tests/a.toy";
     let only = "^adds \\(two\\)$";
     assert_eq!(
         one["args"],

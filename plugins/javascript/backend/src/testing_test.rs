@@ -260,7 +260,7 @@ fn a_folder_of_tests_is_run() {
         names.sort();
         assert_eq!(names, ["one", "two"]);
     }
-    let folder = format!("{}/", project.join("src").display());
+    let folder = project.join("src").join("").display().to_string();
     let bin = |name: &str| Some(PathBuf::from("/bin").join(name));
     for (name, program) in [
         ("vitest", "vitest/vitest.mjs"),

@@ -22,7 +22,7 @@ fn told(items: &[Item]) -> Vec<String> {
 #[test]
 fn a_jar_has_the_licence_of_its_pom_or_of_a_parent() {
     let folder = tempfile::tempdir().expect("a folder");
-    let root = folder.path().canonicalize().expect("a path");
+    let root = devforge_base::path::canonical(folder.path()).expect("a path");
     write(
         &root,
         &[

@@ -19,7 +19,7 @@ struct Fixture {
 
 fn fixture() -> Fixture {
     let temp = tempfile::tempdir().expect("temp");
-    let root = temp.path().canonicalize().expect("canonical");
+    let root = devforge_base::path::canonical(temp.path()).expect("canonical");
     fs::write(root.join("Foo.java"), "class Foo {}\n").expect("write");
     fs::write(root.join("Use.java"), "Foo f; // Foo\n").expect("write");
     Fixture {

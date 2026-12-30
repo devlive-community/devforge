@@ -156,7 +156,7 @@ fn start(launch: impl Fn(&Path) -> Value) -> Option<Session> {
 fn project(dir: &Path) -> PathBuf {
     let folder = dir.join("it's a 100% [ü]");
     std::fs::create_dir_all(&folder).expect("folder");
-    folder.canonicalize().expect("folder")
+    devforge_base::path::canonical(&folder).expect("folder")
 }
 
 #[test]
