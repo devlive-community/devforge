@@ -1,0 +1,26 @@
+{
+  "scopeName": "source.eslintignore",
+  "name": ".eslintignore",
+  "patterns": [
+    {
+      "match": "^#.*$",
+      "name": "comment.line.number-sign.eslintignore"
+    },
+    {
+      "match": "^!",
+      "name": "keyword.operator.negation.eslintignore"
+    },
+    {
+      "match": "\\\\.",
+      "name": "constant.character.escape.eslintignore"
+    },
+    {
+      "match": "\\*\\*|\\*|\\?",
+      "name": "keyword.operator.wildcard.eslintignore"
+    },
+    {
+      "match": "\\[[^\\]]+\\]",
+      "name": "string.regexp.character-class.eslintignore"
+    }
+  ]
+}

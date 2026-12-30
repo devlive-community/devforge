@@ -29,6 +29,26 @@ extensions = [".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx", ".vu
 impl = "prettier"
 first = true
 
+# `.prettierignore`: how it looks, and the files and folders there are while a rule is written.
+[[extensions."org.devlive.devforge.platform.language"]]
+id = "prettierignore"
+filenames = [".prettierignore"]
+lineComments = ["#"]
+
+[[extensions."org.devlive.devforge.platform.textmateGrammar"]]
+language = "prettierignore"
+scopeName = "source.prettierignore"
+grammar = "grammars/prettierignore.tmLanguage.json"
+filenames = [".prettierignore"]
+
+[[extensions."org.devlive.devforge.platform.languageService"]]
+id = "prettierignore"
+language = "prettierignore"
+impl = "ignore"
+filenames = [".prettierignore"]
+capabilities = ["completion"]
+triggers = ["/", ".", "-", "!"]
+
 [settings]
 
 [[settings.properties]]

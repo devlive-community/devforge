@@ -1,12 +1,15 @@
 schema = 1
 
-# `.gitignore` files: how they look, and rules to start with, which the user can change. It has
-# no code. The files of other tools (`.dockerignore` and so on) are their own plugins'.
+# `.gitignore` files: how they look, the files and folders a rule can name, and rules to start
+# with, which the user can change. The files of other tools (`.dockerignore` and so on) are their own plugins'.
 [plugin]
 id = "org.devlive.devforge.gitignore"
 name = "plugin.gitignore.name"
 version = "0.1.0"
 license = "Apache-2.0"
+# The plugin's own process (backend/), built into the package for each target.
+runtime = "process"
+entry = "bin/{target}/devforge-gitignore{exe}"
 
 [compatibility]
 platform = ">=0.1.0, <2.0.0"
@@ -21,6 +24,15 @@ language = "gitignore"
 scopeName = "source.gitignore"
 grammar = "grammars/gitignore.tmLanguage.json"
 filenames = [".gitignore"]
+
+# The files and folders there are, while a rule is written.
+[[extensions."org.devlive.devforge.platform.languageService"]]
+id = "rules"
+language = "gitignore"
+impl = "rules"
+filenames = [".gitignore"]
+capabilities = ["completion"]
+triggers = ["/", ".", "-", "!"]
 
 # What New in the project view makes, in a submenu. Choosing a second one for the same file adds
 # the rules that are missing.

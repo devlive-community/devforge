@@ -38,6 +38,29 @@ extensions = [".dockerfile", ".containerfile"]
 capabilities = ["completion", "definition", "references", "hover"]
 triggers = ["$", "{", "=", "-"]
 
+# `.dockerignore`: how it looks, and the files and folders there are while a rule is written.
+[[extensions."org.devlive.devforge.platform.language"]]
+id = "dockerignore"
+filenames = [".dockerignore"]
+extensions = [".dockerignore"]
+lineComments = ["#"]
+
+[[extensions."org.devlive.devforge.platform.textmateGrammar"]]
+language = "dockerignore"
+scopeName = "source.dockerignore"
+grammar = "grammars/dockerignore.tmLanguage.json"
+filenames = [".dockerignore"]
+extensions = [".dockerignore"]
+
+[[extensions."org.devlive.devforge.platform.languageService"]]
+id = "dockerignore"
+language = "dockerignore"
+impl = "ignore"
+filenames = [".dockerignore"]
+extensions = [".dockerignore"]
+capabilities = ["completion"]
+triggers = ["/", ".", "-", "!"]
+
 # What New in the project view makes.
 [[extensions."org.devlive.devforge.platform.actionGroup"]]
 id = "ProjectView.Popup.New.Dockerfile"

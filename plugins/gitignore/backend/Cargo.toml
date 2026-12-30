@@ -1,0 +1,26 @@
+# The .gitignore plugin's own code: the files and folders that a rule can name.
+# Built into the plugin package as `bin/<target>/devforge-gitignore`; the IDE starts it as a
+# process plugin.
+[package]
+name = "devforge-gitignore-backend"
+description = "The .gitignore plugin's process: what a rule can name"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+homepage.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "devforge-gitignore"
+path = "src/main.rs"
+
+[dependencies]
+devforge-base.workspace = true
+devforge-ignore.workspace = true
+devforge-process-sdk.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

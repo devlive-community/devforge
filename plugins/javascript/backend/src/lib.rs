@@ -14,6 +14,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use devforge_base::{Error, Result};
+use devforge_ignore::Reach;
 use devforge_native::chosen::{asked, chosen, detected};
 use devforge_native::programs::variable;
 use devforge_native::sdk::{self, REGISTRY, REGISTRY_TIMEOUT};
@@ -286,6 +287,8 @@ impl Plugin for JavaScriptPlugin {
                 answer["downloads"] = json!(true);
                 Ok(answer)
             }
+            // `.npmignore`
+            ("ignore", "completion") => devforge_ignore::answer(args, Reach::Everywhere),
             (SDK, "detect") => Ok(sdk::answer(KIND, &sdks::all(&variable), &sdks::describe)),
             (SDK, "requirements") => Ok(requirements(host, &args)),
             (SDK, "verify") => {

@@ -1,0 +1,26 @@
+{
+  "scopeName": "source.npmignore",
+  "name": ".npmignore",
+  "patterns": [
+    {
+      "match": "^#.*$",
+      "name": "comment.line.number-sign.npmignore"
+    },
+    {
+      "match": "^!",
+      "name": "keyword.operator.negation.npmignore"
+    },
+    {
+      "match": "\\\\.",
+      "name": "constant.character.escape.npmignore"
+    },
+    {
+      "match": "\\*\\*|\\*|\\?",
+      "name": "keyword.operator.wildcard.npmignore"
+    },
+    {
+      "match": "\\[[^\\]]+\\]",
+      "name": "string.regexp.character-class.npmignore"
+    }
+  ]
+}

@@ -1469,6 +1469,7 @@ name = "devforge-dockerfile-backend"
 version = "0.1.0"
 dependencies = [
  "devforge-base",
+ "devforge-ignore",
  "devforge-process-sdk",
  "serde",
  "serde_json",
@@ -1495,6 +1496,7 @@ name = "devforge-eslint-backend"
 version = "0.1.0"
 dependencies = [
  "devforge-base",
+ "devforge-ignore",
  "devforge-node",
  "devforge-process-sdk",
  "serde",
@@ -1527,6 +1529,16 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+]
+
+[[package]]
+name = "devforge-gitignore-backend"
+version = "0.1.0"
+dependencies = [
+ "devforge-base",
+ "devforge-ignore",
+ "devforge-process-sdk",
+ "serde_json",
 ]
 
 [[package]]
@@ -1571,6 +1583,16 @@ dependencies = [
  "semver",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "devforge-ignore"
+version = "0.3.0"
+dependencies = [
+ "devforge-base",
+ "serde",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]
@@ -1813,6 +1835,7 @@ name = "devforge-javascript-backend"
 version = "0.1.0"
 dependencies = [
  "devforge-base",
+ "devforge-ignore",
  "devforge-native",
  "devforge-node",
  "devforge-process-sdk",
@@ -2208,6 +2231,7 @@ name = "devforge-prettier-backend"
 version = "0.1.0"
 dependencies = [
  "devforge-base",
+ "devforge-ignore",
  "devforge-node",
  "devforge-process-sdk",
  "serde",

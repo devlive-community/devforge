@@ -1,6 +1,6 @@
 {
   "plugin.gitignore.name": ".gitignore",
-  "plugin.gitignore.description": ".gitignore 文件的着色，以及适用于多种语言和工具的常用规则，可以自行修改。",
+  "plugin.gitignore.description": ".gitignore 文件的着色、项目中文件和目录的补全，以及适用于多种语言和工具的常用规则，可以自行修改。",
   "template.gitignore": ".gitignore",
   "template.java": ".gitignore：Java、Kotlin",
   "template.node": ".gitignore：Node.js",

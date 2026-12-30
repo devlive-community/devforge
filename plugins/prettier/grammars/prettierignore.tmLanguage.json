@@ -1,0 +1,26 @@
+{
+  "scopeName": "source.prettierignore",
+  "name": ".prettierignore",
+  "patterns": [
+    {
+      "match": "^#.*$",
+      "name": "comment.line.number-sign.prettierignore"
+    },
+    {
+      "match": "^!",
+      "name": "keyword.operator.negation.prettierignore"
+    },
+    {
+      "match": "\\\\.",
+      "name": "constant.character.escape.prettierignore"
+    },
+    {
+      "match": "\\*\\*|\\*|\\?",
+      "name": "keyword.operator.wildcard.prettierignore"
+    },
+    {
+      "match": "\\[[^\\]]+\\]",
+      "name": "string.regexp.character-class.prettierignore"
+    }
+  ]
+}

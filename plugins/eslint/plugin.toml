@@ -49,6 +49,26 @@ impl = "eslint"
 extensions = [".vue"]
 capabilities = ["quickFix"]
 
+# `.eslintignore`: how it looks, and the files and folders there are while a rule is written.
+[[extensions."org.devlive.devforge.platform.language"]]
+id = "eslintignore"
+filenames = [".eslintignore"]
+lineComments = ["#"]
+
+[[extensions."org.devlive.devforge.platform.textmateGrammar"]]
+language = "eslintignore"
+scopeName = "source.eslintignore"
+grammar = "grammars/eslintignore.tmLanguage.json"
+filenames = [".eslintignore"]
+
+[[extensions."org.devlive.devforge.platform.languageService"]]
+id = "eslintignore"
+language = "eslintignore"
+impl = "ignore"
+filenames = [".eslintignore"]
+capabilities = ["completion"]
+triggers = ["/", ".", "-", "!"]
+
 [settings]
 
 [[settings.properties]]

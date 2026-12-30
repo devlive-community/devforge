@@ -1,0 +1,26 @@
+{
+  "scopeName": "source.dockerignore",
+  "name": ".dockerignore",
+  "patterns": [
+    {
+      "match": "^#.*$",
+      "name": "comment.line.number-sign.dockerignore"
+    },
+    {
+      "match": "^!",
+      "name": "keyword.operator.negation.dockerignore"
+    },
+    {
+      "match": "\\\\.",
+      "name": "constant.character.escape.dockerignore"
+    },
+    {
+      "match": "\\*\\*|\\*|\\?",
+      "name": "keyword.operator.wildcard.dockerignore"
+    },
+    {
+      "match": "\\[[^\\]]+\\]",
+      "name": "string.regexp.character-class.dockerignore"
+    }
+  ]
+}

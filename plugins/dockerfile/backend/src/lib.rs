@@ -11,6 +11,7 @@ pub mod words;
 use std::path::PathBuf;
 
 use devforge_base::{Error, Result};
+use devforge_ignore::Reach;
 use devforge_process_sdk::{Cx, Plugin};
 use serde_json::{Value, json};
 
@@ -38,10 +39,14 @@ impl Plugin for DockerfilePlugin {
         method: &str,
         args: Value,
     ) -> Result<Value> {
-        if implementation == "dockerfile" {
-            answer(method, args)
-        } else {
-            Err(Error::new("plugin.extension.unsupported").with("implementation", implementation))
+        match (implementation, method) {
+            ("dockerfile", _) => answer(method, args),
+            // `.dockerignore`
+            ("ignore", "completion") => devforge_ignore::answer(args, Reach::Beside),
+            _ => {
+                Err(Error::new("plugin.extension.unsupported")
+                    .with("implementation", implementation))
+            }
         }
     }
 }

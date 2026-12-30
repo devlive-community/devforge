@@ -6,6 +6,7 @@ pub mod lint;
 use std::path::PathBuf;
 
 use devforge_base::{Error, Result};
+use devforge_ignore::Reach;
 use devforge_node::node::Node;
 use devforge_node::tool::{Meaning, Tool};
 use devforge_process_sdk::{Cx, Host, Plugin};
@@ -17,6 +18,8 @@ use crate::lint::Linters;
 
 /// The implementation in the manifest.
 const ESLINT: &str = "eslint";
+/// The language service of `.eslintignore`.
+const IGNORE: &str = "ignore";
 /// The setting that turns it off.
 const ENABLED: &str = "eslint.enabled";
 
@@ -108,6 +111,7 @@ impl Plugin for EslintPlugin {
                 let args: FixArgs = parse(args)?;
                 Ok(self.linters.fix(&args.path, &args.text, &args.fix))
             }
+            (IGNORE, "completion") => devforge_ignore::answer(args, Reach::Everywhere),
             _ => Err(unsupported(implementation, method)),
         }
     }

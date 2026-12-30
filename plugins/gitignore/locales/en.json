@@ -1,6 +1,6 @@
 {
   "plugin.gitignore.name": ".gitignore",
-  "plugin.gitignore.description": "Colors in .gitignore files, and rules to start with for many languages and tools, which you can change.",
+  "plugin.gitignore.description": "Colors in .gitignore files, completion of the files and folders in the project, and rules to start with for many languages and tools, which you can change.",
   "template.gitignore": ".gitignore",
   "template.java": ".gitignore: Java, Kotlin",
   "template.node": ".gitignore: Node.js",

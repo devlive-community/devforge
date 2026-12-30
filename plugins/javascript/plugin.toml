@@ -129,6 +129,26 @@ pattern = '^(?<link>(?<file>[^\s():][^():]*\.[cm]?[jt]sx?)(?:\((?<line>\d+),(?<c
 id = "stack-trace"
 pattern = '\bat (?:.*\()?(?:file://)?(?<link>(?<file>(?:[A-Za-z]:)?[^\s():]+\.[cm]?[jt]sx?):(?<line>\d+):(?<column>\d+))\)?$'
 
+# `.npmignore`: how it looks, and the files and folders there are while a rule is written.
+[[extensions."org.devlive.devforge.platform.language"]]
+id = "npmignore"
+filenames = [".npmignore"]
+lineComments = ["#"]
+
+[[extensions."org.devlive.devforge.platform.textmateGrammar"]]
+language = "npmignore"
+scopeName = "source.npmignore"
+grammar = "grammars/npmignore.tmLanguage.json"
+filenames = [".npmignore"]
+
+[[extensions."org.devlive.devforge.platform.languageService"]]
+id = "npmignore"
+language = "npmignore"
+impl = "ignore"
+filenames = [".npmignore"]
+capabilities = ["completion"]
+triggers = ["/", ".", "-", "!"]
+
 [settings]
 
 [[settings.properties]]
