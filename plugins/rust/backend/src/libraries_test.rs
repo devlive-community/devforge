@@ -24,7 +24,9 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 fn crates_are_where_cargo_keeps_their_sources() {
     let dir = tempfile::tempdir().expect("temp");
     let (project, home) = (dir.path().join("project"), dir.path().join("cargo"));
-    let kept = home.join("registry/src/index.crates.io-1/serde-1.0.0");
+    let kept = ["registry", "src", "index.crates.io-1", "serde-1.0.0"]
+        .iter()
+        .fold(home.clone(), |at, part| at.join(part));
     fs::create_dir_all(&kept).expect("crate");
     fs::create_dir_all(project.join("inner")).expect("project");
     fs::write(project.join("inner/Cargo.lock"), LOCK).expect("lock");

@@ -162,9 +162,11 @@ test("every tool window can be reached in a low window", async () => {
     const [upper, lower] = [stripe.locator(":scope > div").first(), stripe.locator(":scope > div").last()];
     // The buttons are laid out anew a moment after the window got lower.
     let box = await lower.boundingBox();
-    for (let tries = 0; tries < 50 && !(box && box.y + box.height <= 260); tries += 1) {
+    for (let tries = 0, still = 0; tries < 80 && still < 5; tries += 1) {
       await page.waitForTimeout(100);
-      box = await lower.boundingBox();
+      const now = await lower.boundingBox();
+      still = now && now.y + now.height <= 260 && JSON.stringify(now) === JSON.stringify(box) ? still + 1 : 0;
+      box = now;
     }
     assert.ok(box && box.y >= 0 && box.y + box.height <= 260, JSON.stringify(box));
     // The lower buttons scroll, and the upper ones stay where they are.

@@ -506,7 +506,7 @@ test("a session is given another model and tells what it took", async () => {
     await dialog.getByRole("button", { name: "Close" }).click();
     await window.getByText("Session: 2.5K in, 60 out · about ¥3.07").waitFor();
     // Another session begins with it too; the first one's choice comes back with it.
-    await window.getByRole("button", { name: "New session" }).click();
+    await window.getByRole("button", { name: "New session", exact: true }).click();
     await choice.click();
     await page.getByRole("option", { name: /^From settings/ }).click();
     await window.getByRole("button", { name: "Sessions" }).click();

@@ -16,7 +16,9 @@ test("an import waiting for a choice of Java says so", async () => {
     await page.getByRole("button", { name: /background task/i }).click();
     const panel = page.getByRole("dialog", { name: "Background tasks" });
     await panel.getByText(/^Waiting for you to choose the Java runtime/).waitFor();
-    await panel.getByRole("button", { name: "Show details" }).first().click();
+    // Other tasks may be there, too.
+    const task = panel.getByRole("listitem").filter({ hasText: /Waiting for you to choose the Java runtime/ });
+    await task.getByRole("button", { name: "Show details" }).click();
     await panel.locator("pre, [class*=font-mono]").getByText(/^Waiting for you to choose/).waitFor();
   } finally {
     await app.close();
