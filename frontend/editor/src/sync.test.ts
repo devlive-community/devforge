@@ -196,3 +196,19 @@ test("slow requests and fast notifications end in the same text", async () => {
   assert.equal(core.text.toString().replace(/[0-9]/g, ""), "LLLLLRRRRR");
   assert.ok(left.sync.settled && right.sync.settled);
 });
+
+test("what is typed at a place goes before what comes there from elsewhere", async () => {
+  const core = new FakeCore("");
+  const editor = new FakeEditor(core, "w1");
+  editor.type(0, 0, "1");
+  await tick();
+  core.deliver();
+  // The text is saved before the rest is here, and its style puts a line end after it.
+  core.slow = true;
+  editor.type(1, 1, "\n");
+  editor.type(2, 2, "  2");
+  core.apply([{ from: 1, to: 1, insert: "\n" }], null);
+  await settle(core);
+  assert.equal(core.text.toString(), "1\n  2\n");
+  assert.equal(editor.text.toString(), core.text.toString());
+});

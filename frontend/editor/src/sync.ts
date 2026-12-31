@@ -211,15 +211,17 @@ export class DocumentSync {
       void this.#resync();
       return;
     }
+    // At the same place, what was typed goes first: a line end that saving puts after the text
+    // stays after it.
     if (this.#inflight) {
       const local = this.#inflight.changes;
-      this.#inflight = { ...this.#inflight, changes: local.map(incoming) };
-      incoming = incoming.map(local, true);
+      this.#inflight = { ...this.#inflight, changes: local.map(incoming, true) };
+      incoming = incoming.map(local);
     }
     if (this.#pending) {
       const local = this.#pending.changes;
-      this.#pending = { ...this.#pending, changes: local.map(incoming) };
-      incoming = incoming.map(local, true);
+      this.#pending = { ...this.#pending, changes: local.map(incoming, true) };
+      incoming = incoming.map(local);
     }
     this.#version = params.version;
     this.#view.apply(incoming, params.origin);
