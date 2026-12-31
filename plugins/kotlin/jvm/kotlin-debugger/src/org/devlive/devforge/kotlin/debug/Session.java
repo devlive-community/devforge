@@ -138,6 +138,7 @@ final class Session {
     private boolean configured;
     private boolean ended;
     private boolean caught;
+    private boolean uncaught;
     private long ids;
     private ExceptionEvent thrown;
 
@@ -352,8 +353,10 @@ final class Session {
     }
 
     private boolean wanted(ExceptionEvent event) {
-        // Libraries throw and catch many of their own.
-        return event.catchLocation() == null || caught && sources.find(event.location()) != null;
+        // Libraries throw and catch many of their own; what the JVM's own code catches looks as
+        // if nothing did.
+        return event.catchLocation() == null && uncaught
+                || caught && sources.find(event.location()) != null;
     }
 
     /** Whether the program stops at a breakpoint: its condition holds, and it is not for a log. */
@@ -490,7 +493,7 @@ final class Session {
         EventRequestManager manager = vm.eventRequestManager();
         manager.deleteEventRequests(new ArrayList<>(manager.exceptionRequests()));
         caught = filters.contains("caught");
-        boolean uncaught = filters.contains("uncaught");
+        uncaught = filters.contains("uncaught");
         if (caught || uncaught) {
             ExceptionRequest request = manager.createExceptionRequest(null, caught, uncaught);
             request.setSuspendPolicy(EventRequest.SUSPEND_ALL);
