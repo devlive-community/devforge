@@ -64,7 +64,8 @@ fn lists_the_project_of_the_calling_window() {
     let result = |id: i64| {
         answers
             .iter()
-            .find(|a| a["id"] == id)
+            // What the plugin asks the IDE has ids of its own.
+            .find(|a| a["id"] == id && a.get("method").is_none())
             .unwrap_or_else(|| panic!("answer {id}"))
             .clone()
     };
