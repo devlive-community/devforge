@@ -240,6 +240,7 @@ impl Files {
             let text = fs::read_to_string(&path).map_err(|e| io("file.unreadable", &path, &e))?;
             let text = with_lines(&text, &filled.text);
             fs::write(&path, &text).map_err(|e| io("file.create-failed", &path, &e))?;
+            self.documents.written(&path);
             let line = text.matches('\n').count();
             return Ok(Made {
                 path,
