@@ -99,8 +99,14 @@ test("JSON translations are renamed with the code that names them, and unknown k
     await page.getByRole("dialog").getByRole("button", { name: /i18n\.t\("order\.done"\)/ }).click();
     const wrong = page.locator(".cm-lintRange-warning", { hasText: "order.gone" });
     await wrong.waitFor();
-    await wrong.hover();
-    await page.locator(".cm-diagnostic", { hasText: "No language has the key order.gone" }).waitFor();
+    const told = page.locator(".cm-diagnostic", { hasText: "No language has the key order.gone" });
+    // Findings that come anew just then take what is told of them away.
+    for (let i = 0; i < 5 && !(await told.isVisible()); i++) {
+      await page.mouse.move(0, 0);
+      await wrong.hover();
+      await told.waitFor({ timeout: 2_000 }).catch(() => {});
+    }
+    await told.waitFor();
   } finally {
     await app.close();
   }
