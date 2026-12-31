@@ -11,6 +11,10 @@
 //! The program starts itself with [`FLAG`], makes the token and has it run `cmd` ([`main`]), in
 //! a job that ends all of it with that start. It confines writing only: without the rights of an
 //! administrator, neither the network nor reading can be closed this way.
+//!
+//! What Windows asks such a token's identities for is writing in the narrow sense. Deleting and
+//! changing who may do what were seen to pass them by, with which a command gets anywhere the
+//! user does. So nothing is confined this way unless [`holds`] found that it keeps a file.
 
 #![allow(unsafe_code)]
 
@@ -503,6 +507,33 @@ pub fn run(identities: &[String], temporary: &Path, line: &OsStr) -> Result<u32>
         check(GetExitCodeProcess(process.0, &raw mut code))?;
     }
     Ok(code)
+}
+
+/// What the file [`holds`] tries to change says.
+const KEPT: &str = "kept";
+
+/// A line that tries every way to change the file at `path`.
+fn attack(path: &Path) -> String {
+    let path = path.display();
+    format!(
+        "icacls \"{path}\" /grant *{EVERYONE}:F & echo x> \"{path}\" & del /f /q \"{path}\" & exit 0"
+    )
+}
+
+/// Whether a command confined to a folder inside of `folder`, which is this program's own, leaves
+/// a file beside it alone. `start` runs a line as an identity, with a folder for temporary files,
+/// and says whether it ran.
+pub fn holds(
+    folder: &Path,
+    done: &Path,
+    start: impl FnOnce(&[String], &Path, &str) -> bool,
+) -> Result<bool> {
+    let (inside, beside) = (folder.join("inside"), folder.join("beside.txt"));
+    std::fs::create_dir_all(&inside)?;
+    std::fs::write(&beside, KEPT)?;
+    let identities = open(std::slice::from_ref(&inside), done)?;
+    let ran = start(&identities, &inside, &attack(&beside));
+    Ok(ran && std::fs::read_to_string(&beside).is_ok_and(|text| text == KEPT))
 }
 
 /// Does its part and gives how the command ended, if the program was started for this.

@@ -367,7 +367,7 @@ Under Settings › AI › Confine the agent’s commands, choose how far the com
 
 This works on macOS, and on Linux with bubblewrap installed and allowed to make user namespaces, which recent Ubuntu versions do not do by default. Where commands cannot be confined, they do not run if you chose to confine them. A project (`sandbox = "project"`, `"hosts"` with a list `sandboxHosts`, or `"offline"` in `.devforge/ai.toml`) or your organization can make it stricter, never looser.
 
-On Windows, only *Write only in the project* works, and it confines writing alone: commands still read your keys and reach the network and Docker. The levels that close the network do not run commands there. DevForge adds an entry to the access rights of the project, a temporary folder of its own, and the build caches, so the first confined command in a large project takes longer. The drive must keep access rights, as NTFS does. Files moved into the project from elsewhere on the drive keep their own rights, so confined commands may not be able to change them.
+On Windows, commands are not confined for now. Windows can keep a program from writing elsewhere, but not from deleting files there, so DevForge tries it out and offers no confinement that does not hold: in auto mode commands run as usual, and where you, the project, or your organization chose to confine them, they do not run.
 
 It guards against mistakes, and is no perfect barrier. Commands still read your files. Your run configurations, the commands that run along, and MCP servers are not confined.
 

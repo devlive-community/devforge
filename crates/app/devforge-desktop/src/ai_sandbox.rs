@@ -2,8 +2,8 @@
 //! temporary folders and in the build tools' caches and, with [`Sandbox::Offline`], reach
 //! nothing but this computer. macOS confines them with Seatbelt, Linux with bubblewrap; where
 //! there is neither, a command that should be confined does not run at all. On Windows
-//! (`ai_confined`) only writing can be confined: there [`Sandbox::Project`] works, without the
-//! next paragraph, and what closes the network does not.
+//! (`ai_confined`) only writing could be confined, without the next paragraph, and only where a
+//! trial shows that it holds; elsewhere nothing is, as where there is neither.
 //!
 //! Nor do they read the keys and passwords kept in the home folder ([`SECRETS`]): what a command
 //! reads, the model may be told.
@@ -398,13 +398,44 @@ pub fn command(
         return Ok((shell.into(), shell_arguments));
     }
     #[cfg(windows)]
-    return if sandbox == Sandbox::Project {
+    return if sandbox == Sandbox::Project && holds_on_windows() {
         on_windows(root, line)
     } else {
         Err(Error::new("ai.sandbox-unavailable"))
     };
     #[cfg(not(windows))]
     wrapped(root, shell, shell_arguments, confinement)
+}
+
+/// Whether what is confined here cannot change files elsewhere, tried once in a folder of our own.
+#[cfg(windows)]
+fn holds_on_windows() -> bool {
+    use std::sync::LazyLock;
+
+    static HOLDS: LazyLock<bool> = LazyLock::new(|| {
+        let folder = std::env::temp_dir().join(format!("devforge-trial-{}", std::process::id()));
+        let start = |identities: &[String], inside: &Path, line: &str| {
+            let Ok(own) = std::env::current_exe() else {
+                return false;
+            };
+            let mut trial = std::process::Command::new(own);
+            devforge_base::programs::quiet(&mut trial)
+                .arg(crate::ai_confined::FLAG)
+                .arg(identities.join(","))
+                .args([inside.as_os_str(), line.as_ref()])
+                .current_dir(inside)
+                .stdin(Stdio::null())
+                .output()
+                .is_ok_and(|output| output.status.success())
+        };
+        let holds = crate::ai_confined::holds(&folder, &folder.join("done"), start);
+        let _ = std::fs::remove_dir_all(&folder);
+        if !matches!(holds, Ok(true)) {
+            tracing::warn!("this system does not keep a confined command from other files");
+        }
+        holds.unwrap_or(false)
+    });
+    *HOLDS
 }
 
 /// Whether a command that does nothing runs confined in the project at `root`: what the drive and
@@ -414,7 +445,7 @@ fn tried_on_windows(root: &Path) -> bool {
     use std::sync::atomic::{AtomicBool, Ordering};
 
     static WORKED: AtomicBool = AtomicBool::new(false);
-    if !crate::ai_confined::works(root) {
+    if !crate::ai_confined::works(root) || !holds_on_windows() {
         return false;
     }
     if WORKED.load(Ordering::Relaxed) {
