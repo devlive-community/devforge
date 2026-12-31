@@ -138,7 +138,7 @@ fn alike(a: &[u8], b: &[u8]) -> Option<f32> {
         right += b * b;
     }
     let length = (left as f64).sqrt() * (right as f64).sqrt();
-    (length > 0.0).then(|| (dot as f64 / length) as f32)
+    (length > 0.0).then_some((dot as f64 / length) as f32)
 }
 
 /// A file as it is on the disk now.
