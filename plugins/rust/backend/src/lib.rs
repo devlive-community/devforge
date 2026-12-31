@@ -2,6 +2,7 @@
 //! tests and debugs with Cargo (see [`run`]). All are the user's; rust-analyzer is added with
 //! rustup when it is missing and the user asks.
 
+pub mod libraries;
 pub mod package;
 mod releases;
 pub mod run;
@@ -118,11 +119,21 @@ fn told(outcome: Result<()>) {
     }
 }
 
+/// What tells of the libraries a project uses.
+const LIBRARIES: &str = "libraries";
+
+/// Cargo's own folder, with what it downloaded.
+fn cargo_home() -> Option<PathBuf> {
+    let own = variable("CARGO_HOME").map(PathBuf::from);
+    own.or_else(|| Some(programs::home(&variable)?.join(".cargo")))
+}
+
 /// Where rustup puts programs, and Homebrew.
 fn folders() -> Vec<PathBuf> {
-    let own = variable("CARGO_HOME").map(PathBuf::from);
-    let own = own.or_else(|| Some(programs::home(&variable)?.join(".cargo")));
-    let mut folders: Vec<PathBuf> = own.map(|own| own.join("bin")).into_iter().collect();
+    let mut folders: Vec<PathBuf> = cargo_home()
+        .map(|own| own.join("bin"))
+        .into_iter()
+        .collect();
     if !cfg!(windows) {
         folders.extend(["/opt/homebrew/bin".into(), "/usr/local/bin".into()]);
     }
@@ -440,6 +451,18 @@ impl Plugin for RustPlugin {
             (PROGRAM | TEST, "launch") => Self::start(host, implementation, parse(args)?, false),
             (PROGRAM | TEST, "debug") => Self::start(host, implementation, parse(args)?, true),
             (SETTINGS, "detect") => Ok(detect(&args)),
+            (LIBRARIES, "libraries") => {
+                let project = Path::new(args["project"].as_str().unwrap_or_default());
+                let rustc = Self::cargo(host, &sdk(host, project)).ok().map(|cargo| {
+                    cargo.with_file_name(format!("rustc{}", std::env::consts::EXE_SUFFIX))
+                });
+                let home = cargo_home();
+                Ok(libraries::libraries(
+                    project,
+                    home.as_deref(),
+                    rustc.as_deref(),
+                ))
+            }
             (SDK, "detect") => Ok(sdk::answer(KIND, &sdks::all(&variable), &sdks::describe)),
             (SDK, "requirements") => Ok(requirements(host, &args)),
             (SDK, "remoteOptions" | "listRemote" | "resolve") => releases::RUST
@@ -480,6 +503,9 @@ impl Plugin for RustPlugin {
     }
 
     fn event(&self, cx: &Cx, topic: &str, event: Value) {
+        if topic == SERVICE_NOTE && event["data"]["kind"] == KIND {
+            cx.libraries_changed(event["data"]["project"].as_str());
+        }
         let text = |key: &str| event.get(key).and_then(Value::as_str).unwrap_or_default();
         match topic {
             PROJECT_OPENED => self.opened(cx, text("window"), Path::new(text("project"))),

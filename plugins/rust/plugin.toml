@@ -32,6 +32,12 @@ files = ["Cargo.toml", "*.rs", "rust-toolchain", "rust-toolchain.toml"]
 [activation]
 on = ["workspaceContains:Cargo.toml", "workspaceContains:**/Cargo.toml"]
 
+# What the project uses that is not its own, for External Libraries in the project view.
+[[extensions."org.devlive.devforge.platform.projectLibraries"]]
+id = "libraries"
+impl = "libraries"
+patterns = ["Cargo.toml", "**/Cargo.toml"]
+
 # The user's own, or added with rustup from a notice.
 [[extensions."org.devlive.devforge.platform.languageServer"]]
 id = "rust-analyzer"

@@ -31,6 +31,13 @@ platform = ">=0.1.0, <2.0.0"
 scheme = "jdt"
 impl = "classfile"
 
+# What the project uses that is not its own, for External Libraries in the project view.
+[[extensions."org.devlive.devforge.platform.projectLibraries"]]
+id = "libraries"
+impl = "libraries"
+patterns = ["pom.xml", "build.gradle", "build.gradle.kts", "**/pom.xml", "**/build.gradle", "**/build.gradle.kts", "**/*.java"]
+schemes = ["jdt"]
+
 [[extensions."org.devlive.devforge.platform.languageServer"]]
 id = "jdtls"
 languageId = "java"

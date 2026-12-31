@@ -26,6 +26,12 @@ product = "Python"
 # Projects with one of these have to do with it; the others are not asked about.
 files = ["*.py", "*.pyw", "*.ipynb", "pyproject.toml", "requirements.txt", "setup.cfg", "Pipfile", ".python-version"]
 
+# What the project uses that is not its own, for External Libraries in the project view.
+[[extensions."org.devlive.devforge.platform.projectLibraries"]]
+id = "libraries"
+impl = "libraries"
+patterns = ["pyproject.toml", "requirements.txt", "setup.py", "**/*.py"]
+
 # Pyright: the user's own, else a downloaded one.
 [[extensions."org.devlive.devforge.platform.languageServer"]]
 id = "pyright"

@@ -7,6 +7,7 @@ pub mod builtin;
 pub mod check;
 pub mod debugging;
 pub mod lex;
+pub mod libraries;
 pub mod programs;
 pub mod read;
 pub mod run;
@@ -281,6 +282,10 @@ impl Plugin for RubyPlugin {
                 self.launch_server(cx, Path::new(project))
             }
             ("settings", "detect") => Ok(detect(&args)),
+            ("libraries", "libraries") => {
+                let project = Path::new(args["project"].as_str().unwrap_or_default());
+                Ok(libraries::libraries(project, &ruby(cx, project)?))
+            }
             ("sdk", "detect") => Ok(sdk::answer(KIND, &programs::all(), &programs::describe)),
             ("sdk", "remoteOptions" | "listRemote" | "resolve") => {
                 PACKAGES.answer(method, &args).unwrap_or(Ok(Value::Null))
@@ -346,6 +351,9 @@ impl Plugin for RubyPlugin {
     }
 
     fn event(&self, cx: &Cx, topic: &str, event: Value) {
+        if topic == SERVICE_NOTE && event["data"]["kind"] == KIND {
+            cx.libraries_changed(event["data"]["project"].as_str());
+        }
         if self.0.servers.event(cx, topic, &event, server::NAME) {
             return;
         }

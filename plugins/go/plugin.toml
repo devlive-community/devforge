@@ -32,6 +32,12 @@ files = ["go.mod", "go.work", "*.go", ".go-version"]
 [activation]
 on = ["workspaceContains:go.mod", "workspaceContains:**/go.mod"]
 
+# What the project uses that is not its own, for External Libraries in the project view.
+[[extensions."org.devlive.devforge.platform.projectLibraries"]]
+id = "libraries"
+impl = "libraries"
+patterns = ["go.mod", "**/go.mod"]
+
 # gopls, which the user has or has installed from a notice.
 [[extensions."org.devlive.devforge.platform.languageServer"]]
 id = "gopls"

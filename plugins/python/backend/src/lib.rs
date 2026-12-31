@@ -4,6 +4,7 @@
 //! (see [`tools`]).
 
 pub mod interpreter;
+pub mod libraries;
 mod releases;
 pub mod run;
 pub mod server;
@@ -98,6 +99,9 @@ fn text_setting(host: &Host, key: &str) -> String {
     let text = value.as_ref().and_then(Value::as_str);
     text.unwrap_or_default().trim().to_string()
 }
+
+/// What tells of the libraries a project uses.
+const LIBRARIES: &str = "libraries";
 
 /// The SDK the project at `project` uses, as the toolchains plugin says; null for none.
 fn sdk(host: &Host, project: &Path) -> Value {
@@ -347,6 +351,12 @@ impl Plugin for PythonPlugin {
                 self.launch_server(host, Path::new(project))
             }
             (SETTINGS, "detect") => Ok(detect(&args)),
+            (LIBRARIES, "libraries") => {
+                let project = Path::new(args["project"].as_str().unwrap_or_default());
+                let own = interpreter_of(host, project);
+                let python = interpreter::choose(project, project, &own, &finder(host))?;
+                Ok(libraries::libraries(&python))
+            }
             (SDK, "detect") => Ok(sdk::answer(KIND, &sdks::all(&variable), &sdks::describe)),
             (SDK, "requirements") => Ok(requirements(host, &args)),
             (SDK, "remoteOptions" | "listRemote" | "resolve") => releases::PYTHON
@@ -402,6 +412,9 @@ impl Plugin for PythonPlugin {
     }
 
     fn event(&self, cx: &Cx, topic: &str, event: Value) {
+        if topic == SERVICE_NOTE && event["data"]["kind"] == KIND {
+            cx.libraries_changed(event["data"]["project"].as_str());
+        }
         if topic == SERVICE_NOTE {
             let project = another_sdk(&event);
             if let Some(project) = project.filter(|p| self.lock().projects.contains(p)) {

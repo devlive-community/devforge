@@ -53,6 +53,12 @@ filenames = ["Rakefile", "Gemfile"]
 capabilities = ["completion", "definition", "hover"]
 triggers = [".", ":", "@"]
 
+# What the project uses that is not its own, for External Libraries in the project view.
+[[extensions."org.devlive.devforge.platform.projectLibraries"]]
+id = "libraries"
+impl = "libraries"
+patterns = ["Gemfile", "**/Gemfile"]
+
 # Ruby LSP or Solargraph, when the user has one.
 [[extensions."org.devlive.devforge.platform.languageServer"]]
 id = "ruby"

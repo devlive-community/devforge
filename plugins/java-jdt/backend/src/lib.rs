@@ -29,6 +29,7 @@
 
 pub mod classfile;
 pub mod launch;
+pub mod located;
 pub mod settings;
 
 use std::collections::BTreeSet;
@@ -53,6 +54,8 @@ pub const RESOURCE: &str = "jdtls";
 pub const TASK: &str = "prepare";
 /// The service lending the Java runtime it runs on.
 pub const RUNTIME: &str = "devforge:jvm-bridge/runtime@1.0.0";
+/// What tells of the JDK of a project and leads classes back to their archives.
+const LIBRARIES: &str = "libraries";
 /// The service of the JDKs on this machine, and which one a project was given.
 pub const TOOLCHAINS: &str = "devforge:toolchains/registry@1.0.0";
 /// How long reading them may take.
@@ -450,6 +453,19 @@ impl Plugin for JdtPlugin {
         if implementation == classfile::IMPLEMENTATION && method == "read" {
             return classfile::read(host.host(), &args);
         }
+        if implementation == LIBRARIES && method == "locate" {
+            let found = args["uri"].as_str().and_then(located::class);
+            return Ok(found.unwrap_or_default());
+        }
+        if implementation == LIBRARIES && method == "libraries" {
+            let root = Path::new(args["project"].as_str().unwrap_or_default());
+            let (jdks, chosen) = Self::jdks(host, root)?;
+            // The one of the project, else any: what is in the JDK is much the same.
+            let used = jdks.iter().find(|jdk| Some(&jdk.home) == chosen.as_ref());
+            let used = used.or_else(|| jdks.first());
+            let shown = used.map(|jdk| located::jdk(&jdk.home, &format!("JDK {}", jdk.version)));
+            return Ok(json!({ "libraries": shown.into_iter().collect::<Vec<_>>() }));
+        }
         if implementation != IMPLEMENTATION || method != launch::LAUNCH {
             return Err(Error::new("plugin.extension.unsupported")
                 .with("implementation", implementation)
@@ -473,6 +489,9 @@ impl Plugin for JdtPlugin {
     }
 
     fn event(&self, host: &Cx, topic: &str, event: Value) {
+        if topic == devforge_process_sdk::SERVICE_NOTE && event["data"]["kind"] == "jdk" {
+            host.libraries_changed(event["data"]["project"].as_str());
+        }
         if topic == devforge_process_sdk::TASK_RETRY && event["key"] == TASK {
             self.retry(host);
         } else if topic == WORKSPACE_CHANGED

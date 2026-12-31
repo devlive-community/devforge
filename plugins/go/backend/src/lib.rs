@@ -2,6 +2,7 @@
 //! and debugs the packages of a module (see [`run`]). gopls and Delve are the user's (see
 //! [`programs`]); one that is missing is installed with `go install` when the user asks.
 
+pub mod libraries;
 pub mod programs;
 mod releases;
 pub mod run;
@@ -170,6 +171,9 @@ fn another_sdk(event: &Value) -> Option<PathBuf> {
     let project = data["project"].as_str().filter(|_| data["kind"] == KIND)?;
     Some(project.into())
 }
+
+/// What tells of the libraries a project uses.
+const LIBRARIES: &str = "libraries";
 
 /// The `go` of a project, and its `GOROOT` where the environment names another's.
 struct Go {
@@ -441,6 +445,11 @@ impl Plugin for GoPlugin {
                 self.launch_server(host, Path::new(project))
             }
             (SETTINGS, "detect") => Ok(detect(&args)),
+            (LIBRARIES, "libraries") => {
+                let project = Path::new(args["project"].as_str().unwrap_or_default());
+                let go = Self::go(host, project)?;
+                Ok(libraries::libraries(project, &go.program))
+            }
             (SDK, "detect") => Ok(sdk::answer(
                 KIND,
                 &programs::sdks(&variable),
@@ -494,6 +503,9 @@ impl Plugin for GoPlugin {
     }
 
     fn event(&self, cx: &Cx, topic: &str, event: Value) {
+        if topic == SERVICE_NOTE && event["data"]["kind"] == KIND {
+            cx.libraries_changed(event["data"]["project"].as_str());
+        }
         let text = |key: &str| event.get(key).and_then(Value::as_str).unwrap_or_default();
         let about = |key: &str| {
             let id = text(key);

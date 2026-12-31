@@ -2,6 +2,7 @@
 //! beside the IDE:
 //!
 //! - [`chosen`] finds the programs their settings name, for the settings page too;
+//! - [`libraries`] tells what a project uses that is not its own;
 //! - [`programs`] finds the user's compilers and tools;
 //! - [`sdk`] tells the toolchains plugin about the SDKs of a language, and which a project uses;
 //! - [`line_adapter`] is the debug adapter of languages whose programs look into themselves;
@@ -13,6 +14,7 @@
 //! It knows no language and no plugin.
 
 pub mod chosen;
+pub mod libraries;
 pub mod line_adapter;
 pub mod lldb;
 /// The messages between the IDE and a debug adapter.
