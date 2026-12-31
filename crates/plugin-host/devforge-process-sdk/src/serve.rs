@@ -848,6 +848,26 @@ impl Host {
             .map_err(|e| Error::new("process.rpc.invalid-result").with("reason", e.to_string()))
     }
 
+    /// What the libraries of the project at `project` hold, as items of a tree: below the item
+    /// `parent`, or for none the item that holds them all, if the project has any. Packages that
+    /// only hold another share an item with it if `compact`.
+    pub fn libraries(
+        &self,
+        project: &std::path::Path,
+        parent: Option<&str>,
+        compact: bool,
+    ) -> Result<Vec<Value>> {
+        let asked = json!({ "project": project, "parent": parent, "compact": compact });
+        let answer = self.request("project/libraries", asked)?;
+        Ok(answer["items"].as_array().cloned().unwrap_or_default())
+    }
+
+    /// Says that what the plugin finds as libraries of `project` (of every one for none) is
+    /// another now, such as after the user chose another SDK.
+    pub fn libraries_changed(&self, project: Option<&str>) {
+        let _ = self.request("project/librariesChanged", json!({ "project": project }));
+    }
+
     /// The lines of the file at `path` (its text `text`) that some plugin's run configurations
     /// can run: `[{line, name, type, …}]`, lines counted from 0.
     pub fn run_places(

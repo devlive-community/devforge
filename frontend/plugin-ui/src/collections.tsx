@@ -225,6 +225,26 @@ function contextHandler(
   };
 }
 
+/** The text of a tree's item: its own, or one the plugin translates. */
+const labelOf = (host: ViewHost, item: Item, text: string): string => (typeof item.textKey === "string" ? host.text(item.textKey) : field(item, text));
+
+/** The most items asked for at once, and of one item of a tree. */
+const LEVEL = 500;
+const MOST = 10_000;
+
+/** What the item `key` of a tree holds. */
+async function everyItem(host: ViewHost, id: string, key: string, query: string): Promise<Item[]> {
+  const all: Item[] = [];
+  for (;;) {
+    const { items, total } = await host.page(id, key, query, all.length, LEVEL);
+    all.push(...items);
+    if (items.length === 0 || all.length >= Math.min(total, MOST)) return all;
+  }
+}
+
+/** Whether nothing can be done to the file `item` is, such as one in a library. */
+const isFixed = (item: Item): boolean => item.fixed === true;
+
 /** The name of the file or folder `item` is, if its icon says that it is one. */
 function fileOf(item: Item, icon: string): string | undefined {
   const { path } = item;
@@ -375,6 +395,7 @@ export function TreeView({
   // A new search starts collapsed with nothing cached.
   useEffect(() => {
     restored.current = null;
+    openedFirst.current.clear();
     setExpanded(new Set());
     setChildren(new Map());
   }, [query]);
@@ -388,8 +409,8 @@ export function TreeView({
     const open = [...expandedRef.current];
     void Promise.all(
       open.map((key) =>
-        host.page(id, key, query, 0, 500).then(
-          (page) => [key, page.items] as const,
+        everyItem(host, id, key, query).then(
+          (items) => [key, items] as const,
           () => null,
         ),
       ),
@@ -426,6 +447,29 @@ export function TreeView({
       const fetched = new Map(known);
       const opened: string[] = [];
       let level = items;
+      // One that is not among the project's own files: the host may know where it is.
+      let last: string | null = null;
+      if (!items.some((e) => field(e, reveal) !== "" && isWithin(target, field(e, reveal))) && !items.some((e) => field(e, reveal) === target)) {
+        const place = await host.place?.(target);
+        if (!place) return false;
+        for (const key of place.open) {
+          const entry = level.find((e) => keyOf(e) === key);
+          if (!entry) return false;
+          const kids = fetched.get(key) ?? (await everyItem(host, id, key, asked).catch(() => null));
+          if (!kids) return false;
+          fetched.set(key, kids);
+          opened.push(key);
+          last = key;
+          level = kids;
+        }
+        if (place.path === null) {
+          setChildren(fetched);
+          setExpanded((s) => new Set([...s, ...opened]));
+          setSelectKey(last);
+          return true;
+        }
+        target = place.path;
+      }
       for (;;) {
         const entry = level.find((e) => {
           const path = field(e, reveal);
@@ -442,7 +486,7 @@ export function TreeView({
         let kids = fetched.get(key);
         if (!kids) {
           try {
-            kids = (await host.page(id, key, asked, 0, 500)).items;
+            kids = await everyItem(host, id, key, asked);
           } catch {
             return false;
           }
@@ -470,8 +514,8 @@ export function TreeView({
         const { expanded: open, selected } = keptTree(kept);
         const loaded = await Promise.all(
           open.map((key) =>
-            host.page(id, key, "", 0, 500).then(
-              (page) => [key, page.items] as const,
+            everyItem(host, id, key, "").then(
+              (items) => [key, items] as const,
               () => null,
             ),
           ),
@@ -489,6 +533,27 @@ export function TreeView({
     };
   }, [ready, query, host, id]);
 
+  // Items that are open from the start, such as the project's folder; once, as the user may
+  // close them.
+  const openedFirst = useRef(new Set<string>());
+  // Those that were opened, or could not be: the tree shows then, so that no row moves.
+  const [shownOpen, setShownOpen] = useState<ReadonlySet<string>>(new Set());
+  useEffect(() => {
+    if (top.query !== query) return;
+    for (const entry of top.items) {
+      const key = keyOf(entry);
+      if (entry.open !== true || openedFirst.current.has(key)) continue;
+      openedFirst.current.add(key);
+      void everyItem(host, id, key, query).then(
+        (items) => {
+          setChildren((known) => new Map(known).set(key, items));
+          setExpanded((now) => new Set([...now, key]));
+        },
+        () => undefined,
+      ).finally(() => setShownOpen((now) => new Set([...now, key])));
+    }
+  }, [top.items, top.query, query, host, id, item.text]);
+
   // A search opens the folders its matches are in, once: what the user closes then stays
   // closed. After a moment, as each letter typed is a search of its own.
   const searched = useRef("");
@@ -500,7 +565,7 @@ export function TreeView({
     if (top.query !== query || searched.current === query) return undefined;
     let live = true;
     const timer = setTimeout(() => {
-      const load = async (key: string) => (await host.page(id, key, query, 0, 500)).items;
+      const load = (key: string) => everyItem(host, id, key, query);
       void openMatches(top.items, keyOf, load, () => live).then((opened) => {
         if (!live) return;
         searched.current = query;
@@ -514,6 +579,8 @@ export function TreeView({
     };
   }, [top.items, top.query, query, host, id, item.text]);
 
+  // Those whose children are asked for, once that takes a moment.
+  const [waiting, setWaiting] = useState<ReadonlySet<string>>(new Set());
   const toggle = async (entry: Item, open: boolean) => {
     const key = keyOf(entry);
     if (!open) {
@@ -521,11 +588,15 @@ export function TreeView({
       return;
     }
     if (!children.has(key)) {
+      const timer = setTimeout(() => setWaiting((s) => new Set(s).add(key)), 150);
       try {
-        const page = await host.page(id, key, query, 0, 500);
-        setChildren((m) => new Map(m).set(key, page.items));
+        const items = await everyItem(host, id, key, query);
+        setChildren((m) => new Map(m).set(key, items));
       } catch {
         return;
+      } finally {
+        clearTimeout(timer);
+        setWaiting((s) => (s.has(key) ? new Set([...s].filter((k) => k !== key)) : s));
       }
     }
     setExpanded((s) => new Set(s).add(key));
@@ -578,14 +649,19 @@ export function TreeView({
     selected: () => rows[nav.active]?.item ?? null,
     collapse: () => {
       // The selection goes to the folder of the first level it is in.
-      const row = rows.slice(0, nav.active + 1).reverse().find((one) => one.depth === 0);
-      setExpanded(new Set());
+      // The project's own folder stays open, as what is in it is that level.
+      const stays = (one: TreeRow) => one.item.open === true;
+      const row = rows.slice(0, nav.active + 1).reverse().find((one) => one.depth === 0 || (one.depth === 1 && top.items.some((entry) => entry.open === true && children.get(keyOf(entry))?.includes(one.item))));
+      setExpanded(new Set(rows.filter(stays).map((one) => one.key)));
       if (row) setSelectKey(row.key);
     },
     expand: () => {
       const row = rows[nav.active];
-      const load = async (key: string) => (await host.page(id, key, query, 0, 500)).items;
-      const [from, limit] = row?.item.hasChildren ? [[row.item], undefined] : [top.items, top.items.filter((one) => one.hasChildren).length];
+      const load = (key: string) => everyItem(host, id, key, query);
+      // The first level: what the project's folder holds.
+      const own = top.items.filter((one) => one.open === true);
+      const first = own.length > 0 ? own.flatMap((one) => children.get(keyOf(one)) ?? []) : top.items;
+      const [from, limit] = row?.item.hasChildren && row.item.open !== true ? [[row.item], undefined] : [first, first.filter((one) => one.hasChildren).length];
       void openMatches(from, keyOf, load, () => true, limit).then((opened) => {
         setChildren((known) => new Map([...known, ...opened]));
         setExpanded((now) => new Set([...now, ...opened.keys()]));
@@ -615,9 +691,9 @@ export function TreeView({
   const onSelectionKey = (event: KeyboardEvent): boolean => {
     const row = rows[nav.active];
     if (!row) return false;
-    const invoke = host.invokeAll ? pressed(keys, event, mac) : undefined;
+    const invoke = host.invokeAll && !isFixed(row.item) ? pressed(keys, event, mac) : undefined;
     if (invoke) {
-      if (!event.repeat) host.invokeAll?.(invoke.command, row.item, selectedItems());
+      if (!event.repeat) host.invokeAll?.(invoke.command, row.item, selectedItems().filter((one) => !isFixed(one)));
       return true;
     }
     if (!multiple) return false;
@@ -669,7 +745,7 @@ export function TreeView({
   );
 
   if (top.error && top.items.length === 0) return <Failure host={host} error={top.error} retry={top.reload} />;
-  if (top.loading && top.items.length === 0) return <Loading host={host} />;
+  if ((top.loading && top.items.length === 0) || top.items.some((entry) => entry.open === true && !shownOpen.has(keyOf(entry)))) return <Loading host={host} />;
   if (rows.length === 0) return <Empty className="flex-1" title={emptyText(host, empty)} />;
   return (
     <VirtualRows
@@ -723,15 +799,16 @@ export function TreeView({
               }
               setSelection(NOTHING);
               nav.setActive(index);
-              if (onSelect) host.invoke(onSelect.command, row.item);
+              // One without a path, such as the row that holds the libraries, is no file to show.
+              if (onSelect && !(reveal && field(row.item, reveal) === "")) host.invoke(onSelect.command, row.item);
             }}
             onDoubleClick={() => activate(index)}
-            onContextMenu={contextHandler(host, contextMenu, row.item, () => take(index))}
-            draggable={dragging || undefined}
+            onContextMenu={contextHandler(host, isFixed(row.item) ? (row.item.contextMenu as string | undefined) : contextMenu, row.item, () => take(index).filter((one) => isFixed(one) === isFixed(row.item)))}
+            draggable={(dragging && !isFixed(row.item) && row.item.pinned !== true) || undefined}
             onDragStart={(event) => {
               if (!dragging) return;
               // A row that is not one of those selected goes alone.
-              dragged.current = isSelected(index) ? selectedItems() : [row.item];
+              dragged.current = isSelected(index) ? selectedItems().filter((one) => !isFixed(one) && one.pinned !== true) : [row.item];
               event.dataTransfer.effectAllowed = "copyMove";
               const path = reveal ? field(row.item, reveal) : "";
               // Where it is, for what takes files; as text, its name says too little.
@@ -773,8 +850,12 @@ export function TreeView({
               {parent && (open ? <ChevronDown size={14} /> : <ChevronRight size={14} />)}
             </span>
             {item.icon && <ItemIcon name={field(row.item, item.icon)} file={fileOf(row.item, field(row.item, item.icon))} open={open} />}
-            <span className={cn("shrink-0 whitespace-nowrap", reveal && host.fileClass?.(field(row.item, reveal)))}>{field(row.item, item.text)}</span>
-            {item.description && <span className="shrink-0 text-xs whitespace-nowrap text-fg-muted">{field(row.item, item.description)}</span>}
+            <span className={cn("shrink-0 whitespace-nowrap", reveal && host.fileClass?.(field(row.item, reveal)))}>{labelOf(host, row.item, item.text)}</span>
+            {waiting.has(row.key) && <Spinner className="size-3 shrink-0" />}
+            {item.description && (
+              // In a tree of files it gets the room that is left: only names are scrolled to.
+              <span className={cn("text-xs whitespace-nowrap text-fg-muted", reveal ? "w-0 min-w-0 flex-1 truncate" : "shrink-0")}>{field(row.item, item.description)}</span>
+            )}
             {details && <span className="shrink-0 pl-1 text-xs whitespace-nowrap text-fg-muted">{details}</span>}
           </div>
         );

@@ -193,6 +193,11 @@ impl FileSystems {
         Ok(())
     }
 
+    /// What the files are read through.
+    pub fn vfs(&self) -> &Vfs {
+        &self.vfs
+    }
+
     /// The plugin serving `scheme`, if one does.
     pub fn owner(&self, scheme: &str) -> Option<PluginId> {
         lock(&self.defs)

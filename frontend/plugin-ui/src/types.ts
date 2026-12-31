@@ -64,6 +64,12 @@ export interface ViewHost {
   fileClass?(path: string): string;
   /** What a tree says after a file's name: its size in bytes and when it changed. Optional. */
   fileDetails?(size: number | null, modified: number | null): string;
+  /**
+   * Where the file at `path` is in a tree of files when it is not among its first items (one of
+   * a library): the ids of the items to open, and the path its own item has below them; the last
+   * of those opened is its place when that is null. Null when the tree does not have it. Optional.
+   */
+  place?(path: string): Promise<{ open: string[]; path: string | null } | null>;
   /** Calls `listener` whenever those marks change; returns a stop. Optional. */
   onFileMarks?(listener: () => void): () => void;
   /**

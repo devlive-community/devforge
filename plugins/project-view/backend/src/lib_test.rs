@@ -1,5 +1,6 @@
 use std::fs;
 use std::io::{Cursor, Write};
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use devforge_process_sdk::{RpcMessage, read_frame, serve_on, write_frame};
@@ -38,11 +39,11 @@ fn serve(requests: &[RpcMessage]) -> Vec<Value> {
     out
 }
 
-fn page(id: i64, caller: Value, provider: &str) -> RpcMessage {
+fn page(id: i64, caller: Value, provider: &str, parent: Option<&Path>) -> RpcMessage {
     RpcMessage::request(
         id,
         "plugin/viewPage",
-        json!({ "caller": caller, "provider": provider, "request": { "query": "" } }),
+        json!({ "caller": caller, "provider": provider, "request": { "query": "", "parent": parent } }),
     )
 }
 
@@ -55,9 +56,10 @@ fn lists_the_project_of_the_calling_window() {
     let project = json!({ "window": "w1", "project": temp.path() });
 
     let answers = serve(&[
-        page(1, project.clone(), "files"),
-        page(2, json!({ "window": "welcome" }), "files"),
-        page(3, project, "other"),
+        page(1, project.clone(), "files", None),
+        page(2, json!({ "window": "welcome" }), "files", None),
+        page(3, project.clone(), "other", None),
+        page(4, project, "files", Some(temp.path())),
     ]);
     let result = |id: i64| {
         answers
@@ -67,7 +69,12 @@ fn lists_the_project_of_the_calling_window() {
             .clone()
     };
 
-    let listed = result(1)["result"].clone();
+    // The project's folder, which is open; its files are in it.
+    let top = result(1)["result"].clone();
+    assert_eq!(top["total"], 1);
+    assert_eq!(top["items"][0]["path"], json!(temp.path()));
+    assert_eq!(top["items"][0]["open"], true);
+    let listed = result(4)["result"].clone();
     assert_eq!(listed["total"], 2);
     assert_eq!(listed["items"][0]["name"], "src");
     assert_eq!(listed["items"][0]["hasChildren"], true);

@@ -85,7 +85,9 @@ export function FileTreeTitle({ window }: { window: string }) {
 
   const create = (event: MouseEvent<HTMLElement>, group: string) => {
     const view = boot().view;
-    const item = fileTree()?.selected() ?? (view.kind === "project" ? { path: view.project.path, kind: "dir" } : null);
+    const selected = fileTree()?.selected();
+    // Nothing is made in libraries: there it goes to the project's folder.
+    const item = selected && selected.fixed !== true ? selected : (view.kind === "project" ? { path: view.project.path, kind: "dir" } : null);
     if (!item) return;
     void openContextMenu(group, below(event), { context: { "item.path": item.path, "item.kind": item.kind, "item.several": false }, args: { item, items: [item] } }, false, null, {
       label: t("workbench.fileTree.findKind"),

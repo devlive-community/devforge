@@ -55,7 +55,7 @@ test("options change what the tree shows at once, and stay", async () => {
     await option(page, "Show File Details");
     await tree(page).getByText(/^4 byte, /).waitFor();
     await option(page, "Folders First");
-    await page.waitForFunction(() => document.querySelector('[role="treeitem"]')?.textContent?.startsWith(".gitignore"));
+    await page.waitForFunction(() => document.querySelector('[role="treeitem"][aria-level="2"]')?.textContent?.startsWith(".gitignore"));
     await title(page, "Options").click();
     assert.equal(await page.getByRole("menuitemcheckbox", { name: "Show File Details" }).getAttribute("aria-checked"), "true");
     await page.getByRole("menuitem", { name: "Sort By" }).hover();

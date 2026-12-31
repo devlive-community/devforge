@@ -41,6 +41,7 @@ use crate::declared_indexes::DeclaredIndexes;
 use crate::documents::Documents;
 use crate::executions::Executions;
 use crate::indexing::Indexing;
+use crate::libraries::Libraries;
 use crate::plugin_network::PluginNetwork;
 use crate::plugin_notices::Notices;
 use crate::plugins::Plugins;
@@ -76,6 +77,7 @@ pub struct BackendEvents {
     notices: Option<Arc<Notices>>,
     /// For plugins reading project models (see `workspace.rs`).
     workspaces: Option<Arc<Workspaces>>,
+    libraries: Option<Arc<Libraries>>,
     /// For plugins reading and writing their settings (see `settings.rs`).
     settings: Option<Arc<SettingsService>>,
     /// For plugins running configurations of their own types (see `executions.rs`).
@@ -109,6 +111,7 @@ impl BackendEvents {
             secrets: None,
             notices: None,
             workspaces: None,
+            libraries: None,
             settings: None,
             executions: None,
             search: None,
@@ -175,6 +178,13 @@ impl BackendEvents {
     #[must_use]
     pub fn with_workspaces(mut self, workspaces: Arc<Workspaces>) -> Self {
         self.workspaces = Some(workspaces);
+        self
+    }
+
+    /// Lets plugins list what a project's libraries hold with `project/libraries`.
+    #[must_use]
+    pub fn with_libraries(mut self, libraries: Arc<Libraries>) -> Self {
+        self.libraries = Some(libraries);
         self
     }
 
@@ -598,6 +608,14 @@ impl HostHandler for BackendEvents {
                 .map(|(path, _)| root.join(path))
                 .collect();
             return Ok(serde_json::json!({ "paths": paths }));
+        }
+        if method == "project/libraries" {
+            let libraries = self.libraries.as_ref().ok_or_else(not_found)?;
+            return libraries.plugin_request(params);
+        }
+        if method == "project/librariesChanged" {
+            let libraries = self.libraries.as_ref().ok_or_else(not_found)?;
+            return libraries.plugin_changed(params);
         }
         if method == "project/leftOut" {
             #[derive(Deserialize)]

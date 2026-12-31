@@ -530,7 +530,7 @@ struct Answer {
 
 /// Whether the project at `root` has a file matching one of `globs`: one naming a file is
 /// checked directly, the others by a bounded walk.
-fn has_match(root: &Path, globs: &[String]) -> bool {
+pub(crate) fn has_match(root: &Path, globs: &[String]) -> bool {
     let (plain, wild): (Vec<&String>, Vec<&String>) =
         globs.iter().partition(|glob| !glob.contains(['*', '?']));
     if plain.iter().any(|glob| root.join(glob).is_file()) {

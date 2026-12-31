@@ -9,7 +9,7 @@
 mod files;
 mod watch;
 
-pub use files::{HIDDEN, Options, SortBy, list};
+pub use files::{HIDDEN, Options, SortBy, list, project_item};
 pub use watch::Watches;
 
 use devforge_base::{Error, Result};
@@ -23,6 +23,10 @@ use serde_json::Value;
 
 /// The provider name the plugin's view uses.
 pub const FILES: &str = "files";
+/// How the ids of the items in libraries start.
+const LIBRARIES: &str = "libraries";
+/// Told when a project has other libraries.
+const LIBRARIES_CHANGED: &str = "platform.libraries.changed";
 
 /// The project view plugin as the IDE runs it.
 #[derive(Debug, Default)]
@@ -81,6 +85,10 @@ impl Plugin for ProjectViewPlugin {
             let _ = host.view_changed(FILES);
             return;
         }
+        if topic == LIBRARIES_CHANGED {
+            let _ = host.view_changed(FILES);
+            return;
+        }
         if topic == "platform.window.closed"
             && let Ok(event) = serde_json::from_value::<WindowEvent>(event)
         {
@@ -103,13 +111,40 @@ impl Plugin for ProjectViewPlugin {
             .clone()
             .ok_or_else(|| Error::new("files.no-project").with("window", caller.window.as_str()))?;
         self.watches(host).watch(&caller.window, &root);
+        let options = self.options(host);
+        // The project's libraries: the core knows them.
+        if let Some(parent) = request.parent.as_deref()
+            && parent.starts_with(LIBRARIES)
+        {
+            let items = host.libraries(&root, Some(parent), options.compact)?;
+            return Ok(serde_json::json!({ "total": items.len(), "items": items }));
+        }
+        let searched = !request.query.trim().is_empty();
+        // The project's folder, open, and the libraries beside it; a search is of its files.
+        if request.parent.is_none() && !searched {
+            let mut items = vec![files::project_item(&root)];
+            if options.libraries {
+                let libraries = host.libraries(&root, None, options.compact);
+                items.extend(libraries.unwrap_or_default().into_iter().map(|mut item| {
+                    item["textKey"] = "project.libraries".into();
+                    item
+                }));
+            }
+            let total = items.len();
+            let items: Vec<Value> = items
+                .into_iter()
+                .skip(request.offset)
+                .take(request.limit)
+                .collect();
+            return Ok(serde_json::json!({ "total": total, "items": items }));
+        }
         let page = list(
             &root,
             request.parent.as_deref(),
             &request.query,
             request.offset,
             request.limit,
-            &self.options(host),
+            &options,
             // Shown when the IDE cannot say.
             &|folders| host.left_out(&root, folders).unwrap_or_default(),
         )?;

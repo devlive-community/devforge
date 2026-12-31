@@ -68,6 +68,7 @@ use crate::key_schemes::{KEYMAP_POINT, KeySchemes, SchemeDef, SchemeInfo};
 use crate::language_servers::{LANGUAGE_SERVER_POINT, LanguageServers, server_def};
 use crate::language_services::{SERVICE_POINT, service_def};
 use crate::languages::{LANGUAGE_POINT, Languages, language_def};
+use crate::libraries::{Libraries, PROJECT_LIBRARIES_POINT, libraries_def};
 use crate::markers::{MARKER_POINT, Markers, marker_def};
 use crate::new_projects::{NewProjects, PROJECT_GENERATOR_POINT, generator_def};
 use crate::plugin_files::PluginFiles;
@@ -304,6 +305,7 @@ pub struct Plugins {
     shell: OnceLock<Arc<dyn Shell>>,
     /// Where plugins' language servers go.
     language_servers: OnceLock<Arc<LanguageServers>>,
+    libraries: OnceLock<Arc<Libraries>>,
     /// Where plugins with the `ai = ["complete"]` permission fill in code.
     ai_edits: OnceLock<Arc<crate::ai_edit::Edits>>,
     ai_meaning: OnceLock<Arc<crate::ai_meaning::Meaning>>,
@@ -445,6 +447,7 @@ impl Plugins {
             user: OnceLock::new(),
             shell: OnceLock::new(),
             language_servers: OnceLock::new(),
+            libraries: OnceLock::new(),
             ai_edits: OnceLock::new(),
             ai_meaning: OnceLock::new(),
             ai_agents: OnceLock::new(),
@@ -560,6 +563,11 @@ impl Plugins {
     /// Where plugins' language servers go; set once.
     pub fn set_language_servers(&self, servers: Arc<LanguageServers>) {
         let _ = self.language_servers.set(servers);
+    }
+
+    /// Where what plugins say of projects' libraries goes; set once.
+    pub fn set_libraries(&self, libraries: Arc<Libraries>) {
+        let _ = self.libraries.set(libraries);
     }
 
     /// Where plugins' debug adapters go; set once.
@@ -1325,6 +1333,11 @@ impl Plugins {
         for payload in extensions(manifest, PROJECT_IMPORTER_POINT) {
             self.targets.workspaces.add(importer_def(&id, payload)?);
         }
+        if let Some(libraries) = self.libraries.get() {
+            for payload in extensions(manifest, PROJECT_LIBRARIES_POINT) {
+                libraries.add(libraries_def(&id, payload)?);
+            }
+        }
         if let Some(servers) = self.language_servers.get() {
             for payload in extensions(manifest, LANGUAGE_SERVER_POINT) {
                 servers.add(server_def(manifest, &record.location, payload)?);
@@ -1516,6 +1529,9 @@ impl Plugins {
             servers.remove_plugin(plugin);
         }
         self.targets.workspaces.remove_plugin(plugin);
+        if let Some(libraries) = self.libraries.get() {
+            libraries.remove_plugin(plugin);
+        }
         self.targets.run_types.remove_plugin(plugin);
         if let Some(adapters) = self.debug_adapters.get() {
             adapters.remove_plugin(plugin);

@@ -37,6 +37,13 @@ title = "settings.showExcluded"
 description = "settings.showExcluded.hint"
 
 [[settings.properties]]
+key = "showLibraries"
+type = "boolean"
+default = true
+title = "settings.showLibraries"
+description = "settings.showLibraries.hint"
+
+[[settings.properties]]
 key = "fileDetails"
 type = "boolean"
 default = false

@@ -81,6 +81,7 @@ export function PluginView({ window }: { window: string }) {
       },
       fileDetails: (size, modified) =>
         [size === null ? "" : sizeText(size), modified === null ? "" : new Intl.DateTimeFormat(i18n.language, { dateStyle: "short", timeStyle: "short" }).format(modified)].filter(Boolean).join(", "),
+      place: (path) => call<{ open: string[]; path: string | null } | null>("libraries/find", { path }).catch(() => null),
       fileClass: (path) => decorationClass(currentDecoration(path)),
       onFileMarks: (listener) => useDecorations.subscribe((state, previous) => {
         if (state.index !== previous.index) listener();

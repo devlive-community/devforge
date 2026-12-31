@@ -1303,7 +1303,7 @@ fn icon_of(id: &str) -> Option<&'static str> {
 
 /// The platform's menus: `(id, text key, popup, placement)` for groups, then the actions.
 fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
-    let groups: [(&str, Option<&str>, bool, &str); 60] = [
+    let groups: [(&str, Option<&str>, bool, &str); 61] = [
         ("MainMenu.File", Some("menu.file"), true, "MainMenu"),
         ("MainMenu.Edit", Some("menu.edit"), true, "MainMenu"),
         (
@@ -1450,6 +1450,13 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
         ),
         ("ProjectView.Popup.Path", None, false, PROJECT_VIEW_POPUP),
         ("ProjectView.Popup.Run", None, false, PROJECT_VIEW_POPUP),
+        // What is in the libraries of the project can only be looked at.
+        (
+            "ProjectView.Library.Path",
+            None,
+            false,
+            crate::libraries::MENU,
+        ),
         ("ProjectView.Popup.Vcs", None, false, PROJECT_VIEW_POPUP),
     ];
     for (id, text, popup, placement) in groups {
@@ -1496,7 +1503,10 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
         )
         .when("window.kind == 'project' && item.kind != 'dir'")
         .in_group("EditorTab.Popup.Path@first")
-        .also_in(&["ProjectView.Popup.Path@first"]),
+        .also_in(&[
+            "ProjectView.Popup.Path@first",
+            "ProjectView.Library.Path@first",
+        ]),
         command(
             "platform.compareWithFile",
             "action.compareWithFile",
@@ -2341,7 +2351,7 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
         .when("window.kind == 'project' && item.path")
         .in_group("ProjectView.Popup.New.Own@last"),
         command("platform.cutFile", "action.cut", "platform.files.cut")
-            .when("window.kind == 'project' && item.path")
+            .when("window.kind == 'project' && item.path && !item.pinned")
             .in_group("ProjectView.Popup.Edit"),
         command("platform.copyFile", "action.copy", "platform.files.copy")
             .when("window.kind == 'project' && item.path")
@@ -2354,18 +2364,18 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
             "action.renameFile",
             "platform.files.rename",
         )
-        .when("window.kind == 'project' && item.path && !item.several")
+        .when("window.kind == 'project' && item.path && !item.several && !item.pinned")
         .in_group("ProjectView.Popup.Edit"),
         command(
             "platform.deleteFile",
             "action.deleteFile",
             "platform.files.delete",
         )
-        .when("window.kind == 'project' && item.path")
+        .when("window.kind == 'project' && item.path && !item.pinned")
         .in_group("ProjectView.Popup.Edit"),
         // Through the file's language when it can (a Java class to another package).
         command("platform.moveFile", "action.move", "platform.files.move")
-            .when("window.kind == 'project' && item.path && !item.several")
+            .when("window.kind == 'project' && item.path && !item.several && !item.pinned")
             .in_group("ProjectView.Popup.Refactor"),
         command(
             "platform.revealFile",
@@ -2400,7 +2410,7 @@ fn platform_menus(menus: &MenuRegistry, platform: &PluginId) -> Result<()> {
         .keys("CmdOrCtrl+Shift+C")
         .when("window.kind == 'project'")
         .in_group("EditorTab.Popup.Path")
-        .also_in(&["ProjectView.Popup.Path"]),
+        .also_in(&["ProjectView.Popup.Path", "ProjectView.Library.Path"]),
         command(
             "platform.macroRecord",
             "action.macroRecord",

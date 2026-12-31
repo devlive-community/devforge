@@ -115,6 +115,7 @@ mod keymaps;
 mod language_servers;
 mod language_services;
 mod languages;
+mod libraries;
 mod licensing;
 mod macros;
 mod markers;

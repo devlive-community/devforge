@@ -39,6 +39,8 @@ pub struct Options {
     pub details: bool,
     /// Packages that only hold another package in one row with it.
     pub compact: bool,
+    /// The libraries it uses, after its files.
+    pub libraries: bool,
     pub sort: SortBy,
     pub folders_first: bool,
 }
@@ -49,6 +51,7 @@ impl Default for Options {
             excluded: true,
             details: false,
             compact: true,
+            libraries: true,
             sort: SortBy::Name,
             folders_first: true,
         }
@@ -64,6 +67,7 @@ impl Options {
             excluded: on(SHOW_EXCLUDED, usual.excluded),
             details: on(FILE_DETAILS, usual.details),
             compact: on(COMPACT_PACKAGES, usual.compact),
+            libraries: on(SHOW_LIBRARIES, usual.libraries),
             folders_first: on(FOLDERS_FIRST, usual.folders_first),
             sort: match values.get(SORT_BY).and_then(Value::as_str) {
                 Some("type") => SortBy::Type,
@@ -75,6 +79,7 @@ impl Options {
 }
 
 const SHOW_EXCLUDED: &str = "project-view.showExcluded";
+const SHOW_LIBRARIES: &str = "project-view.showLibraries";
 const FILE_DETAILS: &str = "project-view.fileDetails";
 const COMPACT_PACKAGES: &str = "project-view.compactPackages";
 const FOLDERS_FIRST: &str = "project-view.foldersFirst";
@@ -265,6 +270,30 @@ fn file_icon(name: &str) -> &'static str {
         Some("png" | "jpg" | "jpeg" | "gif" | "svg" | "webp") => "file-image",
         _ => "file",
     }
+}
+
+/// The folder of the project itself, which holds the others; it stays where it is.
+pub fn project_item(root: &Path) -> Value {
+    let name = root.file_name().map(|name| name.to_string_lossy());
+    let place = root.display().to_string();
+    let home = std::env::home_dir().filter(|home| home.parent().is_some());
+    let below = home.and_then(|home| root.strip_prefix(home).ok().map(Path::to_path_buf));
+    let shown = match below {
+        Some(below) => format!("~{}{}", std::path::MAIN_SEPARATOR, below.display()),
+        None => place.clone(),
+    };
+    json!({
+        "id": place,
+        "name": name.unwrap_or_else(|| place.as_str().into()),
+        "from": shown,
+        "path": place,
+        "kind": "dir",
+        "icon": "folder",
+        "hasChildren": true,
+        "droppable": true,
+        "open": true,
+        "pinned": true,
+    })
 }
 
 /// One page of the folder `parent` (the project root if `None`) of the project at `root`.

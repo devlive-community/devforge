@@ -11,7 +11,7 @@ placeholder = "project.search"
 type = "tree"
 id = "files"
 source = { provider = "files" }
-item = { text = "name", icon = "icon", size = "size", modified = "modified" }
+item = { text = "name", description = "from", icon = "icon", size = "size", modified = "modified" }
 onSelect = { command = "platform.editor.preview" }
 onActivate = { command = "platform.editor.open" }
 # A right click: what plugins (and the platform) offer for files and folders.
@@ -24,6 +24,7 @@ reveal = "path"
 create = "ProjectView.Popup.New"
 options = [
   "project-view.showExcluded",
+  "project-view.showLibraries",
   "project-view.fileDetails",
   "project-view.compactPackages",
   "project-view.foldersFirst",

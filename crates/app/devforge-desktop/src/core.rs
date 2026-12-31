@@ -43,6 +43,7 @@ use crate::i18n::Translations;
 use crate::indexing::Indexing;
 use crate::language_servers::LanguageServers;
 use crate::languages::Languages;
+use crate::libraries::Libraries;
 use crate::licensing::Licensing;
 use crate::markers::Markers;
 use crate::marketplace::Marketplace;
@@ -173,6 +174,7 @@ pub struct Core {
     macros: Arc<crate::macros::Macros>,
     find_history: Arc<crate::find_history::FindHistory>,
     workspaces: Arc<Workspaces>,
+    libraries: Arc<Libraries>,
     themes: Arc<Themes>,
     icon_themes: Arc<crate::icon_themes::IconThemes>,
     tasks: Arc<Tasks>,
@@ -701,8 +703,33 @@ impl Core {
                 )
         });
         documents.on_files_deleting(move |paths| file_operations.deleting(paths));
+        let libraries = Arc::new(Libraries::new(
+            Arc::clone(&workspaces),
+            Arc::clone(&file_systems),
+        ));
+        let reach = Arc::downgrade(&plugins);
+        libraries.set_caller(move |plugin, implementation, method, args| {
+            reach
+                .upgrade()
+                .ok_or_else(|| devforge_base::Error::new("plugin.not-running"))?
+                .call_code(plugin, implementation, method, args)
+        });
+        plugins.set_libraries(Arc::clone(&libraries));
         let told = Arc::downgrade(&plugins);
+        libraries.on_changed(move |root| {
+            if let Some(plugins) = told.upgrade() {
+                plugins.broadcast(
+                    crate::libraries::CHANGED_EVENT,
+                    &serde_json::json!({ "project": root }),
+                );
+            }
+        });
+        let told = Arc::downgrade(&plugins);
+        let outdated = Arc::downgrade(&libraries);
         workspaces.on_changed(move |root, diff| {
+            if let Some(libraries) = outdated.upgrade() {
+                libraries.changed(Some(root));
+            }
             if let Some(plugins) = told.upgrade() {
                 plugins.broadcast(
                     workspace::CHANGED_EVENT,
@@ -1027,6 +1054,7 @@ impl Core {
             .with_secrets(Arc::clone(&secrets))
             .with_notices(Arc::clone(&notices))
             .with_workspaces(Arc::clone(&workspaces))
+            .with_libraries(Arc::clone(&libraries))
             .with_indexes(Arc::clone(&declared_indexes), Arc::clone(&indexing))
             .with_settings(Arc::clone(&settings))
             .with_executions(Arc::clone(&executions))
@@ -1512,6 +1540,7 @@ impl Core {
             macros,
             find_history,
             workspaces,
+            libraries,
             themes,
             icon_themes,
             tasks,
@@ -1815,6 +1844,8 @@ impl Core {
         self.macros.serve(&mut router)?;
         self.find_history.serve(&mut router)?;
         self.workspaces
+            .serve(window, self.projects.shell(), &mut router)?;
+        self.libraries
             .serve(window, self.projects.shell(), &mut router)?;
         self.themes.serve(&mut router)?;
         self.icon_themes.serve(&mut router)?;
