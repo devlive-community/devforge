@@ -4,6 +4,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import type { Page } from "playwright-core";
+
 import { open, openFile } from "./app.ts";
 
 const RULES = "root = true\n\n[*]\nindent_style = space\nindent_size = 2\ninsert_final_newline = true\ntrim_trailing_whitespace = true\n\n[*.txt]\nindent_style = tab\nend_of_line = crlf\n";
@@ -16,6 +18,19 @@ function reader(project: string) {
   };
 }
 
+/** Indents the empty line of the cursor, once the editor was told that this is done with `by`. */
+async function indent(page: Page, by: string): Promise<void> {
+  const line = page.locator(".cm-activeLine:visible").first();
+  for (let left = 40; ; left -= 1) {
+    await page.keyboard.press("Tab");
+    const now = await line.textContent();
+    if (now === by) return;
+    assert.ok(left > 0, `indented by ${JSON.stringify(now)}`);
+    await page.keyboard.press("Shift+Tab");
+    await page.waitForTimeout(200);
+  }
+}
+
 test("files are written as the .editorconfig of their project says", async () => {
   const app = await open({ ".editorconfig": RULES, "a.json": "{}", "b.txt": "one\ntwo" });
   const { page } = app;
@@ -23,10 +38,9 @@ test("files are written as the .editorconfig of their project says", async () =>
   try {
     // A tab in one, two spaces in the other; spaces at the ends of lines go, a line end comes.
     await openFile(page, "b.txt");
-    await page.waitForTimeout(500);
     await page.keyboard.press("ControlOrMeta+End");
     await page.keyboard.press("Enter");
-    await page.keyboard.press("Tab");
+    await indent(page, "\t");
     await page.keyboard.type("three  ");
     await page.keyboard.press("ControlOrMeta+s");
     await until("b.txt", "one\r\ntwo\r\n\tthree\r\n");
@@ -37,11 +51,10 @@ test("files are written as the .editorconfig of their project says", async () =>
     await until("b.txt", "one\r\ntwo\r\n\tthree!\r\n");
 
     await openFile(page, "a.json");
-    await page.waitForTimeout(500);
     await page.keyboard.press("ControlOrMeta+a");
     await page.keyboard.type("1");
     await page.keyboard.press("Enter");
-    await page.keyboard.press("Tab");
+    await indent(page, "  ");
     await page.keyboard.type("2");
     await page.keyboard.press("ControlOrMeta+s");
     await until("a.json", "1\n  2\n");
@@ -54,11 +67,10 @@ test("files are written as the .editorconfig of their project says", async () =>
     await page.keyboard.press("ControlOrMeta+s");
     await page.getByLabel("Modified").waitFor({ state: "detached" });
     await openFile(page, "a.json");
-    await page.waitForTimeout(500);
     await page.keyboard.press("ControlOrMeta+a");
     await page.keyboard.type("1");
     await page.keyboard.press("Enter");
-    await page.keyboard.press("Tab");
+    await indent(page, " ".repeat(6));
     await page.keyboard.type("2");
     await page.keyboard.press("ControlOrMeta+s");
     await until("a.json", "1\n      2");
