@@ -249,11 +249,25 @@ id = "trace"
 pattern = '^\s*at (?<link>(?<file>[^\s:]+\.toy):(?<line>\d+))'
 ```
 
+## 外部库
+
+项目视图中的**外部库**列出项目用到的外部内容。从中打开的文件，以及跳转到声明时打开的库文件，都能在这里定位。带代码的插件负责说明它们的位置：
+
+```toml
+[[extensions."org.devlive.devforge.platform.projectLibraries"]]
+id = "libraries"
+impl = "libraries"
+patterns = ["toy.lock", "**/toy.lock"]
+```
+
+代码响应 `libraries` 方法，返回文件夹或压缩包。`devforge_native::libraries::answer` 用 SDK 自带的库和各个依赖生成返回值；结果变化时（例如用户换了 SDK）调用 `Host::libraries_changed`。
+
 ## 一种语言应该具备的功能
 
 - 每个测试和程序旁边都有运行标记，编辑器和项目视图的右键菜单中都有**运行**。
 - 可以运行单个测试、整个文件的测试和整个文件夹的测试。
 - 有测试结果树，并显示失败原因。
+- 使用代码时：SDK 和依赖显示在**外部库**中。
 - 使用代码时：启动前检查 SDK；有调试适配器时支持调试。
 
 `plugins/samples/language-demo` 是只用清单实现的语言，`plugins/samples/language-process` 是带代码的小示例，`ruby` 插件包含补全和调试在内的全部功能。[扩展点参考](../extension-points/)列出了全部字段。

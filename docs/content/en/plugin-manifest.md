@@ -158,6 +158,7 @@ The menus for `groups`:
 | `Editor.Popup`, with `.Ai`, `.Clipboard`, `.Code`, `.Navigate`, `.Refactor`, `.Run`, `.Vcs` | the context menu of the editor |
 | `EditorTab.Popup`, with `.Close`, `.Path`, `.Split` | the context menu of a tab |
 | `ProjectView.Popup`, with `.Edit`, `.New`, `.New.Languages`, `.New.Files`, `.Path`, `.Refactor`, `.Run`, `.Vcs` | the context menu of the project view |
+| `ProjectView.Library`, with `.Path` | the context menu of files in **External Libraries**, which can only be read |
 
 ## Services
 

@@ -124,6 +124,20 @@ actions = ["build", "clean"]`,
     },
     methods: [{ name: "import", given: "{project}", answers: "{modules, libraries, sdk?}", does: ["The project as the model has it. When more is found out later, ask for `workspace/reimport`.", "以模型的形式返回项目。之后得到更多信息时，调用 `workspace/reimport`。"] }],
   },
+  projectLibraries: {
+    does: ["Tells what a project uses that is not its own, for **External Libraries** in the project view: the SDK and the dependencies of a language. Dependencies a `projectImporter` answers are there already.", "说明项目用到的、不属于项目自身的内容，显示在项目视图的**外部库**中：语言的 SDK 和依赖。`projectImporter` 已返回的依赖会自动显示，不必重复。"],
+    sources: [desktop("libraries", "LibrariesPayload")],
+    fields: {
+      id,
+      impl,
+      patterns: ["Only projects with such a file are asked for, as globs from the project folder: `[\"go.mod\", \"**/go.mod\"]`.", "只询问包含这些文件的项目，写相对项目文件夹的通配符，如 `[\"go.mod\", \"**/go.mod\"]`。"],
+      schemes: ["Schemes of files only the plugin can lead back to their library, such as those a language server makes up. `locate` is asked for them.", "只有插件才知道属于哪个库的文件的协议，例如语言服务自定义的地址。遇到时会调用 `locate`。"],
+    },
+    methods: [
+      { name: "libraries", given: "{project}", answers: "{libraries: [{name, classes, sources?, sdk?}]}", does: ["`classes` and `sources` are folders or archives: `/x` or `jar:///x/a.jar!/`. The classes are shown, or the sources when the classes cannot be listed. `sdk: true` puts it before the others. When the answer becomes another, call `project/librariesChanged`.", "`classes` 和 `sources` 是文件夹或压缩包，如 `/x` 或 `jar:///x/a.jar!/`。显示 `classes`；无法列出时显示 `sources`。`sdk: true` 会排在最前。结果变化后调用 `project/librariesChanged`。"] },
+      { name: "locate", given: "{path, uri}", answers: "{archive, entry}", does: ["For `schemes`: the file name of the archive and the class in it, `{archive: \"a.jar\", entry: \"org/x/A.class\"}`.", "用于 `schemes`：返回压缩包的文件名和其中的类，如 `{archive: \"a.jar\", entry: \"org/x/A.class\"}`。"] },
+    ],
+  },
   fileIndex: {
     does: ["An index over a project’s files that the platform builds by a rule, without code. The plugin reads it with `index/get` and `index/keys`.", "由平台按规则为项目文件建立的索引，不需要代码。插件用 `index/get` 和 `index/keys` 读取。"],
     sources: [desktop("declared_indexes", "IndexPayload"), desktop("declared_indexes", "ExtractorPayload", { under: "key." })],

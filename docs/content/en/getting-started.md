@@ -24,7 +24,7 @@ Run `pnpm desktop:build` to build a desktop package for your machine. Builds fro
 ## Open a project
 
 1. Select Open on the welcome screen and choose an existing directory. DevForge opens a separate window for that project.
-2. Browse files in the project view. Resize panels with the splitters or open the terminal to run project commands.
+2. Browse files in the project view. **External Libraries** below the project’s folder holds the SDK and the dependencies; **Select Opened File** in the title bar finds an opened library file there. Resize panels with the splitters or open the terminal to run project commands.
 3. For Java, select the Java Development Pack during first-run setup or manage it later in the Plugins settings.
 4. Detect a JDK or download the version your project needs from Toolchains settings, then check the build import.
 

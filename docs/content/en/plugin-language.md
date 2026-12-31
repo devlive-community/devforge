@@ -249,11 +249,25 @@ id = "trace"
 pattern = '^\s*at (?<link>(?<file>[^\s:]+\.toy):(?<line>\d+))'
 ```
 
+## External libraries
+
+**External Libraries** in the project view shows what a project uses from others, and a file opened from there, by going to a declaration too, is found in it. A plugin with code says where they are:
+
+```toml
+[[extensions."org.devlive.devforge.platform.projectLibraries"]]
+id = "libraries"
+impl = "libraries"
+patterns = ["toy.lock", "**/toy.lock"]
+```
+
+Its code answers the method `libraries` with folders or archives. `devforge_native::libraries::answer` makes the answer from the SDK’s own library and the dependencies; `Host::libraries_changed` says that it is another now, such as after the user chose another SDK.
+
 ## What a language should have
 
 - A mark beside every test and program, and **Run** in the menus of the editor and the project view.
 - One test, the tests of a file, and those of a folder.
 - The tree of test results, with the reason of a failure.
+- With code: the SDK and the dependencies in **External Libraries**.
 - With code: a check of the SDK before anything starts, and debugging if there is a debug adapter.
 
 `plugins/samples/language-demo` is a language made with a manifest alone, `plugins/samples/language-process` a small one with code. The `ruby` plugin has everything, completion and debugging too. The [extension point reference](../extension-points/) lists every field.

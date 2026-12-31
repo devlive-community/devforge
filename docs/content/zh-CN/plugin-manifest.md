@@ -158,6 +158,7 @@ keybinding = "CmdOrCtrl+Alt+H"
 | `Editor.Popup`，以及 `.Ai`、`.Clipboard`、`.Code`、`.Navigate`、`.Refactor`、`.Run`、`.Vcs` | 编辑器右键菜单 |
 | `EditorTab.Popup`，以及 `.Close`、`.Path`、`.Split` | 标签页右键菜单 |
 | `ProjectView.Popup`，以及 `.Edit`、`.New`、`.New.Languages`、`.New.Files`、`.Path`、`.Refactor`、`.Run`、`.Vcs` | 项目视图右键菜单 |
+| `ProjectView.Library`，以及 `.Path` | **外部库**中文件的右键菜单，这些文件只读 |
 
 ## 服务
 
