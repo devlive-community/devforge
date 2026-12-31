@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, before, test } from "node:test";
 
-import { choose, open, openFile, XTASK } from "./app.ts";
+import { choose, open, openFile, XTASK, slow } from "./app.ts";
 
 const LICENSE = "DFL1.test.license";
 let folder: string;
@@ -196,8 +196,11 @@ test("a file no plugin knows gets one suggested, which is installed or not sugge
   try {
     const bar = other.page.getByText("A plugin for .basic files is available");
     await openFile(other.page, "a.basic");
+    // It goes only once the answer is kept, however long that takes.
+    await slow(other.page, 400);
     await other.page.getByRole("button", { name: "Don’t suggest for .basic" }).click();
     await bar.waitFor({ state: "detached" });
+    await other.page.unroute("**/send");
     await other.reload();
     await openFile(other.page, "a.basic");
     await other.page.waitForTimeout(1500);

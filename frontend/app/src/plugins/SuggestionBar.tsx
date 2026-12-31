@@ -74,9 +74,14 @@ export function SuggestionBar({ name }: { name: string }) {
   };
   const never = () => {
     const now = useSettings.getState().values[NOT_SUGGESTED];
-    closed.add(kind);
-    ask((n) => n + 1);
-    void saveSetting(NOT_SUGGESTED, [...(Array.isArray(now) ? now : []), kind]).catch((reason: unknown) => toast({ title: errorText(reason), tone: "danger" }));
+    // It goes once that is kept, so that it does not come back.
+    saveSetting(NOT_SUGGESTED, [...(Array.isArray(now) ? now : []), kind]).then(
+      () => {
+        closed.add(kind);
+        ask((n) => n + 1);
+      },
+      (reason: unknown) => toast({ title: errorText(reason), tone: "danger" }),
+    );
   };
   const plugins = found.plugins.slice(0, MOST);
   return (
