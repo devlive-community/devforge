@@ -180,7 +180,7 @@ async function newTab(path: string, preview: boolean, quiet = false, asText = fa
       await request("files/openOutside", { path });
       return undefined;
     }
-    if (error?.code === "document.unknown-kind") return (await askWay(path)) === null ? undefined : newTab(path, preview, quiet, false, true);
+    if (error?.code === "document.unknown-kind") return (await askWay(path)) === null ? undefined : newTab(path, false, quiet, false, true);
     if (quiet) console.warn("document/open", reason);
     else toast({ title: errorText(reason), tone: "danger" });
     return undefined;

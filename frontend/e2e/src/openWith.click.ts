@@ -29,7 +29,9 @@ test("a file of an unknown kind is asked about once, and can be opened another w
     await dialog.waitFor({ state: "hidden" });
     assert.equal(await tab("one.a").count(), 0);
 
-    await item("one.a").dblclick();
+    // One click shows a file only until the next; after an answer it stays.
+    await item("one.a").click();
+    await dialog.waitFor();
     assert.equal(await way(/^Text/).getAttribute("aria-checked"), "true");
     await dialog.getByRole("button", { name: "Open", exact: true }).click();
     await tab("one.a").waitFor();
