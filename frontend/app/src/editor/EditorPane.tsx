@@ -1135,6 +1135,7 @@ export function EditorPane({
       run: runCommand,
       unsent: () => !created.sync.settled,
       settle: () => settled(created.sync, SEND_MS),
+      version: () => created.sync.version,
       focus: () => created.view.focus(),
       playMacro: (steps, times, clipboard) => playMacro(created.view, steps, times, clipboard, (command) => void created.run(command)),
       outline: () => created.outline(),

@@ -22,11 +22,19 @@ function mode(): Mode {
 /** Files the user was told about, until they are saved. */
 const told = new Set<string>();
 
-async function save(ids?: readonly number[], still = false, all = !ids): Promise<void> {
+/** A document the user left, with its version then, asked for once what was typed is sent. */
+export interface Left {
+  id: number;
+  version?: () => number;
+}
+
+async function save(left?: readonly Left[], still = false, all = !left): Promise<void> {
   const client = await core();
   if (!client) return;
   try {
-    const { changedOnDisk } = await client.request<{ changedOnDisk: string[] }>("documents/saveUnasked", { ...(ids ? { ids } : {}), typing: still });
+    const versions = left?.flatMap(({ id, version }) => (version ? [[id, version()]] : []));
+    const params = { ...(left ? { ids: left.map(({ id }) => id), versions } : {}), typing: still };
+    const { changedOnDisk } = await client.request<{ changedOnDisk: string[] }>("documents/saveUnasked", params);
     const now = new Set(changedOnDisk);
     for (const path of told) if (!now.has(path) && all) told.delete(path);
     for (const path of changedOnDisk) {
@@ -45,12 +53,12 @@ async function save(ids?: readonly number[], still = false, all = !ids): Promise
 
 /**
  * Saves documents the user turned away from, if that is wanted; all of the window's without
- * `ids`. `typing` settles when what was typed has reached the core. `still`: the user only
- * paused, so the core leaves alone what is under the cursor. `all`: `ids` are all there are.
+ * `left`. One typed in again by the time the core hears of it is left alone. `typing` settles when what was typed has reached the core. `still`: the user only
+ * paused, so the core leaves alone what is under the cursor. `all`: `left` are all there are.
  */
-export async function saveLeft(typing: () => Promise<unknown>, ids?: readonly number[], still = false, all = !ids): Promise<void> {
+export async function saveLeft(typing: () => Promise<unknown>, left?: readonly Left[], still = false, all = !left): Promise<void> {
   if (mode() === "off" || connectionLost()) return;
-  await whileSaving(typing().then(() => save(ids, still, all)));
+  await whileSaving(typing().then(() => save(left, still, all)));
 }
 
 const inEditor = (target: EventTarget | null) => target instanceof Element && target.closest(".cm-editor, [data-file-pane]") !== null;
@@ -64,11 +72,8 @@ export function changed(typing: () => Promise<unknown>): void {
   pause = setTimeout(() => void saveLeft(typing, undefined, true), PAUSE_MS);
 }
 
-/**
- * Saves when the focus leaves the editors for another part of the window, or the window: what
- * is `opened` then, as the user may type in another file by the time the core hears of it.
- */
-export function watchLeaving(typing: () => Promise<unknown>, opened: () => readonly number[]): void {
+/** Saves what is `opened` when the focus leaves the editors for another part of the window, or the window. */
+export function watchLeaving(typing: () => Promise<unknown>, opened: () => readonly Left[]): void {
   const leave = () => void saveLeft(typing, opened(), false, true);
   let editing = false;
   document.addEventListener("focusin", (event) => {

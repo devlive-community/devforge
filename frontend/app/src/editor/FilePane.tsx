@@ -104,6 +104,7 @@ function connect(tab: Tab) {
       run,
       unsent: () => !sync.settled,
       settle: () => settled(sync),
+      version: () => sync.version,
       focus: () => box()?.focus(),
       playMacro: () => false,
       outline: () => [],

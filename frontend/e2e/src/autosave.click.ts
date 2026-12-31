@@ -89,11 +89,13 @@ test("a file is saved after a pause when that is wanted", async () => {
   }
 });
 
-test("a save that comes late leaves alone what was opened since", async () => {
+test("a save that comes late leaves alone what is typed in since", async () => {
   const app = await open({ ...FILES, ".editorconfig": "[*]\ninsert_final_newline = true\n" });
   const { page } = app;
   const { read, until } = reader(app.project);
   try {
+    // Open already when a.txt is left, as it also is from the first click of a double one.
+    await openFile(page, "b.txt");
     await openFile(page, "a.txt");
     await page.keyboard.type("1");
     // As on a busy machine: the save for leaving a.txt reaches the core while b.txt is typed in.

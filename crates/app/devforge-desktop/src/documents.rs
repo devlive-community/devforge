@@ -114,6 +114,9 @@ struct UnaskedParams {
     /// Whether the user is still at it.
     #[serde(default)]
     typing: bool,
+    /// What documents were at when the user left them; one typed in since is left alone.
+    #[serde(default)]
+    versions: Vec<(DocumentId, u64)>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -837,7 +840,8 @@ impl Documents {
 
     /// Gives document `id` the text and format its file is to have, if it has unsaved changes
     /// or was saved without. What cannot be done is left: the document is saved all the same.
-    fn apply_style(&self, id: DocumentId) {
+    /// With `only`, a text of another version is left to a later time.
+    fn apply_style(&self, id: DocumentId, only: Option<u64>) {
         let due = lock(&self.styles.due).remove(&id);
         let (Some(styles), Some(snapshot)) = (self.styles.of.get(), self.manager.snapshot(id))
         else {
@@ -855,6 +859,10 @@ impl Documents {
         let Some(snapshot) = self.manager.snapshot(id) else {
             return;
         };
+        if only.is_some_and(|version| version != snapshot.version) {
+            lock(&self.styles.due).insert(id);
+            return;
+        }
         let edits = style.edits(&snapshot.text.to_string());
         let styled = refuse_read_only(&snapshot).and_then(|()| self.replace(&snapshot, edits));
         if let Err(error) = styled {
@@ -922,7 +930,7 @@ impl Documents {
 
     /// Saves document `id`, in the style its file is to have.
     pub fn save(&self, id: DocumentId) -> Result<()> {
-        self.apply_style(id);
+        self.apply_style(id, None);
         self.save_as_it_is(id)
     }
 
@@ -1041,6 +1049,18 @@ impl Documents {
         ids: Option<&[DocumentId]>,
         typing: bool,
     ) -> Result<Vec<String>> {
+        self.save_left(window, ids, typing, &[])
+    }
+
+    /// [`Self::save_unasked`], but for documents that are at another version than `versions`
+    /// says: the user is typing in them again, and it is no time to touch their text.
+    pub fn save_left(
+        &self,
+        window: &str,
+        ids: Option<&[DocumentId]>,
+        typing: bool,
+        versions: &[(DocumentId, u64)],
+    ) -> Result<Vec<String>> {
         let shown = lock(&self.shadows)
             .opened
             .get(window)
@@ -1062,6 +1082,12 @@ impl Documents {
             let Some(snapshot) = self.manager.snapshot(id) else {
                 continue;
             };
+            if versions
+                .iter()
+                .any(|(of, version)| *of == id && *version != snapshot.version)
+            {
+                continue;
+            }
             if snapshot.lossy || lock(&self.recovery.restored).contains(&id) {
                 continue;
             }
@@ -1070,7 +1096,10 @@ impl Documents {
                     self.save_as_it_is(id)?;
                     lock(&self.styles.due).insert(id);
                 }
-                Ok(true) => self.save(id)?,
+                Ok(true) => {
+                    self.apply_style(id, Some(snapshot.version));
+                    self.save_as_it_is(id)?;
+                }
                 Ok(false) => changed.push(info(&snapshot).path),
                 Err(error) => tracing::debug!(code = error.code(), "a document was not saved"),
             }
@@ -1239,7 +1268,12 @@ impl Documents {
         let (this, label) = (Arc::clone(self), window.to_string());
         router.request("documents/saveUnasked", move |params, _context| {
             let params: UnaskedParams = from_value(params)?;
-            let changed = this.save_unasked(&label, params.ids.as_deref(), params.typing)?;
+            let changed = this.save_left(
+                &label,
+                params.ids.as_deref(),
+                params.typing,
+                &params.versions,
+            )?;
             Ok(json!({ "changedOnDisk": changed }))
         })?;
         let (this, label) = (Arc::clone(self), window.to_string());

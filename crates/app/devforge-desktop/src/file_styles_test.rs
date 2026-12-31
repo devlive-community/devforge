@@ -175,3 +175,16 @@ fn what_is_typed_while_the_plugin_answers_is_styled_too() {
     let text = std::fs::read_to_string(&file).expect("read");
     assert_eq!(text, "new\r\nlast one\r\n");
 }
+
+#[test]
+fn a_document_typed_in_since_it_was_left_waits() {
+    let text = saved(ALL(), "old", |documents, id| {
+        let left = documents.manager().snapshot(id).expect("open").version;
+        typed(documents, id);
+        documents
+            .save_left("project-1", Some(&[id]), false, &[(id, left)])
+            .expect("save");
+        assert!(documents.manager().snapshot(id).expect("open").dirty);
+    });
+    assert_eq!(text, "old");
+}

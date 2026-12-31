@@ -19,7 +19,7 @@ import i18n, { hasPluginText, pluginText } from "../i18n.ts";
 import { isPicture } from "../preview/kinds.ts";
 import { useWorkbench } from "../workbench/store.ts";
 import { selectInProject } from "../workbench/selectIn.ts";
-import { changed, saveLeft, watchLeaving } from "./autosave.ts";
+import { changed, saveLeft, watchLeaving, type Left } from "./autosave.ts";
 import { remember, takeLast, type ClosedFile } from "./closed.ts";
 import { showFileStructure } from "./FileStructure.tsx";
 import { useSettings } from "../settings/store.ts";
@@ -203,6 +203,8 @@ export interface EditorCommands {
   unsent(): boolean;
   /** Waits until it has, for a while. */
   settle(): Promise<unknown>;
+  /** The version of the text the core has, without what is unsent. */
+  version(): number;
   focus(): void;
   /** Plays a macro at the cursor; false when the text cannot be changed. */
   playMacro(steps: readonly MacroStep[], times: number, clipboard: string | null): boolean;
@@ -227,6 +229,17 @@ export async function sendTyping(keys?: readonly string[]): Promise<Set<string>>
   const waiting = [...commanders].filter(([key, editor]) => (!keys || keys.includes(key)) && editor.unsent());
   await Promise.all(waiting.map(([, editor]) => editor.settle()));
   return new Set(waiting.map(([key]) => key));
+}
+
+/** The documents of `tabs` as the user leaves them now. */
+function leftTabs(tabs: readonly Tab[]): Left[] {
+  return tabs.map(({ key, document }) => {
+    const editor = commanders.get(key);
+    if (!editor) return { id: document.id };
+    // What is unsent belongs to it.
+    const version = editor.unsent() ? undefined : editor.version();
+    return { id: document.id, version: () => version ?? editor.version() };
+  });
 }
 
 /** Commands on the file's uncommitted changes, which say so when it has none. */
@@ -387,7 +400,7 @@ async function saveClosing(groupId: string, keys: readonly string[], typed: Set<
   const { layout, dirty } = useEditor.getState();
   const unsaved = (layout.groups[groupId]?.tabs ?? []).filter((tab) => keys.includes(tab.key) && (dirty[tab.document.id] || typed.has(tab.key)));
   if (unsaved.length === 0) return typed;
-  await saveLeft(() => Promise.resolve(), unsaved.map((tab) => tab.document.id));
+  await saveLeft(() => Promise.resolve(), unsaved.map((tab) => ({ id: tab.document.id })));
   const now = useEditor.getState().dirty;
   return new Set(unsaved.filter((tab) => typed.has(tab.key) && now[tab.document.id] !== false).map((tab) => tab.key));
 }
@@ -676,8 +689,8 @@ export async function connectEditor(): Promise<void> {
     scheduleSave();
     const [left, now] = [activeTab(previous.layout), activeTab(state.layout)];
     // One saved while it was typed may still need its style, so the core is told of every one.
-    if (left && left.document.id !== now?.document.id) void saveLeft(sendTyping, [left.document.id]);
+    if (left && left.document.id !== now?.document.id) void saveLeft(sendTyping, leftTabs([left]));
   });
-  watchLeaving(sendTyping, () => Object.values(useEditor.getState().layout.groups).flatMap((group) => group.tabs.map((tab) => tab.document.id)));
+  watchLeaving(sendTyping, () => leftTabs(allTabs(useEditor.getState().layout)));
   await restoreSession();
 }
