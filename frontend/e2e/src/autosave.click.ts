@@ -88,3 +88,35 @@ test("a file is saved after a pause when that is wanted", async () => {
     await app.close();
   }
 });
+
+test("a save that comes late leaves alone what was opened since", async () => {
+  const app = await open({ ...FILES, ".editorconfig": "[*]\ninsert_final_newline = true\n" });
+  const { page } = app;
+  const { read, until } = reader(app.project);
+  try {
+    await openFile(page, "a.txt");
+    await page.keyboard.type("1");
+    // As on a busy machine: the save for leaving a.txt reaches the core while b.txt is typed in.
+    // It is let go at once, as what follows waits for it, and sent on later.
+    let through = 0;
+    await page.route("**/send", async (route) => {
+      const request = route.request();
+      if (!request.postData()?.includes("documents/saveUnasked")) return route.continue();
+      await route.fulfill({ status: 204 });
+      await new Promise((done) => setTimeout(done, 2_500));
+      const answer = await page.request.post(request.url(), { data: request.postDataBuffer() ?? "", headers: await request.allHeaders() });
+      assert.ok(answer.ok(), String(answer.status()));
+      through += 1;
+    });
+    await openFile(page, "b.txt");
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.type("x");
+    assert.equal(through, 0, "typed before the save came");
+    await until("a.txt", "one1\n");
+    await page.waitForTimeout(1_000);
+    assert.ok(through > 0);
+    assert.equal(read("b.txt"), "two\n");
+  } finally {
+    await app.close();
+  }
+});

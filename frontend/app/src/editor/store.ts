@@ -678,6 +678,6 @@ export async function connectEditor(): Promise<void> {
     // One saved while it was typed may still need its style, so the core is told of every one.
     if (left && left.document.id !== now?.document.id) void saveLeft(sendTyping, [left.document.id]);
   });
-  watchLeaving(sendTyping);
+  watchLeaving(sendTyping, () => Object.values(useEditor.getState().layout.groups).flatMap((group) => group.tabs.map((tab) => tab.document.id)));
   await restoreSession();
 }

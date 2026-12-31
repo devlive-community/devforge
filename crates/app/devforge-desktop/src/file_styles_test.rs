@@ -147,3 +147,31 @@ fn what_is_being_typed_is_styled_once_the_user_turns_away() {
     });
     assert_eq!(text, "new\r\nlast\r\n");
 }
+
+#[test]
+fn what_is_typed_while_the_plugin_answers_is_styled_too() {
+    let dir = tempfile::tempdir().expect("temp");
+    let file = dir.path().join("x.txt");
+    std::fs::write(dir.path().join(".rules"), "").expect("write");
+    std::fs::write(&file, "old").expect("write");
+    let documents = Arc::new(Documents::new().expect("documents"));
+    let styles = Arc::new(FileStyles::default());
+    let plugin = PluginId::parse("com.example.rules").expect("id");
+    let payload = json!({ "id": "rules", "impl": "rules", "sources": [".rules"] });
+    styles.add(style_def(&plugin, &payload).expect("def"));
+    let id = documents.open("project-1", &file).expect("open").id;
+    typed(&documents, id);
+    let typing = Arc::downgrade(&documents);
+    styles.set_caller(move |_, _, _, _| {
+        let documents = typing.upgrade().expect("documents");
+        let version = documents.manager().snapshot(id).expect("open").version;
+        documents
+            .replace_text(id, version, "new  \nlast one  ")
+            .expect("edit");
+        ALL().map_err(Error::new)
+    });
+    documents.set_styles(styles);
+    documents.save(id).expect("save");
+    let text = std::fs::read_to_string(&file).expect("read");
+    assert_eq!(text, "new\r\nlast one\r\n");
+}

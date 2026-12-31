@@ -657,6 +657,17 @@ impl Documents {
         }
     }
 
+    /// The core wrote the file at `path`: an open document of it follows at once, before the
+    /// disk is heard of.
+    pub fn written(&self, path: &Path) {
+        if let Ok(path) = VfsPath::from_local(path) {
+            self.files_changed(&VfsChangeSet {
+                modified: vec![path],
+                ..VfsChangeSet::default()
+            });
+        }
+    }
+
     /// The open document of the file at `path`: its id, version and whether it has unsaved
     /// changes; `None` when the file is not open.
     pub fn open_state(&self, path: &Path) -> Option<(DocumentId, u64, bool)> {
@@ -839,11 +850,13 @@ impl Documents {
             return;
         };
         let style = styles.of(&path);
+        // The plugin may have taken a while: what was typed meanwhile is of the text, too.
+        let _editing = lock(&self.editing);
+        let Some(snapshot) = self.manager.snapshot(id) else {
+            return;
+        };
         let edits = style.edits(&snapshot.text.to_string());
-        let styled = refuse_read_only(&snapshot).and_then(|()| {
-            let _editing = lock(&self.editing);
-            self.replace(&snapshot, edits)
-        });
+        let styled = refuse_read_only(&snapshot).and_then(|()| self.replace(&snapshot, edits));
         if let Err(error) = styled {
             tracing::debug!(code = error.code(), "a document keeps its text");
         }
