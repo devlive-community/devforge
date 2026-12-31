@@ -8,6 +8,7 @@ import { create } from "zustand";
 
 import { boot } from "../boot.ts";
 import { core } from "../dfp.ts";
+import { runAction } from "../editor/saving.ts";
 import { errorText } from "../errors.ts";
 import { entries, type MenuNode } from "./menu.ts";
 import { withGroup, without } from "./menuGroups.ts";
@@ -49,9 +50,7 @@ export async function openContextMenu(
     const context = target.context ?? {};
     const [nodes, added] = await Promise.all([client.request<MenuNode[]>("menus/context", { menu, context }), more ?? []]);
     const run = (id: string) => {
-      void client
-        .request("actions/run", { id, args: target.args ?? null, context })
-        .catch((reason: unknown) => toast({ title: errorText(reason), tone: "danger" }));
+      runAction(id, () => client.request("actions/run", { id, args: target.args ?? null, context })).catch((reason: unknown) => toast({ title: errorText(reason), tone: "danger" }));
     };
     const shown = withGroup(entries(added ? without(nodes, instead) : nodes, mac, run, (name) => <ItemIcon name={name} plain />), added ?? []);
     useContextMenu.setState({ open: shown.length > 0 ? { at, entries: shown, keyboard, search } : null });

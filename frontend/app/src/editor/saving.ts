@@ -19,7 +19,19 @@ export async function saved(): Promise<void> {
   } while (last !== saving);
 }
 
-/** Runs action `id` with `request`; one that saves counts as saving from here on. */
+/** Settles when what was typed has reached the core. */
+let typed: () => Promise<unknown> = () => Promise.resolve();
+
+/** Lets actions wait for `typing`, which settles when what was typed has reached the core. */
+export function actAfter(typing: () => Promise<unknown>): void {
+  typed = typing;
+}
+
+/**
+ * Runs action `id` with `request` once what was typed before has reached the core, whose text
+ * is what an action saves, runs or formats. One that saves counts as saving from here on.
+ */
 export function runAction<T>(id: string, request: () => Promise<T>): Promise<T> {
-  return id === "platform.saveAll" ? whileSaving(request()) : request();
+  const work = typed().then(request);
+  return id === "platform.saveAll" ? whileSaving(work) : work;
 }

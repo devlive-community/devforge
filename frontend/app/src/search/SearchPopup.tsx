@@ -8,6 +8,7 @@ import { create } from "zustand";
 import { boot } from "../boot.ts";
 import { keystrokes } from "../chrome/format.ts";
 import { core } from "../dfp.ts";
+import { runAction } from "../editor/saving.ts";
 import { openFile } from "../editor/store.ts";
 import { errorText } from "../errors.ts";
 import { decorationClass, decorationOf } from "../files/decorationIndex.ts";
@@ -109,7 +110,8 @@ async function choose(hit: Hit): Promise<void> {
       await openFile(hit.data.path);
     } else if (hit.category === "action" && hit.data.id) {
       const client = await core();
-      await client?.request("actions/run", { id: hit.data.id });
+      const { id } = hit.data;
+      if (client) await runAction(id, () => client.request("actions/run", { id }));
     } else if (hit.category === "setting") {
       openSettings(hit.data.page ?? null);
     }

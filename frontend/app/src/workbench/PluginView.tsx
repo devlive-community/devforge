@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 
 import { openContextMenu } from "../chrome/contextMenu.tsx";
 import { core } from "../dfp.ts";
+import { runAction } from "../editor/saving.ts";
 import { sizeText } from "../sizes.ts";
 import { treeEntries } from "../run/treeItems.ts";
 import { errorText } from "../errors.ts";
@@ -66,7 +67,7 @@ export function PluginView({ window }: { window: string }) {
         call<Page>("views/data", { view: window, node, parent, query, offset, limit }),
       invoke: (command, item) => void call("commands/run", { command, args: { item } }).catch(report),
       invokeAll: (command, item, items) => void call("commands/run", { command, args: { item, items } }).catch(report),
-      runAction: (action) => void call("actions/run", { id: action }).catch(report),
+      runAction: (action) => void runAction(action, () => call("actions/run", { id: action })).catch(report),
       drop: (command, items, target) => void call("commands/run", { command, args: { items, target } }).catch(report),
       // Its plain fields are context keys (`item.kind`, `item.path`…) the menu's `when` sees.
       contextMenu: (menu, item, at, items) => {

@@ -26,7 +26,7 @@ import { useSettings } from "../settings/store.ts";
 import { wayFor } from "./fileKinds.ts";
 import { askWay, FILE_TYPES } from "./openWith.ts";
 import { requestReveal, type Position } from "./reveals.ts";
-import { saved, whileSaving } from "./saving.ts";
+import { actAfter, saved, whileSaving } from "./saving.ts";
 import {
   activate,
   activeTab,
@@ -691,6 +691,7 @@ export async function connectEditor(): Promise<void> {
     // One saved while it was typed may still need its style, so the core is told of every one.
     if (left && left.document.id !== now?.document.id) void saveLeft(sendTyping, leftTabs([left]));
   });
+  actAfter(sendTyping);
   watchLeaving(sendTyping, () => leftTabs(allTabs(useEditor.getState().layout)));
   await restoreSession();
 }

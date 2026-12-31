@@ -6,6 +6,7 @@ import i18next from "i18next";
 import { create } from "zustand";
 
 import { core } from "../dfp.ts";
+import { runAction } from "../editor/saving.ts";
 import { errorText } from "../errors.ts";
 import { applyUpdate, settle, type Item, type Update } from "./acpModel.ts";
 import type { Picture } from "./images.ts";
@@ -208,7 +209,7 @@ export async function promptAcp(agent: string, text: string, images: Picture[] =
   const session = talkOf(useAcp.getState(), agent).session ?? (await start(agent));
   if (session === null) return false;
   // It reads the files on the disk.
-  await call("actions/run", { id: "platform.saveAll" }).catch(() => undefined);
+  await runAction("platform.saveAll", () => call("actions/run", { id: "platform.saveAll" })).catch(() => undefined);
   const { items } = talkOf(useAcp.getState(), agent);
   change(agent, () => ({ busy: true, items: [...items, { kind: "user", text, pictures: images }] }));
   const sent = await attempt("aiAcp/prompt", { session, text, images });

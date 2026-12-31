@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { runAction, saved, whileSaving } from "./saving.ts";
+import { actAfter, runAction, saved, whileSaving } from "./saving.ts";
 
 const later = (ms: number, then: () => void) => new Promise<void>((done) => setTimeout(() => { then(); done(); }, ms));
 
@@ -29,4 +29,12 @@ test("only actions that save are waited for", async () => {
   void runAction("platform.saveAll", () => later(5, () => { ended = false; }));
   await saved();
   assert.equal(ended, false);
+});
+
+test("an action waits until what was typed has reached the core", async () => {
+  const order: string[] = [];
+  actAfter(() => later(10, () => order.push("typing")));
+  await runAction("platform.saveAll", () => later(0, () => order.push("save")));
+  actAfter(() => Promise.resolve());
+  assert.deepEqual(order, ["typing", "save"]);
 });
