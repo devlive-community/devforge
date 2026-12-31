@@ -215,3 +215,17 @@ fn folders_left_out_and_details_are_shown_as_the_settings_say() {
     assert_eq!(file["size"], 4);
     assert!(file["modified"].as_u64().is_some_and(|at| at > 0));
 }
+
+#[test]
+fn a_file_being_saved_has_no_row() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let folder = dir.path().join("src");
+    fs::create_dir(&folder).expect("dir");
+    fs::write(folder.join(".devforge-save-x1"), "half").expect("write");
+    let page = list(dir.path(), None, "", 0, 10).expect("page");
+    assert_eq!(page.total, 1);
+    assert_eq!(page.items[0]["hasChildren"], false);
+    let inside = folder.display().to_string();
+    let page = list(dir.path(), Some(&inside), "", 0, 10).expect("page");
+    assert_eq!(page.total, 0);
+}

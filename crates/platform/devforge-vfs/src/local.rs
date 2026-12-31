@@ -96,7 +96,7 @@ impl FileSystemProvider for LocalFileSystem {
             let entry = entry.map_err(|err| io_error(&err, &local))?;
             let name = entry.file_name();
             // Names that are not valid UTF-8 cannot be addressed by a VfsPath and are skipped.
-            let Some(name) = name.to_str() else {
+            let Some(name) = name.to_str().filter(|name| !half_saved(name)) else {
                 continue;
             };
             let file_type = entry
@@ -143,6 +143,15 @@ impl FileSystemProvider for LocalFileSystem {
     }
 }
 
+/// What the names of files begin with that hold a text until it replaces the one of its file.
+const SAVE_PREFIX: &str = ".devforge-save-";
+
+/// Whether `name` is that of a file that is there only while another is saved. Whoever lists a
+/// folder leaves it out, or a row would come and go with each save.
+pub fn half_saved(name: &str) -> bool {
+    name.starts_with(SAVE_PREFIX)
+}
+
 /// Writes through a temporary file in the target directory, then renames it over the target.
 /// Symlinks are kept: the file they point to is replaced. Existing permissions are preserved.
 fn atomic_write(path: &Path, bytes: &[u8]) -> Result<()> {
@@ -160,7 +169,7 @@ fn atomic_write(path: &Path, bytes: &[u8]) -> Result<()> {
     let existing_permissions = fs::metadata(&target).ok().map(|meta| meta.permissions());
 
     let mut temp = tempfile::Builder::new()
-        .prefix(".devforge-save-")
+        .prefix(SAVE_PREFIX)
         .tempfile_in(directory)
         .map_err(|err| io_error(&err, directory))?;
     temp.write_all(bytes)

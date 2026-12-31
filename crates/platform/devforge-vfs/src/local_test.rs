@@ -152,3 +152,14 @@ fn write_preserves_permissions_and_symlinks() {
     let mode = fs::metadata(&script).expect("meta").permissions().mode() & 0o777;
     assert_eq!(mode, 0o755);
 }
+
+#[test]
+fn a_file_being_saved_is_not_listed() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    fs::write(dir.path().join(".devforge-save-x1"), "half").expect("write");
+    fs::write(dir.path().join("a.txt"), "whole").expect("write");
+    let root = VfsPath::from_local(dir.path()).expect("absolute");
+    let listed = LocalFileSystem::new().read_dir(&root).expect("list");
+    assert_eq!(listed.len(), 1);
+    assert!(listed[0].path.path().ends_with("/a.txt"));
+}

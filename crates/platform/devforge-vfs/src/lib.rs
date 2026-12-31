@@ -20,7 +20,7 @@ pub use encoding::{
     told_by_bytes,
 };
 pub use file_table::FileTable;
-pub use local::LocalFileSystem;
+pub use local::{LocalFileSystem, half_saved};
 pub use path::{Scheme, VfsPath};
 pub use provider::{DirEntry, FileKind, FileSystemProvider, Metadata};
 pub use vfs::Vfs;

@@ -100,7 +100,7 @@ fn files_in(
             let Ok(kind) = entry.file_type() else {
                 continue;
             };
-            if NEVER.contains(&name.as_str()) {
+            if NEVER.contains(&name.as_str()) || devforge_vfs::half_saved(&name) {
                 continue;
             }
             let path = format!("{prefix}{name}");

@@ -1,7 +1,9 @@
 use std::sync::mpsc;
 use std::time::Duration;
 
-use super::{ChangeCoalescer, ChangeKind, FileWatcher, VfsChangeSet, WatchConfig};
+use notify::event::{EventKind, ModifyKind, RenameMode};
+
+use super::{ChangeCoalescer, ChangeKind, FileWatcher, VfsChangeSet, WatchConfig, translate};
 use crate::VfsPath;
 
 fn p(name: &str) -> VfsPath {
@@ -80,4 +82,14 @@ fn delivers_debounced_changes_from_disk() {
         "ignored paths leaked: {all:?}"
     );
     drop(watcher);
+}
+
+#[test]
+fn a_save_tells_of_its_file_alone() {
+    let root = std::env::temp_dir();
+    let event = notify::Event::new(EventKind::Modify(ModifyKind::Name(RenameMode::Both)))
+        .add_path(root.join(".devforge-save-x1"))
+        .add_path(root.join("a.txt"));
+    let target = VfsPath::from_local(&root.join("a.txt")).expect("absolute");
+    assert_eq!(translate(&event), [(target, ChangeKind::Created)]);
 }

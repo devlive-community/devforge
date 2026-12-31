@@ -268,6 +268,12 @@ fn translate(event: &notify::Event) -> Vec<(VfsPath, ChangeKind)> {
         .paths
         .iter()
         .zip(kinds)
+        // The file a save goes through is no news, its target is.
+        .filter(|(path, _)| {
+            !path
+                .file_name()
+                .is_some_and(|name| crate::half_saved(&name.to_string_lossy()))
+        })
         .filter_map(|(path, kind)| Some((VfsPath::from_local(path).ok()?, kind)))
         .collect()
 }

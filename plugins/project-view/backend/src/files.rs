@@ -179,6 +179,11 @@ fn compacted(mut entry: Entry) -> Entry {
     entry
 }
 
+/// Whether the tree has a row for what is named `name`.
+fn shown(name: &str) -> bool {
+    !HIDDEN.contains(&name) && !devforge_vfs::half_saved(name)
+}
+
 fn entries(dir: &Path) -> Result<Vec<Entry>> {
     let listing = fs::read_dir(dir).map_err(|e| {
         Error::new("files.unreadable")
@@ -189,7 +194,7 @@ fn entries(dir: &Path) -> Result<Vec<Entry>> {
         .flatten()
         .filter_map(|entry| {
             let name = entry.file_name().to_string_lossy().into_owned();
-            if HIDDEN.contains(&name.as_str()) {
+            if !shown(&name) {
                 return None;
             }
             // Follows links, so a linked folder lists like a folder.
@@ -236,9 +241,7 @@ fn contains_match(dir: &Path, query: &str, budget: &mut usize) -> Option<bool> {
 fn item(entry: &Entry, options: &Options) -> Value {
     let has_children = entry.dir
         && fs::read_dir(&entry.path).is_ok_and(|mut listing| {
-            listing.any(|e| {
-                e.is_ok_and(|e| !HIDDEN.contains(&e.file_name().to_string_lossy().as_ref()))
-            })
+            listing.any(|e| e.is_ok_and(|e| shown(&e.file_name().to_string_lossy())))
         });
     let path = entry.path.display().to_string();
     let mut item = json!({

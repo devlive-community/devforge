@@ -58,6 +58,9 @@ pub fn matching<K: Ord + Clone>(root: &Path, patterns: &BTreeMap<K, Vec<String>>
             let Ok(name) = entry.file_name().into_string() else {
                 continue;
             };
+            if devforge_vfs::half_saved(&name) {
+                continue;
+            }
             let relative = format!("{prefix}{name}");
             let Ok(kind) = entry.file_type() else {
                 continue;
