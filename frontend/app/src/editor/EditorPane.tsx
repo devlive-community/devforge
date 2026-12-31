@@ -37,6 +37,7 @@ import {
 import { cn, toast } from "@devforge/ui";
 import i18next from "../i18n.ts";
 import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 
 import { core, follow } from "../dfp.ts";
 import { errorText } from "../errors.ts";
@@ -144,6 +145,16 @@ function describeBreakpoint(spec: Breakpoint): string {
 
 /** The ways to show the file (its source, its bytecode...), when there are several: the one shown marked. */
 function Views({ views, current }: { views: DocumentView[]; current: string }) {
+  // Their titles are messages of plugins that may have shown nothing before.
+  useTranslation();
+  const plugins = [...new Set(views.map((view) => view.plugin))].join(" ");
+  useEffect(() => {
+    if (plugins === "") return;
+    void (async () => {
+      const client = await core();
+      if (client) await loadNamespaces(client, plugins.split(" "));
+    })().catch(() => undefined);
+  }, [plugins]);
   if (views.length < 2) return null;
   return (
     <div
