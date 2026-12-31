@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import type { Page } from "playwright-core";
 
-import { choose, open, openFile } from "./app.ts";
+import { choose, open, openFile, stopAt } from "./app.ts";
 
 const POM = `<project xmlns="http://maven.apache.org/POM/4.0.0">
   <modelVersion>4.0.0</modelVersion>
@@ -101,11 +101,7 @@ test("a Kotlin main function runs, and stops at a breakpoint in a lambda", async
     await page.getByRole("menuitem", { name: /^Run “AppKt”$/ }).click();
     await page.getByText("answer 42").first().waitFor(patient);
 
-    const line = await page.locator(".cm-line:visible", { hasText: "sum += price" }).boundingBox();
-    const gutter = await page.locator(".cm-df-breakpoints:visible").boundingBox();
-    if (!line || !gutter) throw new Error("the line has no place");
-    await page.mouse.click(gutter.x + gutter.width / 2, line.y + line.height / 2);
-    await page.locator(".cm-df-breakpoint").first().waitFor();
+    await stopAt(page, "sum += price");
     await mark.click();
     await page.getByRole("menuitem", { name: /^Debug “AppKt”$/ }).click();
     const variables = page.getByRole("list", { name: "Variables", exact: true });

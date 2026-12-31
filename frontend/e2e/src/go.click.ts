@@ -8,7 +8,7 @@ import { test } from "node:test";
 
 import type { Page } from "playwright-core";
 
-import { choose, open } from "./app.ts";
+import { choose, open, stopAt } from "./app.ts";
 
 const FILES = {
   "go.mod": "module example.com/demo\n\ngo 1.21\n",
@@ -86,14 +86,6 @@ async function show(page: Page, name: string): Promise<void> {
   await page.getByRole("dialog").getByRole("textbox").fill(name);
   await page.getByRole("dialog").getByText(name).first().waitFor();
   await page.keyboard.press("Enter");
-}
-
-async function stopAt(page: Page, text: string): Promise<void> {
-  const line = await page.locator(".cm-line:visible", { hasText: text }).boundingBox();
-  const gutter = await page.locator(".cm-df-breakpoints:visible").boundingBox();
-  if (!line || !gutter) throw new Error("the line has no place");
-  await page.mouse.click(gutter.x + gutter.width / 2, line.y + line.height / 2);
-  await page.locator(".cm-df-breakpoint").first().waitFor();
 }
 
 test("a Go file shows its errors, completes and leads to what it uses", { skip: gopls }, async () => {

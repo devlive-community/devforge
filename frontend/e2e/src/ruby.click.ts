@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 import type { Page } from "playwright-core";
 
-import { choose, open } from "./app.ts";
+import { choose, open, stopAt } from "./app.ts";
 
 const FILES = {
   "main.rb": `require_relative 'lib/order'
@@ -111,14 +111,6 @@ test("a Ruby file runs, and tests show as a tree", { skip: ruby }, async () => {
     await app.close();
   }
 });
-
-async function stopAt(page: Page, text: string): Promise<void> {
-  const line = await page.locator(".cm-line:visible", { hasText: text }).boundingBox();
-  const gutter = await page.locator(".cm-df-breakpoints:visible").boundingBox();
-  if (!line || !gutter) throw new Error("the line has no place");
-  await page.mouse.click(gutter.x + gutter.width / 2, line.y + line.height / 2);
-  await page.locator(".cm-df-breakpoint").first().waitFor();
-}
 
 test("a Ruby program and a test are debugged", { skip: ruby }, async () => {
   const app = await open(FILES);

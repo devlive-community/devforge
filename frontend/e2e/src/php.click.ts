@@ -6,7 +6,7 @@ import { test } from "node:test";
 
 import type { Page } from "playwright-core";
 
-import { choose, open } from "./app.ts";
+import { choose, open, stopAt } from "./app.ts";
 
 const PHPUNIT = `<?php
 $filter = '//';
@@ -144,14 +144,6 @@ test("a PHP file runs, and tests show as a tree", { skip: php }, async () => {
 const ownXdebug = process.env.DEVFORGE_TEST_XDEBUG ?? "";
 const hasXdebug = !php && execFileSync("php", ["-m"], { encoding: "utf8" }).includes("Xdebug");
 const xdebug = php || (hasXdebug || ownXdebug ? false : "Xdebug is not installed");
-
-async function stopAt(page: Page, text: string): Promise<void> {
-  const line = await page.locator(".cm-line:visible", { hasText: text }).boundingBox();
-  const gutter = await page.locator(".cm-df-breakpoints:visible").boundingBox();
-  if (!line || !gutter) throw new Error("the line has no place");
-  await page.mouse.click(gutter.x + gutter.width / 2, line.y + line.height / 2);
-  await page.locator(".cm-df-breakpoint").first().waitFor();
-}
 
 test("a PHP script and a test are debugged", { skip: xdebug }, async () => {
   const app = await open(FILES, { settings: { "php.xdebug": ownXdebug } });

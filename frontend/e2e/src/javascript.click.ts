@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { choose, open } from "./app.ts";
+import { choose, open, stopAt } from "./app.ts";
 import { model, settings as answering } from "./model.ts";
 
 // The compiler this repository uses has the language server; the plugin would download it.
@@ -203,11 +203,7 @@ test("a test stops at a breakpoint, steps and goes on", async () => {
   const patient = { timeout: 60_000 };
   try {
     await page.getByRole("treeitem", { name: "sum.test.mjs" }).dblclick();
-    const line = await page.locator(".cm-line:visible", { hasText: "total += 2;" }).boundingBox();
-    const gutter = await page.locator(".cm-df-breakpoints:visible").boundingBox();
-    if (!line || !gutter) throw new Error("the line has no place");
-    await page.mouse.click(gutter.x + gutter.width / 2, line.y + line.height / 2);
-    await page.locator(".cm-df-breakpoint").first().waitFor();
+    await stopAt(page, "total += 2;");
     await page.locator(".cm-df-runPlace").nth(1).click(patient);
     await page.getByRole("menuitem", { name: /^Debug “adds”$/ }).click();
     const variables = page.getByRole("list", { name: "Variables", exact: true });

@@ -291,6 +291,32 @@ export async function openFile(page: Page, name: string, line = 1): Promise<void
   await page.locator(".cm-line:visible").nth(line - 1).click();
 }
 
+/** Sets a breakpoint on the line on screen that holds `text`, by a click beside it. */
+export async function stopAt(page: Page, text: string): Promise<void> {
+  const line = page.locator(".cm-line:visible", { hasText: text }).first();
+  const mark = page.locator(".cm-df-breakpoint:visible").first();
+  // A notice that comes above the text between looking and clicking moves the lines.
+  for (let left = 5; left > 0; left -= 1) {
+    const [at, gutter] = [await line.boundingBox(), await page.locator(".cm-df-breakpoints:visible").boundingBox()];
+    if (!at || !gutter) throw new Error("the line has no place");
+    await page.mouse.click(gutter.x + gutter.width / 2, at.y + at.height / 2);
+    await mark.waitFor({ timeout: 3_000 }).catch(() => {});
+    const beside = () =>
+      page.evaluate((text) => {
+        const middle = (element: Element) => (element.getBoundingClientRect().top + element.getBoundingClientRect().bottom) / 2;
+        const shown = (kind: string) => [...document.querySelectorAll(kind)].filter((element) => element.getClientRects().length > 0);
+        const line = shown(".cm-line").find((element) => element.textContent?.includes(text));
+        return line !== undefined && shown(".cm-df-breakpoint").some((element) => Math.abs(middle(element) - middle(line)) < 6);
+      }, text);
+    if (await beside()) return;
+    if (await mark.isVisible()) {
+      await mark.click();
+      await mark.waitFor({ state: "detached" });
+    }
+  }
+  throw new Error(`no breakpoint beside ${text}`);
+}
+
 /** Makes every message to the core take `ms` from now on, as on a busy machine. */
 export async function slow(page: Page, ms: number): Promise<void> {
   await page.route("**/send", async (route) => {

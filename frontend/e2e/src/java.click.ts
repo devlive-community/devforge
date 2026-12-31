@@ -6,7 +6,7 @@ import { test } from "node:test";
 
 import type { Page } from "playwright-core";
 
-import { choose, open } from "./app.ts";
+import { choose, open, stopAt } from "./app.ts";
 import { model, settings } from "./model.ts";
 
 const POM = `<project xmlns="http://maven.apache.org/POM/4.0.0">
@@ -145,11 +145,7 @@ test("a program stops at a breakpoint, steps and goes on", { skip: debugs ? fals
   const patient = { timeout: 300_000 };
   try {
     await show(page, "Loop.java");
-    const line = await page.locator(".cm-line:visible", { hasText: "total += 2;" }).boundingBox();
-    const gutter = await page.locator(".cm-df-breakpoints:visible").boundingBox();
-    if (!line || !gutter) throw new Error("the line has no place");
-    await page.mouse.click(gutter.x + gutter.width / 2, line.y + line.height / 2);
-    await page.locator(".cm-df-breakpoint").first().waitFor();
+    await stopAt(page, "total += 2;");
     await page.locator(".cm-df-runPlace").nth(1).click(patient);
     await page.getByRole("menuitem", { name: /^Debug “[^”]+”$/ }).click();
     const variables = page.getByRole("list", { name: "Variables", exact: true });
@@ -190,11 +186,7 @@ test("a program stops where a method begins, and when a field changes", { skip: 
   const patient = { timeout: 300_000 };
   try {
     await show(page, "Counter.java");
-    const line = await page.locator(".cm-line:visible", { hasText: "void add(int more)" }).boundingBox();
-    const gutter = await page.locator(".cm-df-breakpoints:visible").boundingBox();
-    if (!line || !gutter) throw new Error("the line has no place");
-    await page.mouse.click(gutter.x + gutter.width / 2, line.y + line.height / 2);
-    await page.locator(".cm-df-breakpoint").first().waitFor();
+    await stopAt(page, "void add(int more)");
     await page.locator(".cm-df-runPlace").first().click(patient);
     await page.getByRole("menuitem", { name: /^Debug “[^”]+”$/ }).click();
     const variables = page.getByRole("list", { name: "Variables", exact: true });
